@@ -38,6 +38,7 @@ func (h chatGroupRecorder) Name() string { return "chat-group-recorder" }
 // in a caption, a reply to the bot) is not ended by any handler before group 13, so a watcher
 // there sees it.
 func TestChatWatcherGroupReachedByMention(t *testing.T) {
+	defer raidPosts.wait()
 	withRealLocales(t)
 	withFreshHelpRegistry(t)
 	previousDisable := append([]string(nil), helpers.DisableCmds...)

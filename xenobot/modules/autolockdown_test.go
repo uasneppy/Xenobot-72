@@ -455,6 +455,7 @@ func TestAutolockdownAI(t *testing.T) {
 }
 
 func TestAutoLockdownArgs(t *testing.T) {
+	defer raidPosts.wait()
 	cases := []struct {
 		name string
 		args []string
@@ -497,6 +498,7 @@ func TestAutoLockdownArgs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			got, err := parseAutoLockdownArgs(tc.args)
 			if !errors.Is(err, tc.err) {
 				t.Fatalf("err = %v, want %v", err, tc.err)

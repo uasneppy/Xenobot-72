@@ -487,6 +487,7 @@ func TestLogSendRateLimit(t *testing.T) {
 }
 
 func TestLogCountSkippedNeedsAChannel(t *testing.T) {
+	defer raidPosts.wait()
 	// fullPool sends one event with no room left for its goroutine.
 	fullPool := func(s *modLogSite) {
 		free := fillLogSlots()
@@ -501,6 +502,7 @@ func TestLogCountSkippedNeedsAChannel(t *testing.T) {
 	} {
 		for redisName, withRedis := range map[string]bool{"with Redis": true, "without Redis": false} {
 			t.Run(name+" "+redisName, func(t *testing.T) {
+				defer raidPosts.wait()
 				s := newLogSite(t)
 				if !withRedis {
 					mreqSwap(t, &modLogRedis, func() *redis.Client { return nil })

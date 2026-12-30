@@ -69,6 +69,7 @@ func (c deleteLimited) RequestWithContext(
 
 // TestDeletingCommandsForget: what an admin has the bot delete leaves what the AI keeps.
 func TestDeletingCommandsForget(t *testing.T) {
+	defer raidPosts.wait()
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 	newChat := func(t *testing.T) (*gotgbot.Bot, gotgbot.Chat) {
 		withMiniredisServer(t)
@@ -84,17 +85,20 @@ func TestDeletingCommandsForget(t *testing.T) {
 	}
 
 	t.Run("purge", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", 105, 101)))
 		wantForgotten(t, chat.Id, []int64{101, 102, 103, 104}, 100, 106)
 	})
 	t.Run("purgefrom and purgeto", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		run(t, purgesModule.purgeFrom(bot, newPurgeReplyContext(bot, chat, admin, "/purgefrom", 210, 201)))
 		run(t, purgesModule.purgeTo(bot, newPurgeReplyContext(bot, chat, admin, "/purgeto", 211, 203)))
 		wantForgotten(t, chat.Id, []int64{201, 202, 203}, 200, 204)
 	})
 	t.Run("del", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		lastMessagesSeed(t, chat.Id, 42, deletionNow(), 100, 101)
 		run(t, purgesModule.delCmd(bot, newPurgeReplyContext(bot, chat, admin, "/del", 105, 101)))
@@ -122,12 +126,14 @@ func TestDeletingCommandsForget(t *testing.T) {
 		}
 	}
 	t.Run("purge and the last messages", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		want := last(t, chat, 101)
 		run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", 105, 101)))
 		want(101, 102, 103, 104)
 	})
 	t.Run("a purge that failed and the last messages", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		want := last(t, chat, 201)
 		bot.BotClient.(*moduleBotClient).errors = map[string]error{"deleteMessage": errors.New("connection reset")}
@@ -137,6 +143,7 @@ func TestDeletingCommandsForget(t *testing.T) {
 	// A purge of many messages meets rate limits; what it left in the group is still there for the clean-up button.
 	for name, command := range map[string]int64{"a purge": 105, "a purge of many": 130} {
 		t.Run(name+" that left a message and the last messages", func(t *testing.T) {
+			defer raidPosts.wait()
 			bot, chat := newChat(t)
 			want := last(t, chat, 101)
 			bot.BotClient = deleteLimited{bot.BotClient, 104}
@@ -146,6 +153,7 @@ func TestDeletingCommandsForget(t *testing.T) {
 		})
 	}
 	t.Run("purgefrom, purgeto and the last messages", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		want := last(t, chat, 101)
 		run(t, purgesModule.purgeFrom(bot, newPurgeReplyContext(bot, chat, admin, "/purgefrom", 110, 101)))
@@ -153,6 +161,7 @@ func TestDeletingCommandsForget(t *testing.T) {
 		want(101, 102, 103)
 	})
 	t.Run("the delete button and the last messages", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		want := last(t, chat, 101)
 		run(t, purgesModule.deleteButtonHandler(bot, newModuleCallbackContext(bot, chat, admin,
@@ -160,6 +169,7 @@ func TestDeletingCommandsForget(t *testing.T) {
 		want(102)
 	})
 	t.Run("the delete button", func(t *testing.T) {
+		defer raidPosts.wait()
 		bot, chat := newChat(t)
 		run(t, purgesModule.deleteButtonHandler(bot, newModuleCallbackContext(bot, chat, admin,
 			encodeCallbackData("deleteMsg", map[string]string{"m": "101"}))))
@@ -177,6 +187,7 @@ func TestDeletingCommandsForget(t *testing.T) {
 		"ban":   {"/ban bad", bansModule.ban}, // deletes nothing
 	} {
 		t.Run(name, func(t *testing.T) {
+			defer raidPosts.wait()
 			withMiniredisServer(t)
 			s := newModerationGoldenSite(t)
 			withForgetting(t, s.chat.Id)

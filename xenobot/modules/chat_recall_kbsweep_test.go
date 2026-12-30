@@ -14,6 +14,7 @@ import (
 )
 
 func TestKnowledgeEmbedSweepOffersShedChunksAgain(t *testing.T) {
+	defer raidPosts.wait()
 	env := newChatRecallEnv(t)
 	withChatProviders(t, true, true, true)
 	t.Cleanup(func() { _ = knowledgebase.DeleteChat(context.Background(), env.chatID) })

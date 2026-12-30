@@ -61,6 +61,7 @@ func eventPMWantFilled(t *testing.T, label, text string, limit int) {
 }
 
 func TestEventPMTextsFitEveryLocale(t *testing.T) {
+	defer raidPosts.wait()
 	withRealLocales(t)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: eventPMWorstTitle}
 	events := eventPMSpecEvents()
@@ -83,6 +84,7 @@ func TestEventPMTextsFitEveryLocale(t *testing.T) {
 
 	for _, code := range memberReqScreenLanguages {
 		t.Run(code, func(t *testing.T) {
+			defer raidPosts.wait()
 			tr := i18n.MustNewTranslator(code)
 			note, _ := tr.GetString("eventmsg_pm_unmute_lockdown")
 			if strings.TrimSpace(note) == "" {

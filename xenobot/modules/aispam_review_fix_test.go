@@ -40,8 +40,10 @@ func TestAISpamDoubtSpamAlreadyGone(t *testing.T) {
 // TestAISpamDoubtOfARemovedMessage: a message another rule of the group takes away while the provider is
 // asked is not reported as left in the group.
 func TestAISpamDoubtOfARemovedMessage(t *testing.T) {
+	defer raidPosts.wait()
 	for _, mode := range []aispam.Mode{aispam.ModeOn, aispam.ModePractice} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			defer raidPosts.wait()
 			e := newReviewEnv(t)
 			e.mode(t, mode)
 			LoadBlacklists(e.dispatcher)

@@ -543,6 +543,7 @@ func TestReactionGuardRightsUnknown(t *testing.T) {
 
 // While the 20th message is still being judged, the next reaction already waits for nothing.
 func TestReactionGuardHeldWhileJudged(t *testing.T) {
+	defer raidPosts.wait()
 	env := newReactionGuardEnv(t)
 	user := env.member(0)
 	env.reactMany(user, 1, 19)
@@ -622,6 +623,7 @@ func TestReactionGuardLostReply(t *testing.T) {
 
 // An update that can neither count a message nor be held back costs no settings read.
 func TestReactionGuardNoNeedlessRead(t *testing.T) {
+	defer raidPosts.wait()
 	env := newReactionGuardEnv(t)
 	var reads atomic.Int64
 	mreqSwap(t, &reactionSettingsGet, func(ctx context.Context, chatID int64) (newcomers.Settings, error) {

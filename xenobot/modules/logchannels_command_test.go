@@ -52,6 +52,7 @@ func TestLogChannelCommandReportsUnset(t *testing.T) {
 }
 
 func TestNologTogglesCategory(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chatID := uniqueModuleChatID()
@@ -71,6 +72,7 @@ func TestNologTogglesCategory(t *testing.T) {
 }
 
 func TestLogChannelCommandsAndForwardBind(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chatID := uniqueModuleChatID()
@@ -122,6 +124,7 @@ func TestLogChannelCommandsAndForwardBind(t *testing.T) {
 }
 
 func TestSetLogForwardRequiresExactMessageAndFailsClosedWithoutCache(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chatID := uniqueModuleChatID()

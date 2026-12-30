@@ -142,6 +142,7 @@ func newSetLogFlowEnv(t *testing.T) *setLogFlowEnv {
 	t.Cleanup(func() {
 		_ = logchannels.Unset(env.group.Id)
 		cache.DeleteCache(cache.CacheKey("log_channel", env.group.Id))
+		raidPosts.wait() // Unset drops what the log no longer takes, in the background
 	})
 	t.Cleanup(raidPosts.wait) // a log post still being sent reads the test's texts
 	return env
@@ -166,14 +167,17 @@ func (e *setLogFlowEnv) boundChannel() int64 {
 // dispatcher: a channel post, then its forward to the group by a live administrator. It runs on
 // the in-memory marker store and on miniredis (the production GETDEL path).
 func TestSetLogFlowThroughDispatcher(t *testing.T) {
+	defer raidPosts.wait()
 	for _, store := range []string{"memory", "miniredis"} {
 		t.Run(store, func(t *testing.T) {
+			defer raidPosts.wait()
 			withRealLocales(t)
 			if store == "miniredis" {
 				withMiniredis(t)
 			}
 
 			t.Run("channel post then admin forward binds", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newSetLogFlowEnv(t)
 				post := channelPostUpdate(env.channel, "/setlog")
 				env.process(post)
@@ -194,6 +198,7 @@ func TestSetLogFlowThroughDispatcher(t *testing.T) {
 			})
 
 			t.Run("member forward binds nothing and keeps the marker", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newSetLogFlowEnv(t)
 				post := channelPostUpdate(env.channel, "/setlog")
 				env.process(post)
@@ -208,6 +213,7 @@ func TestSetLogFlowThroughDispatcher(t *testing.T) {
 			})
 
 			t.Run("unmarked forward and replay bind nothing", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newSetLogFlowEnv(t)
 				post := channelPostUpdate(env.channel, "/setlog")
 				env.process(post)
@@ -232,6 +238,7 @@ func TestSetLogFlowThroughDispatcher(t *testing.T) {
 			})
 
 			t.Run("typed setlog in the group answers need channel", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newSetLogFlowEnv(t)
 				env.process(textUpdate(env.group, env.admin, "/setlog"))
 				if got := env.boundChannel(); got != 0 {
@@ -243,6 +250,7 @@ func TestSetLogFlowThroughDispatcher(t *testing.T) {
 			})
 
 			t.Run("no marshaler fails closed", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newSetLogFlowEnv(t)
 				withNilCacheMarshal(t)
 				post := channelPostUpdate(env.channel, "/setlog")

@@ -36,9 +36,11 @@ func automaticForwardUpdate(group, channel gotgbot.Chat, text string, originMess
 // account that Telegram puts in its from field passes the admin checks, so the command handler
 // built by helpers.NewBotCommand passes it on with no reply and no write.
 func TestAutomaticForwardRunsNoCommand(t *testing.T) {
+	defer raidPosts.wait()
 	withRealLocales(t)
 
 	t.Run("approve", func(t *testing.T) {
+		defer raidPosts.wait()
 		client := newModuleBotClient()
 		bot := newModuleTestBot(client)
 		dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
@@ -62,6 +64,7 @@ func TestAutomaticForwardRunsNoCommand(t *testing.T) {
 
 	for _, store := range []string{"memory", "miniredis"} {
 		t.Run("setlog "+store, func(t *testing.T) {
+			defer raidPosts.wait()
 			if store == "miniredis" {
 				withMiniredis(t)
 			}
@@ -84,6 +87,7 @@ func TestAutomaticForwardRunsNoCommand(t *testing.T) {
 	}
 
 	t.Run("setfedlog", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newSetFedLogFlowEnv(t)
 		post := channelPostUpdate(env.channel, "/setfedlog "+env.fedID)
 		env.process(post)

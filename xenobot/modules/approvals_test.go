@@ -7,6 +7,7 @@ import (
 )
 
 func TestExtractDisplayName(t *testing.T) {
+	defer raidPosts.wait()
 	// Known users may or may not be in the test DB depending on test ordering.
 	name := extractDisplayName(99999999999)
 	assert.NotEmpty(t, name)

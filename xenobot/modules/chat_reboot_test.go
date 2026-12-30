@@ -256,6 +256,7 @@ func TestChatRebootKeptLines(t *testing.T) {
 
 // TestChatRebootAnonymousAdmin: an anonymous admin proves who they are first, and the re-entry reboots.
 func TestChatRebootAnonymousAdmin(t *testing.T) {
+	defer raidPosts.wait()
 	env := newChatEnv(t)
 	LoadBotUpdates(env.dispatcher)
 	t.Cleanup(func() { cache.InvalidateAdminCache(env.chatID) })

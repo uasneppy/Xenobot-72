@@ -167,7 +167,9 @@ func lockdownWantSurfaceMessage(t *testing.T, what, text, event string) {
 // log channel post carry no sentinel, and the sentinel reaches the group only in the two event messages the
 // flow posts (the start reply and the lift notice). Each case first proves it reached its surface.
 func TestLockdownMessagesLeaveOtherSurfacesAlone(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("lockdown flow", func(t *testing.T) {
+		defer raidPosts.wait()
 		env, staffChat := banEnv(t)
 		logChannel := uniqueModuleChatID()
 		setStaffLogChannel(t, env.chat.Id, logChannel)
@@ -266,6 +268,7 @@ func TestLockdownMessagesLeaveOtherSurfacesAlone(t *testing.T) {
 	})
 
 	t.Run("cannot lock", func(t *testing.T) {
+		defer raidPosts.wait()
 		env, staffChat, channel := warnEnv(t)
 		env.fake.setBotRole(env.chat.Id, staffRoleAdminNoRestrict)
 		lockdownStoreEverySurfaceMessage(t, env.chat.Id, staffChat, channel)
@@ -287,6 +290,7 @@ func TestLockdownMessagesLeaveOtherSurfacesAlone(t *testing.T) {
 	})
 
 	t.Run("staff action", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newStaffActionEnv(t, 2)
 		lockdownStoreEverySurfaceMessage(t, append([]int64{env.staffChat}, env.groups...)...)
 		for _, group := range env.groups {
@@ -307,6 +311,7 @@ func TestLockdownMessagesLeaveOtherSurfacesAlone(t *testing.T) {
 	})
 
 	t.Run("captcha challenge", func(t *testing.T) {
+		defer raidPosts.wait()
 		withMiniredis(t)
 		s := newBotSite(t, "supergroup")
 		lockdownStoreEverySurfaceMessage(t, s.chat.Id)
@@ -330,6 +335,7 @@ func TestLockdownMessagesLeaveOtherSurfacesAlone(t *testing.T) {
 	})
 
 	t.Run("log post", func(t *testing.T) {
+		defer raidPosts.wait()
 		withMiniredis(t)
 		s := newBotSite(t, "supergroup")
 		channelID := uniqueModuleChatID()

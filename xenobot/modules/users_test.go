@@ -11,6 +11,7 @@ import (
 )
 
 func TestAsyncUserUpdateWrappersPersistRecords(t *testing.T) {
+	defer raidPosts.wait()
 	userID := time.Now().UnixNano()
 	chatID := uniqueModuleChatID()
 	channelID := -1000000000000 - userID%1000000

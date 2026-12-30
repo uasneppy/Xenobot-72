@@ -348,6 +348,7 @@ func TestMarkedContact(t *testing.T) {
 // TestMarkedTextCost: with the filter off a message costs one read of the cached marks and nothing
 // else, and a text too short to be marked not even that.
 func TestMarkedTextCost(t *testing.T) {
+	defer raidPosts.wait()
 	e := newCorrectEnv(t)
 	e.mode(t, aispam.ModeOff)
 	var sets, marks, approvalsRead int

@@ -878,8 +878,10 @@ func (e *chatDaysEnv) chatter2(n int, userID int64, at int64) {
 
 // TestDayLockedEdit: a logged message edited into locked content leaves the days and the log with it.
 func TestDayLockedEdit(t *testing.T) {
+	defer raidPosts.wait()
 	for _, kind := range []string{"url", "previews"} {
 		t.Run(kind, func(t *testing.T) {
+			defer raidPosts.wait()
 			s := newDaySeed(t)
 			ctx := context.Background()
 			lockGoldenCleanup(t, s.chatID)

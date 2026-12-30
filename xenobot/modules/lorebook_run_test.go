@@ -27,7 +27,9 @@ func seedLorebookCleanup(t *testing.T, chatID int64) {
 }
 
 func TestLorebookRequestPlacement(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("reply places hits in User outside memory notes and always in Background after lore", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		seedLorebookCleanup(t, env.chatID)
 		chatLogTurnOn(t, env)
@@ -105,6 +107,7 @@ func TestLorebookRequestPlacement(t *testing.T) {
 	})
 
 	t.Run("chime-in receives lorebook while brief /unrollshort never does", func(t *testing.T) {
+		defer raidPosts.wait()
 		ce := newChimeEnv(t, presence.ChimeModeOften)
 		seedLorebookCleanup(t, ce.chatID)
 		alice := ce.member("Alice")
@@ -172,7 +175,9 @@ func TestLorebookRequestPlacement(t *testing.T) {
 }
 
 func TestLorebookAbsentChangesNothing(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("empty book yields byte-identical request", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		alice := env.member("Alice")
 		msg := env.mention(alice, "hello there")
@@ -193,6 +198,7 @@ func TestLorebookAbsentChangesNothing(t *testing.T) {
 	})
 
 	t.Run("book with no timed entry makes zero watcher Redis commands", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		seedLorebookCleanup(t, env.chatID)
 		alice := env.member("Alice")

@@ -19,6 +19,7 @@ import (
 // TestAISpamMessageState reads what the model is told of a message: both ends of a long text, whether
 // its letters are disguised, and a reply only when the member replied to somebody.
 func TestAISpamMessageState(t *testing.T) {
+	defer raidPosts.wait()
 	e := newCorrectEnv(t)
 	var body atomic.Value
 	withAISpamJevServer(t, func(w http.ResponseWriter, r *http.Request) {

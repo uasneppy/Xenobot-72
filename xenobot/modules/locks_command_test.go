@@ -318,6 +318,7 @@ func TestBotLockHandlerSkipsUnlockedChat(t *testing.T) {
 }
 
 func TestBotLockHandlerReportsAndPropagatesGotgbotErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 	addedBot := gotgbot.User{Id: 4242, IsBot: true, FirstName: "Added Bot"}
@@ -331,6 +332,7 @@ func TestBotLockHandlerReportsAndPropagatesGotgbotErrors(t *testing.T) {
 		{name: "notice send failure", method: "sendMessage"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr

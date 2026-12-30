@@ -68,6 +68,7 @@ func TestShouldUpdateAllowsOneConcurrentCaller(t *testing.T) {
 }
 
 func TestShouldUpdateExpiresInactiveKeys(t *testing.T) {
+	defer raidPosts.wait()
 	cache := &sync.Map{}
 	const key = int64(10)
 

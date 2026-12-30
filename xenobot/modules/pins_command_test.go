@@ -474,6 +474,7 @@ func TestLoadPinRegistersHelpAndHandlers(t *testing.T) {
 }
 
 func TestPinCommandsPropagateGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	user := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 
@@ -610,6 +611,7 @@ func TestPinCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr
@@ -628,6 +630,7 @@ func TestPinCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 }
 
 func TestPinCallbacksPropagateGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	user := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 
@@ -642,6 +645,7 @@ func TestPinCallbacksPropagateGotgbotRequestErrors(t *testing.T) {
 		{name: "unpin all cancel edit", data: encodeCallbackData("unpinallbtn", map[string]string{"a": "no"}), method: "editMessageText"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr

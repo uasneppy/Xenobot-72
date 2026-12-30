@@ -11,6 +11,7 @@ import (
 )
 
 func TestApproveApprovalListAndUnapproveCommands(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Approval Chat"}
@@ -200,6 +201,7 @@ func TestUnapproveAllCallbackCancelInvalidAndUnavailableMessage(t *testing.T) {
 }
 
 func TestApprovalCommandsPropagateGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 
@@ -282,6 +284,7 @@ func TestApprovalCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 		{name: "unapprove all confirmation reply", text: "/unapproveall", method: "sendMessage", run: approvalsModule.unapproveAllHandler},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr
@@ -300,6 +303,7 @@ func TestApprovalCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 }
 
 func TestApprovalCallbackHandlersPropagateGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	owner := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 
@@ -331,6 +335,7 @@ func TestApprovalCallbackHandlersPropagateGotgbotRequestErrors(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr

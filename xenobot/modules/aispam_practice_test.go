@@ -77,6 +77,7 @@ func (e *correctEnv) post(t *testing.T, msg gotgbot.Message, edited bool) int64 
 }
 
 func TestAISpamPractice(t *testing.T) {
+	defer raidPosts.wait()
 	e := newCorrectEnv(t)
 	practiceMode(t, e.chat.Id)
 	e.turnOn(t) // the group notice is on: practice still says nothing

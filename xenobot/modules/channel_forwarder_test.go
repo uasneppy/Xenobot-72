@@ -67,8 +67,10 @@ func TestSetLogForwarderMustRunTheChannel(t *testing.T) {
 }
 
 func TestSetArchiveForwarderMustRunTheChannel(t *testing.T) {
+	defer raidPosts.wait()
 	for name, tc := range channelForwarderCases {
 		t.Run(name, func(t *testing.T) {
+			defer raidPosts.wait()
 			env := newArchiveCommandEnv(t)
 			client := newChatMemberClient()
 			env.bot = client.bot()

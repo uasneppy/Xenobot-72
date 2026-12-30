@@ -92,9 +92,11 @@ func eventPMLogWant(t *testing.T, s *botSite, channelID int64, whyKey string) st
 }
 
 func TestEventPMLogLine(t *testing.T) {
+	defer raidPosts.wait()
 	withModerationGoldenLocales(t)
 
 	t.Run("blocked posts one line", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := newEventPMSite(t)
 		channel := eventPMLogLink(t, s)
 		storeEventPM(t, s.chat.Id, eventmsg.EventBan, "", true)
@@ -108,6 +110,7 @@ func TestEventPMLogLine(t *testing.T) {
 	})
 
 	t.Run("failed posts the other reason", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := newEventPMSite(t)
 		channel := eventPMLogLink(t, s)
 		storeEventPM(t, s.chat.Id, eventmsg.EventBan, "", true)
@@ -144,6 +147,7 @@ func TestEventPMLogLine(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			s := newEventPMSite(t)
 			eventPMLogLink(t, s)
 			storeEventPM(t, s.chat.Id, eventmsg.EventBan, "", true)
@@ -160,6 +164,7 @@ func TestEventPMLogLine(t *testing.T) {
 	}
 
 	t.Run("capped", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := newEventPMSite(t)
 		eventPMLogLink(t, s)
 		withTestEventPM(t, "pmtest_log_auto", eventPMSpec{DefaultKey: "eventmsg_pm_ban", PlainKey: "eventmsg_plain_pm_ban", Automatic: true})
@@ -177,6 +182,7 @@ func TestEventPMLogLine(t *testing.T) {
 	})
 
 	t.Run("both options", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := newEventPMSite(t)
 		channel := eventPMLogLink(t, s)
 		storeEventPM(t, s.chat.Id, eventmsg.EventBan, "", true)
@@ -189,6 +195,7 @@ func TestEventPMLogLine(t *testing.T) {
 	})
 
 	t.Run("no content", func(t *testing.T) {
+		defer raidPosts.wait()
 		const copyText, reason, name = "SENTINEL_COPY_TEXT", "SENTINEL_REASON", "SENTINEL_NAME"
 		s := newEventPMSite(t)
 		channel := eventPMLogLink(t, s)
@@ -219,6 +226,7 @@ func TestEventPMLogLine(t *testing.T) {
 	})
 
 	t.Run("event name", func(t *testing.T) {
+		defer raidPosts.wait()
 		tr := i18n.MustNewTranslator("uk")
 		if got, _ := tr.GetString("settings_msg_ev_kick"); eventPMEventName(tr, eventmsg.EventKick) != got || got == "" {
 			t.Fatalf("eventPMEventName(kick) = %q, want the page's name %q", eventPMEventName(tr, eventmsg.EventKick), got)

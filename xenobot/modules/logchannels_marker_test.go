@@ -17,8 +17,10 @@ import (
 // TestSetLogMarkerSurvivesFailedSave holds that a /setlog forward whose save fails gives the
 // marker back and says so: the administrator's next forward of the same post binds the channel.
 func TestSetLogMarkerSurvivesFailedSave(t *testing.T) {
+	defer raidPosts.wait()
 	for _, store := range []string{"memory", "miniredis"} {
 		t.Run(store, func(t *testing.T) {
+			defer raidPosts.wait()
 			withRealLocales(t)
 			if store == "miniredis" {
 				withMiniredis(t)

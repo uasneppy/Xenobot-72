@@ -132,6 +132,7 @@ func TestKnowledgeForReplyDirect(t *testing.T) {
 }
 
 func TestChatEmbedQueryCacheAndDeadline(t *testing.T) {
+	defer raidPosts.wait()
 	_, rc := withChatRedis(t)
 	chatID := uniqueModuleChatID()
 	calls := 0
@@ -253,7 +254,9 @@ func TestRecallOffChangesNothing(t *testing.T) {
 }
 
 func TestRecallNotInBriefsOrChimeIns(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("brief", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatRecallEnv(t)
 		chatSwap(t, &chatEmbedOffer, func(chatEmbedTask) bool { return true })
 		calls := 0
@@ -278,6 +281,7 @@ func TestRecallNotInBriefsOrChimeIns(t *testing.T) {
 	})
 
 	t.Run("chime-in", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChimeEnv(t, presence.ChimeModeSometimes)
 		if err := chatconv.SetRecallEnabled(context.Background(), env.chatID, true, 1); err != nil {
 			t.Fatal(err)

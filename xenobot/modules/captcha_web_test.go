@@ -223,10 +223,12 @@ func permissionsOf(t *testing.T, call moduleBotCall) gotgbot.ChatPermissions {
 }
 
 func TestCaptchaWebTracerJoinVerifyUnmute(t *testing.T) {
+	defer raidPosts.wait()
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 	other := gotgbot.User{Id: 43, FirstName: "Other"}
 
 	t.Run("join posts a Mini App button", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 
@@ -290,6 +292,7 @@ func TestCaptchaWebTracerJoinVerifyUnmute(t *testing.T) {
 	})
 
 	t.Run("the target passes", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 
@@ -330,6 +333,7 @@ func TestCaptchaWebTracerJoinVerifyUnmute(t *testing.T) {
 	})
 
 	t.Run("held messages are summarised", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		attempt := env.attempt(member.Id)
@@ -352,6 +356,7 @@ func TestCaptchaWebTracerJoinVerifyUnmute(t *testing.T) {
 	})
 
 	t.Run("another member cannot pass or burn it", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		before := env.attempt(member.Id)
@@ -380,6 +385,7 @@ func TestCaptchaWebTracerJoinVerifyUnmute(t *testing.T) {
 	})
 
 	t.Run("a token Cloudflare rejects never unmutes", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		env.setSiteverify(captchaweb.SiteverifyAnswerForTest(http.StatusOK, `{"success":false,"error-codes":["invalid-input-response"]}`))
@@ -400,6 +406,7 @@ func TestCaptchaWebTracerJoinVerifyUnmute(t *testing.T) {
 	})
 
 	t.Run("a malformed body is invalid", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		signed := captchaweb.InitDataForTest(env.bot.Token, member.Id, member.FirstName, "en", token, time.Now())
@@ -434,6 +441,7 @@ func TestCaptchaWebTracerJoinVerifyUnmute(t *testing.T) {
 	})
 
 	t.Run("stale initData is invalid", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		stale := captchaweb.InitDataForTest(env.bot.Token, member.Id, member.FirstName, "en", token, time.Now().Add(-captchaweb.InitDataMaxAge-time.Minute))
@@ -476,6 +484,7 @@ func callCount(client *moduleBotClient) int {
 }
 
 func TestCaptchaWebAttemptRefusesCallbacks(t *testing.T) {
+	defer raidPosts.wait()
 	env := newCaptchaWebEnv(t)
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 	token := env.join(member)
@@ -540,6 +549,7 @@ func TestCaptchaWebAttemptRefusesCallbacks(t *testing.T) {
 }
 
 func TestCaptchaPassSharedByCallbackAndWeb(t *testing.T) {
+	defer raidPosts.wait()
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 
 	// The button pass: a math attempt in its own chat.
@@ -756,6 +766,7 @@ func TestSendCaptchaTurnstileRollsBackOnFailure(t *testing.T) {
 }
 
 func TestCaptchaWebRejoinInvalidatesOldChallenge(t *testing.T) {
+	defer raidPosts.wait()
 	env := newCaptchaWebEnv(t)
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 

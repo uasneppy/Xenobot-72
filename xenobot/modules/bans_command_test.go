@@ -533,6 +533,7 @@ func TestUnbanAllConfirmFlow(t *testing.T) {
 }
 
 func TestKickMePropagatesGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Ban Chat"}
 	target := gotgbot.User{Id: 42, FirstName: "Member"}
@@ -545,6 +546,7 @@ func TestKickMePropagatesGotgbotRequestErrors(t *testing.T) {
 		{name: "kickme reply failure", method: "sendMessage"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr
@@ -583,6 +585,7 @@ func TestUnbanCommandUnbansUser(t *testing.T) {
 }
 
 func TestUnbanRejectsMissingAndBotTargets(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Ban Chat"}
@@ -596,6 +599,7 @@ func TestUnbanRejectsMissingAndBotTargets(t *testing.T) {
 		{name: "bot itself", text: "/unban 999"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
 			if err := bansModule.unban(bot, ctx); err != ext.EndGroups {
 				t.Fatalf("unban(%s) error = %v, want EndGroups", tt.name, err)
