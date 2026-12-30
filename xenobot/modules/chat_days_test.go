@@ -18,6 +18,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
@@ -71,6 +72,9 @@ func newChatDaysEnv(t *testing.T) *chatDaysEnv {
 		_ = db.DB.Where("chat_id = ?", env.chatID).Delete(&models.ChatMemoryOptOut{}).Error
 		_ = db.DB.Where("chat_id = ?", env.chatID).Delete(&models.DeleteRule{}).Error
 		_ = db.DB.Where("chat_id = ?", env.chatID).Delete(&models.ChatTimezone{}).Error
+		// A ritual switch left on would join the pages of the ritual walk in a later test.
+		_ = db.DB.Where("chat_id = ?", env.chatID).Delete(&models.ChatPresence{}).Error
+		cache.DeleteCache(presence.CacheKey(env.chatID))
 	})
 	return env
 }
