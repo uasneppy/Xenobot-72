@@ -19,6 +19,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -871,7 +872,11 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 		}
 	}
 	recent = slices.DeleteFunc(recent, func(entry chatLogEntry) bool { return entry.MessageID == job.messageID })
-	lines := chatKeepLines(chatAddOwnLines(chatJoinLines(recent, own), said), chatChimeContextEntries, chatChimeMaxRunes)
+	maxRunes := chatChimeMaxRunes
+	if job.provider == chatconv.ProviderFeatherless {
+		maxRunes = chatTimelineSmallRunes // chatChimeContextEntries is the small number of lines already.
+	}
+	lines := chatKeepLines(chatAddOwnLines(chatJoinLines(recent, own), said), chatChimeContextEntries, maxRunes)
 	turns, names, numbered := chatLineTurns(lines, entries, job.bot.Username, chatLogEntry{UserID: job.userID, Name: job.turn.Name})
 	split := len(turns)
 	if job.kind == chatprompt.ChimeQuestion {

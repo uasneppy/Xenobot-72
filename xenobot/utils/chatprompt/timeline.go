@@ -88,18 +88,20 @@ func conversationSection(turns []Turn, until time.Time) string {
 		return ""
 	}
 	header := conversationHeader
-	if answersUnshown(turns) {
+	if answersUnshown(turns, until) {
 		header += unshownAnswers
 	}
 	return header + strings.Join(ConversationLines(turns, until), "\n") + "\n\n"
 }
 
 // answersUnshown reports whether a question to the bot stands before the oldest line of the bot shown, or with
-// none shown.
-func answersUnshown(turns []Turn) bool {
+// none shown. The line the message to answer replies to and a question of the last gapAfter before it (until)
+// are still open, so they do not count.
+func answersUnshown(turns []Turn, until time.Time) bool {
 	first := slices.IndexFunc(turns, func(t Turn) bool { return t.Bot })
 	for i, t := range turns {
-		if t.Asks && (first < 0 || i < first && !t.Answered) {
+		open := t.RepliedTo || !until.IsZero() && until.Sub(t.At) <= gapAfter
+		if !open && t.Asks && (first < 0 || i < first && !t.Answered) {
 			return true
 		}
 	}

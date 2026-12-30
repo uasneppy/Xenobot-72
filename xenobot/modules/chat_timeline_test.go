@@ -547,6 +547,25 @@ func TestChimeTimeline(t *testing.T) {
 		}
 	})
 
+	t.Run("a Featherless chime-in is cut to the small size", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		ann := env.member("Ann")
+		for range 40 {
+			timelineLog(t, env.chatEnv, ann, time.Minute, chatLogEntry{Text: strings.Repeat("ї", 400)})
+		}
+		msg := env.message(ann, "does anybody know a good soup")
+		msg.MessageId = timelineLog(t, env.chatEnv, ann, 0, chatLogEntry{Text: msg.Text})
+		env.provider.script(chatAnswerText(`{"score":1,"say":""}`))
+		job := env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeOften)
+		if err := chatconv.SetProvider(context.Background(), env.chatID, chatconv.ProviderFeatherless, 1); err != nil {
+			t.Fatal(err)
+		}
+		chatChimeProcessJob(job)
+		if got := len([]rune(chatConversationOf(env.lastUser()))); got > 8300 || got < 7000 {
+			t.Errorf("conversation of %d characters, want about 8000", got)
+		}
+	})
+
 	t.Run("long messages are cut to the chime-in's size", func(t *testing.T) {
 		env := newChimeEnv(t, presence.ChimeModeOften)
 		ann := env.member("Ann")
@@ -673,6 +692,27 @@ func TestChatTimelineUnshownAnswers(t *testing.T) {
 		}
 	})
 
+	t.Run("three hours old", func(t *testing.T) {
+		env := newChatTimelineEnv(t)
+		ann := env.member("Ann")
+		timelineLog(t, env, ann, 3*time.Hour, chatLogEntry{Text: ask(env)})
+		if user := env.asks(ann, "well?"); !strings.Contains(user, header) {
+			t.Errorf("no sentence at the head:\n%s", user)
+		}
+	})
+
+	t.Run("the question being answered", func(t *testing.T) {
+		env := newChatTimelineEnv(t)
+		ann := env.member("Ann")
+		asked := timelineLog(t, env, ann, time.Hour, chatLogEntry{Text: ask(env)})
+		again := env.mention(ann, "?")
+		again.ReplyToMessage = &gotgbot.Message{MessageId: asked, Date: again.Date - 3600, Chat: again.Chat, From: ann, Text: ask(env)}
+		env.deliver(again)
+		if user := env.lastUser(); !strings.Contains(user, "when do we eat?") || strings.Contains(user, unshownAnswers) {
+			t.Errorf("the sentence is in the request:\n%s", user)
+		}
+	})
+
 	t.Run("older than every shown answer", func(t *testing.T) {
 		env := newChatTimelineEnv(t)
 		ann := env.member("Ann")
@@ -688,6 +728,9 @@ func TestChatTimelineUnshownAnswers(t *testing.T) {
 		"answered": func(env *chatEnv, ann *gotgbot.User) {
 			asked := timelineLog(t, env, ann, time.Hour, chatLogEntry{Text: ask(env)})
 			timelineBot(t, env, time.Hour, 0, chatHistoryEntry{Text: "At noon.", ReplyTo: asked})
+		},
+		"asked a minute ago": func(env *chatEnv, ann *gotgbot.User) {
+			timelineLog(t, env, ann, time.Minute, chatLogEntry{Text: ask(env)})
 		},
 		"nothing asked of the bot": func(env *chatEnv, ann *gotgbot.User) {
 			timelineLog(t, env, ann, time.Hour, chatLogEntry{Text: "lunch?"})
