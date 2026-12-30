@@ -54,6 +54,8 @@ func TestFeaturesLines(t *testing.T) {
 		{"conversations with no provider here", featuresAIState(func(s *featuresState) { s.providerOK = false }), nil},
 		{"log needs its own switch", featuresAIState(func(s *featuresState) { s.conv.LogEnabled = false; s.pres.WeeklyDigest = true }), []string{"features_line_chat"}},
 		{"log features", featuresAIState(func(s *featuresState) { s.pres.WeeklyDigest = true; s.pres.ReactTranslate = true }), []string{"features_line_chat", "features_line_briefs", "features_line_translate", "features_line_digest"}},
+		{"daily memory", featuresAIState(func(s *featuresState) { s.conv.MemoriesEnabled, s.conv.DaysEnabled = true, true }), []string{"features_line_chat", "features_line_briefs", "features_line_memories", "features_line_days"}},
+		{"daily memory needs every switch", featuresAIState(func(s *featuresState) { s.conv.DaysEnabled = true }), []string{"features_line_chat", "features_line_briefs"}},
 		{"referendum on", featuresAIState(func(s *featuresState) { s.conv.LogEnabled = false; s.pres.ReferendumEnabled = true }), []string{"features_line_chat", "features_line_referendum"}},
 		{"referendum disabled in the group", featuresAIState(func(s *featuresState) {
 			s.conv.LogEnabled = false
@@ -91,6 +93,7 @@ func TestFeaturesLines(t *testing.T) {
 	t.Run("every entry on comes out once, in catalog order", func(t *testing.T) {
 		all := featuresAIState(func(s *featuresState) {
 			s.conv.MemoriesEnabled = true
+			s.conv.DaysEnabled = true
 			s.staticReactions = 4
 			s.welcome, s.goodbye = true, true
 			s.pres = presence.Settings{

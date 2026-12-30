@@ -189,13 +189,18 @@ const chatForgetModeratedTimeout = 3 * time.Second
 // gone from the group: what people can still read stays. It is best effort: a failure
 // is logged by the chat ID and a count only, and the tombstones still keep the lines out of later runs. It does
 // nothing without Redis or a conversation provider, or in a group whose conversations and Message log are known
-// to be off. authors is who wrote which of the messages, as far as the log knew them.
+// to be off; the daily memory is looked at first, by its own rule. authors is who wrote which of the messages, as far as the log knew them.
 func chatForgetModerated(chatID int64, messageIDs ...int64) (authors map[int64][]int64) {
 	ids := slices.Clone(messageIDs)
 	slices.Sort(ids)
 	ids = slices.DeleteFunc(slices.Compact(ids), func(id int64) bool { return id <= 0 })
+	if chatID == 0 || len(ids) == 0 {
+		return nil
+	}
+	// First: the daily memory outlives the log, and stays without Redis or a provider key.
+	chatForgetModeratedDays(chatID, ids)
 	client := chatRedisClient()
-	if client == nil || chatID == 0 || len(ids) == 0 || !chatAnyProviderConfigured() {
+	if client == nil || !chatAnyProviderConfigured() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatForgetModeratedTimeout)
@@ -233,6 +238,27 @@ func chatForgetModerated(chatID int64, messageIDs ...int64) (authors map[int64][
 		log.WithFields(fields).Warn("[Chat] the recall chunks of deleted messages could not be deleted")
 	}
 	return authors
+}
+
+// chatForgetModeratedDays takes the deleted messages out of the daily memory, unless the group's Daily
+// memory is known to be off. A group not on the server's list reads every switch off, whatever is kept.
+func chatForgetModeratedDays(chatID int64, ids []int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), chatDaysReadTimeout)
+	defer cancel()
+	settings, err := chatSettingsLookup(ctx, chatID)
+	if err == nil && !settings.DaysEnabled && chatGroupAllowed(chatID) {
+		return
+	}
+	// The tombstone first: a day being written looks for it after its write.
+	if client := chatRedisClient(); client != nil {
+		if err := chatMarkAIForgotten(ctx, client, chatID, ids...); err != nil {
+			log.WithField("chat_id", chatID).Warnf("[Chat] the tombstones of deleted messages could not be written: %s", chatRedisErrClass(err))
+		}
+	}
+	if _, err := chatDaysForgetMessages(ctx, chatID, ids...); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "messages": len(ids)}).
+			Warn("[Chat] the daily memory of deleted messages could not be deleted")
+	}
 }
 
 // chatLogTake deletes the messages (sorted IDs) from the group's log and says what the AI may have read of

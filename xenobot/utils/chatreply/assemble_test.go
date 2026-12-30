@@ -21,13 +21,16 @@ func TestAssemble(t *testing.T) {
 		History: []chatprompt.Turn{{Name: "A", Text: "ROOM"}, {Bot: true, Text: "HISTORY"}},
 		Quoted:  &chatprompt.Turn{Name: "B", Text: "QUOTED"}, Message: chatprompt.Turn{Name: "C", Text: "MESSAGE"},
 		ActiveFloor: true, MediaNotes: []string{"FRAME"},
-		Now: time.Date(2026, 12, 1, 21, 40, 0, 0, time.UTC),
+		Now:        time.Date(2026, 12, 1, 21, 40, 0, 0, time.UTC),
+		TodayNotes: []string{"TODAYNOTE"},
+		OlderDays:  []chatprompt.DayMemory{{Date: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Points: []string{"OLDERDAY"}}},
 	}
+	c.Days = chatprompt.DaysView{Now: c.Now, Days: []chatprompt.DayMemory{{Date: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), Points: []string{"PASTDAY"}}}}
 	p := Assemble(c)
 	if p.Static != chatprompt.StaticFor("uk") {
 		t.Error("Static is not the persona of the language")
 	}
-	if want := Background("SUMMARY", []string{"LORE"}, nil); p.Background != want || !strings.Contains(want, "LORE") {
+	if want := Background(c.Days, "SUMMARY", []string{"LORE"}, nil); p.Background != want || strings.Index(want, "PASTDAY") > strings.Index(want, "SUMMARY") || !strings.Contains(want, "PASTDAY") {
 		t.Errorf("Background = %q, want %q", p.Background, want)
 	}
 	for _, want := range []string{"Лабораторія", "Українська", "2026-12-01", "xeno_bot", "[TRUSTED]"} {
@@ -39,7 +42,7 @@ func TestAssemble(t *testing.T) {
 	if clock := chatprompt.ClockLine(c.Now); clock == "" || strings.Contains(p.Dynamic+p.Background, "21:40") {
 		t.Errorf("the time is in a cached part:\n%s\n%s", p.Dynamic, p.Background)
 	}
-	order := []string{chatprompt.ClockLine(c.Now), "RECALL", "KNOWLEDGE", "NOTE", "ROOM", "HISTORY", "QUOTED", "MESSAGE", "FRAME",
+	order := []string{chatprompt.ClockLine(c.Now), "TODAYNOTE", "OLDERDAY", "RECALL", "KNOWLEDGE", "NOTE", "ROOM", "HISTORY", "QUOTED", "MESSAGE", "FRAME",
 		chatprompt.PersonaReminder("uk"), chatprompt.ReplyNote, chatprompt.ActiveFloorNote,
 		chatprompt.ReplyLanguagePrefix + "Ukrainian"}
 	at := 0

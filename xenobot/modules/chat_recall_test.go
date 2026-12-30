@@ -671,24 +671,32 @@ func TestLeaveRecallMarkerAndChunks(t *testing.T) {
 		}
 	})
 
-	t.Run("recall off: no marker written for recall's sake, chunks still deleted", func(t *testing.T) {
-		env := newChatEnv(t)
-		chatLogTurnOn(t, env)
-		t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
-		alice := env.member("Alice")
-		if _, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{FirstMsgID: 10, LastMsgID: 10,
-			MsgIDs: []int64{10}, UserIDs: []int64{alice.Id}, Text: "Alice: hi"}); err != nil {
-			t.Fatal(err)
-		}
-		chatForgetMemberAt(ctx, env.chatID, alice.Id, 0)
-		at, err := chatForgottenAt(ctx, env.rc, env.chatID, alice.Id)
-		if err != nil || at != 0 {
-			t.Fatalf("forget marker at = %d, %v, want none", at, err)
-		}
-		if got, _ := recall.Candidates(ctx, env.chatID, 10); len(got) != 0 {
-			t.Fatalf("chunks after leave = %+v, want none", got)
-		}
-	})
+	// With recall, memories and Remind off, only the Message log decides whether a leave is marked.
+	for name, logOn := range map[string]bool{
+		"recall and log off: no marker, chunks still deleted": false,
+		"only the log on: marked, chunks still deleted":       true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newChatEnv(t)
+			if logOn {
+				chatLogTurnOn(t, env)
+			}
+			t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
+			alice := env.member("Alice")
+			if _, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{FirstMsgID: 10, LastMsgID: 10,
+				MsgIDs: []int64{10}, UserIDs: []int64{alice.Id}, Text: "Alice: hi"}); err != nil {
+				t.Fatal(err)
+			}
+			chatForgetMemberAt(ctx, env.chatID, alice.Id, 0)
+			at, err := chatForgottenAt(ctx, env.rc, env.chatID, alice.Id)
+			if err != nil || (at != 0) != logOn {
+				t.Fatalf("forget marker at = %d, %v, want written = %v", at, err, logOn)
+			}
+			if got, _ := recall.Candidates(ctx, env.chatID, 10); len(got) != 0 {
+				t.Fatalf("chunks after leave = %+v, want none", got)
+			}
+		})
+	}
 }
 
 func TestAIForgetRecallChunks(t *testing.T) {

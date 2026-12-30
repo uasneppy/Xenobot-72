@@ -50,5 +50,6 @@ func chatShowsUpStatsSection(tr *i18n.Translator) string {
 			showsUpWelcomeBackSentCount.Load(), showsUpWelcomeBackSkippedCount.Load()) +
 		chatSummaryStatsSection() +
 		chatEmbedStatsSection() +
-		chatCaptionStatsSection()
+		chatCaptionStatsSection() +
+		chatDaysStatsSection()
 }

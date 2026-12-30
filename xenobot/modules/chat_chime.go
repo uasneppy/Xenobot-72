@@ -19,6 +19,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -38,7 +39,9 @@ const (
 	// chatChimeMinRunes is the least text a message needs of its own to start a chime-in.
 	chatChimeMinRunes = 8
 	// chatChimeContextEntries is how many recent thread messages the model sees.
-	chatChimeContextEntries = 12
+	chatChimeContextEntries = 40
+	// chatChimeMaxRunes bounds the characters of the conversation it sees, the bot's own lines included.
+	chatChimeMaxRunes = 12000
 	// chimeExchangeEntries and chimeExchangeWindow define two people talking to each other: the last four
 	// messages of the thread, from exactly two members with at least two each, all within three minutes.
 	chimeExchangeEntries = 4
@@ -121,6 +124,8 @@ type chatChimeJob struct {
 	// memoryNotes are the triggering speaker's own notes of this group, read by chatChimeDecide only while the
 	// owner's Memories switch is on and the speaker was not forgotten (MEM-01).
 	memoryNotes []string
+	// ownWords is the topic's kept lines of the bot, read while the chat writes a daily memory.
+	ownWords []chatOwnWord
 	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
 	lorebookAlways []chatprompt.LorebookItem
 	lorebookHits   []chatprompt.LorebookItem
@@ -582,6 +587,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	}
 	dropItems := chatChimeLoadDropItems(ctx, &job)
 	job.memoryNotes = chatChimeMemoryNotes(ctx, client, job)
+	job.ownWords = chatTopicOwnWords(ctx, client, job.chatID, job.threadID, 0)
 	transcript := chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID)
 	before, _, _, numbered := chimeConversation(job, entries, transcript)
 	job.numberedNames = numbered
@@ -736,6 +742,9 @@ func chatChimeProcessJob(job chatChimeJob) {
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chime] the exchange could not be recorded")
 	}
+	chatKeepSent(record, client, job.chatID, sent, chatOwnWord{
+		AnsweredID: job.userID, Thread: job.threadID, ReplyTo: []int64{job.messageID}, Text: out.Text,
+	})
 	chatRememberLine(client, job.chatID, sent, chatOwnLine{UserID: job.userID, Chime: true})
 	chatChimeOfferMemory(record, sendJob, out.Text)
 	if job.banterDrop && out.Mood != "" && len(dropItems) > 0 {
@@ -797,8 +806,9 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	}
 	lore := chatLoreFor(ctx, job.chatID)
 	summary := chatSummaryFor(ctx, job.chatID, job.threadID)
+	days := chatDaysFor(ctx, job.chatID, job.provider, "")
 	wrapUser := func(body string) string {
-		user := chatprompt.ClockLine(now) + chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
+		user := chatprompt.ClockLine(now) + chatprompt.TodayNotesSection(days.Today) + chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
 		if dropNote := chatprompt.ChimeMediaDropNote(job.dropMoods); dropNote != "" {
 			user += "\n\n" + dropNote
 		}
@@ -815,7 +825,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
 		MaxTokens:  chatprompt.ChimeMaxTokens,
-		Background: chatBackgroundOf(summary, lore, job.lorebookAlways),
+		Background: chatBackgroundOf(days.View, summary, lore, job.lorebookAlways),
 	}
 	if job.media != nil {
 		contextLines, sender := chatprompt.ConversationLines(before, trigger.At), cmp.Or(trigger.Label, trigger.Name)
@@ -847,11 +857,15 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 	recent := slices.DeleteFunc(slices.Clone(entries), func(entry chatLogEntry) bool { return !chatStillRecent(entry.At) })
 	recent = recent[max(0, len(recent)-chatChimeContextEntries):]
 	inThread := make(map[int64]bool, len(recent))
-	oldest := int64(math.MaxInt64)
+	oldest, newest := int64(math.MaxInt64), int64(0)
 	for _, entry := range recent {
 		inThread[entry.MessageID] = true
-		oldest = min(oldest, entry.MessageID)
+		oldest, newest = min(oldest, entry.MessageID), max(newest, entry.MessageID)
 	}
+	// What the bot said among the messages shown, not only its replies of the transcript.
+	said := slices.DeleteFunc(slices.Clone(job.ownWords), func(w chatOwnWord) bool {
+		return w.MessageID < oldest || w.MessageID > newest
+	})
 	var own []chatHistoryEntry
 	for i, h := range transcript {
 		if h.Role == "b" && h.MessageID > oldest && i > 0 && transcript[i-1].Role == "u" && inThread[transcript[i-1].MessageID] {
@@ -859,7 +873,11 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 		}
 	}
 	recent = slices.DeleteFunc(recent, func(entry chatLogEntry) bool { return entry.MessageID == job.messageID })
-	lines := chatJoinLines(recent, own)
+	maxRunes := chatChimeMaxRunes
+	if job.provider == chatconv.ProviderFeatherless {
+		maxRunes = chatTimelineSmallRunes // chatChimeContextEntries is the small number of lines already.
+	}
+	lines := chatKeepLines(chatAddOwnLines(chatJoinLines(recent, own), said), chatChimeContextEntries, maxRunes)
 	turns, names, numbered := chatLineTurns(lines, entries, job.bot.Username, chatLogEntry{UserID: job.userID, Name: job.turn.Name})
 	split := len(turns)
 	if job.kind == chatprompt.ChimeQuestion {

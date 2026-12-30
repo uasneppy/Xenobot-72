@@ -123,6 +123,7 @@ type chatJob struct {
 	// chunks for this reply (Phase 50), filled only by conversation-reply preparation.
 	recallChunks []chatprompt.Recalled
 	kbChunks     []string
+	days         chatDaysContext
 	// staffMemo caches presenceIsStaffGroup(job.chatID) across steps of one reply job.
 	staffMemo *bool
 	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
@@ -224,7 +225,7 @@ func chatStatsSection() string {
 	return fmt.Sprintf(
 		"\n    <b>Conversations:</b> answered %d, refused %d, failed %d, shed %d, capped %d",
 		chatAnsweredCount.Load(), chatRefusedCount.Load(), chatFailedCount.Load(), chatShedCount.Load(), chatCappedCount.Load(),
-	) + chatBriefStatsSection() + chatReactStatsSection() + chatChimeStatsSection() + chatToysStatsSection() + chatMemoryStatsSection() + chatLoreStatsSection() + followupStatsSection() + chatGuardStatsSection()
+	) + chatBriefStatsSection() + chatReactStatsSection() + chatChimeStatsSection() + chatToysStatsSection() + chatMemoryStatsSection() + chatLoreStatsSection() + followupStatsSection() + planStatsSection() + chatGuardStatsSection()
 }
 
 func chatEnsureWorkers() {
@@ -241,6 +242,7 @@ func chatEnsureWorkers() {
 		chatMemoryEnsureWorkers()
 		chatLoreEnsureWorkers()
 		chatSummaryEnsureWorkers()
+		chatDaysEnsureWorkers()
 		chatEmbedEnsureWorkers()
 		chatCaptionEnsureWorkers()
 		chatTranslateEnsureWorkers()
@@ -556,6 +558,8 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	// Recall is read last, right before the request is built: the media download above takes seconds, and a chunk
 	// that /aiforget deleted meanwhile must not be quoted in this reply.
 	chatFillRecallForJob(ctx, client, job, historyIDs, timelineIDs)
+	// Past days are read this late for the same reason: what was forgotten meanwhile is gone from the store.
+	job.days = chatDaysFor(ctx, job.chatID, job.provider, chatRecallQueryWords(ctx, job))
 	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
 	// rituals' note of a member's message below costs no read of its own.
 	_, _ = chatJobPresence(ctx, job)
@@ -663,6 +667,9 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 			chatResetActiveFloorBurst(ctx, job.chatID, job.threadID)
 		}
 	}
+	chatKeepSent(ctx, client, job.chatID, sent, chatOwnWord{
+		AnsweredID: job.userID, Thread: job.threadID, ReplyTo: job.messageIDs(), Text: text,
+	})
 	chatRememberLine(client, job.chatID, sent, chatOwnLine{UserID: job.userID})
 	log.WithFields(fields).Debugf("[Chat] answered (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)
 	if memories {

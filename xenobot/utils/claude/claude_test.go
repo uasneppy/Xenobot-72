@@ -594,6 +594,17 @@ func TestClaudeRetryAndErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("a 400 about the account rejects the key", func(t *testing.T) {
+		for _, message := range []string{
+			"Your credit balance is too low to access the Anthropic API.",
+			"You have reached your specified API Usage Limits.",
+		} {
+			if !(&HTTPError{Status: 400, Type: "invalid_request_error", Message: message}).KeyRejected() {
+				t.Errorf("%q did not reject the key", message)
+			}
+		}
+	})
+
 	t.Run("a plain 400 does not reject the key", func(t *testing.T) {
 		server, rec := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusBadRequest, errorBody("invalid_request_error", "bad field", "req_06"))

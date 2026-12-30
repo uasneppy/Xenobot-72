@@ -24,6 +24,10 @@ const (
 	// A query word is rare when at most max(rareDocs, rarePercent of the documents) hold it.
 	rareDocs    = 2
 	rarePercent = 2
+	// It is recurring when at most max(recurringDocs, recurringPercent of the documents) hold it: a topic
+	// that comes back, still telling its documents apart.
+	recurringDocs    = 3
+	recurringPercent = 5
 )
 
 // Tokens splits s into words of letters and digits: lower case, at least 3 runes, apostrophes
@@ -183,6 +187,8 @@ type Hit struct {
 	Score float64
 	// Rare reports that a shared word is found in at most max(2, 2%) of the documents.
 	Rare bool
+	// Recurring is Rare with room for a topic that comes back: at most max(3, 5%) of the documents.
+	Recurring bool
 }
 
 type docStat struct {
@@ -322,6 +328,7 @@ func Rank(query string, docs []string) []Hit {
 	n := len(docs)
 	avg := float64(total) / float64(n)
 	rareLimit := max(rareDocs, n*rarePercent/100)
+	recurringLimit := max(recurringDocs, n*recurringPercent/100)
 	idf := make([]float64, len(terms.full))
 	for term, count := range df {
 		idf[term] = math.Log(1 + (float64(n-count)+0.5)/(float64(count)+0.5))
@@ -336,6 +343,7 @@ func Rank(query string, docs []string) []Hit {
 			}
 			hit.Score += idf[term] * float64(tf) * (k1 + 1) / (float64(tf) + norm)
 			hit.Rare = hit.Rare || df[term] <= rareLimit
+			hit.Recurring = hit.Recurring || df[term] <= recurringLimit
 		}
 		hits = append(hits, hit)
 	}

@@ -898,3 +898,22 @@ func TestInt64List(t *testing.T) {
 		}
 	}
 }
+
+func TestChatMemoryModelConfig(t *testing.T) {
+	for value, want := range map[string]string{
+		"":                  claude.DefaultModel,
+		"claude-sonnet-5-5": "claude-sonnet-5-5",
+		"../v1/files":       claude.DefaultModel,
+	} {
+		setRequiredConfigEnv(t)
+		t.Setenv("CHAT_ANTHROPIC_MODEL", "claude-opus-5-5")
+		t.Setenv("CHAT_MEMORY_MODEL", value)
+		cfg, err := LoadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ChatMemoryModel != want || cfg.ChatAnthropicModel != "claude-opus-5-5" {
+			t.Errorf("CHAT_MEMORY_MODEL=%q: memory %q, conversation %q", value, cfg.ChatMemoryModel, cfg.ChatAnthropicModel)
+		}
+	}
+}

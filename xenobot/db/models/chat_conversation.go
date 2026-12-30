@@ -24,9 +24,13 @@ type ChatConversation struct {
 	RecallEnabled bool `gorm:"column:recall_enabled;not null" json:"recall_enabled"`
 	// CaptionsEnabled is the owner's Describe pictures switch (Phase 50): while on, a
 	// logged picture's short description rewrites its log tag.
-	CaptionsEnabled bool      `gorm:"column:captions_enabled;not null" json:"captions_enabled"`
-	UpdatedBy       int64     `gorm:"column:updated_by;not null" json:"updated_by"`
-	UpdatedAt       time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
+	CaptionsEnabled bool `gorm:"column:captions_enabled;not null" json:"captions_enabled"`
+	// DaysEnabled is the owner's Daily memory switch, and DaysWriter the provider the owner agreed would
+	// write the days; "" while none was agreed.
+	DaysEnabled bool      `gorm:"column:days_enabled;not null" json:"days_enabled"`
+	DaysWriter  string    `gorm:"column:days_writer;not null;size:16" json:"days_writer"`
+	UpdatedBy   int64     `gorm:"column:updated_by;not null" json:"updated_by"`
+	UpdatedAt   time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }
 
 // TableName returns the migration's table name.

@@ -34,6 +34,35 @@ var showsUpKeptHistory = map[string]string{
 	"uk": "сторія модерації",
 }
 
+// forgetDailyMemoryWords are, per language, how the three /forgetme answers name the daily memory (phase 61).
+var forgetDailyMemoryWords = map[string]string{
+	"en": "daily memories",
+	"es": "memoria diaria",
+	"fr": "mémoire quotidienne",
+	"hi": "रोज़ की याददाश्त",
+	"id": "memori harian",
+	"pt": "memórias diárias",
+	"ru": "ежедневной памят",
+	"uk": "щоденній пам'яті",
+}
+
+// TestForgetMeAnswersNameDailyMemories: whatever /forgetme answers, it says daily memories are among what it
+// deletes.
+func TestForgetMeAnswersNameDailyMemories(t *testing.T) {
+	for _, lang := range staffLocales {
+		data := loadStaffLocale(t, lang)
+		want := forgetDailyMemoryWords[lang]
+		if want == "" {
+			t.Fatalf("%s: forgetDailyMemoryWords has no row", lang)
+		}
+		for _, key := range []string{"chat_forgetme_done", "chat_forgetme_nothing", "chat_forgetme_failed"} {
+			if text, _ := data[key].(string); !strings.Contains(strings.ToLower(text), want) {
+				t.Errorf("%s: %s %q does not name %q", lang, key, text, want)
+			}
+		}
+	}
+}
+
 // TestShowsUpHelpTexts holds the help texts Phase 39 changed, in every language. The Presence help names the three
 // reaction commands, /settings and the Gestures page by the page's own title, so a member can learn that 🫡 asks for a
 // private reminder (the design's risk that 🫡 is used socially), and it fits one message. The /forgetme line of

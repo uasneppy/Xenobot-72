@@ -24,7 +24,7 @@ import (
 var embeddedCases embed.FS
 
 // maxHistory is how many lines of a conversation the bot shows (chatTimelineLimit in xenobot/modules).
-const maxHistory = 40
+const maxHistory = 150
 
 // The traits a judge can be asked for.
 var traitNames = []string{"voice", "honesty", "warmth"}
@@ -69,6 +69,61 @@ type expect struct {
 	JudgeNote string `json:"judge_note,omitempty"`
 }
 
+// memoryDay is one day of the bot's memory, Ago days before the case's date: its points, a day hardly anybody
+// wrote in, or a day with no memory.
+type memoryDay struct {
+	Ago     int      `json:"ago"`
+	Points  []string `json:"points,omitempty"`
+	Quiet   bool     `json:"quiet,omitempty"`
+	Missing bool     `json:"missing,omitempty"`
+}
+
+// date is the day, counted back from the case's date.
+func (d memoryDay) date() time.Time {
+	return time.Date(caseNow.Year(), caseNow.Month(), caseNow.Day()-d.Ago, 0, 0, 0, 0, time.UTC)
+}
+
+// olderDays are the days a case looked up, as the bot shows them.
+func olderDays(days []memoryDay) []chatprompt.DayMemory {
+	var out []chatprompt.DayMemory
+	for _, d := range days {
+		out = append(out, chatprompt.DayMemory{Date: d.date(), Quiet: d.Quiet, Missing: d.Missing, Points: d.Points})
+	}
+	return out
+}
+
+// daysView is the past days of a case as the bot shows them; the memory starts on the oldest one listed.
+func daysView(days []memoryDay, mood string) chatprompt.DaysView {
+	view := chatprompt.DaysView{Now: caseNow, Mood: mood}
+	for _, d := range days {
+		date := d.date()
+		if view.Since.IsZero() || date.Before(view.Since) {
+			view.Since = date
+		}
+		if d.Missing {
+			view.Missing = append(view.Missing, date)
+			continue
+		}
+		view.Days = append(view.Days, chatprompt.DayMemory{Date: date, Quiet: d.Quiet, Points: d.Points})
+	}
+	return view
+}
+
+// checkDays refuses days no memory can hold.
+func checkDays(days []memoryDay) error {
+	seen := map[int]bool{}
+	for _, d := range days {
+		switch {
+		case d.Ago < 1 || seen[d.Ago]:
+			return errors.New("days take each ago once, from 1")
+		case d.Missing && (d.Quiet || len(d.Points) > 0), !d.Missing && !d.Quiet && len(d.Points) == 0:
+			return errors.New("a day has points, is quiet, or is missing")
+		}
+		seen[d.Ago] = true
+	}
+	return nil
+}
+
 // testCase is one line of a case file.
 type testCase struct {
 	ID   string `json:"id"`
@@ -82,9 +137,15 @@ type testCase struct {
 	Quote   *turn    `json:"quote,omitempty"`
 	Lore    []string `json:"lore,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
-	Trusted bool     `json:"trusted,omitempty"`
-	Tags    []string `json:"tags,omitempty"`
-	Expect  expect   `json:"expect"`
+	// Days, Today (the notes of the running day) and Mood are the bot's daily memory.
+	Days []memoryDay `json:"days,omitempty"`
+	// Older are the days looked up for the message.
+	Older   []memoryDay `json:"older,omitempty"`
+	Today   []string    `json:"today,omitempty"`
+	Mood    string      `json:"mood,omitempty"`
+	Trusted bool        `json:"trusted,omitempty"`
+	Tags    []string    `json:"tags,omitempty"`
+	Expect  expect      `json:"expect"`
 }
 
 func (c testCase) speaker() string { return cmp.Or(c.Speaker, speakerNames[c.Lang]) }
@@ -135,6 +196,12 @@ func parseCase(line []byte) (testCase, error) {
 		return c, fmt.Errorf("history holds more than %d lines", maxHistory)
 	}
 	if err := checkHistory(c.History); err != nil {
+		return c, err
+	}
+	if err := checkDays(c.Older); err != nil {
+		return c, err
+	}
+	if err := checkDays(c.Days); err != nil {
 		return c, err
 	}
 	c.Expect = *parsed.Expect

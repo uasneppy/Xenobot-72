@@ -171,7 +171,11 @@ func StartFollowupWorker(b *gotgbot.Bot) {
 }
 
 func followupWorkerLoop(ctx context.Context, b *gotgbot.Bot, tick time.Duration) {
-	runFollowupCycle(ctx, b)
+	cycle := func() {
+		runFollowupCycle(ctx, b)
+		runPlanCycle(ctx, b)
+	}
+	cycle()
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
@@ -179,7 +183,7 @@ func followupWorkerLoop(ctx context.Context, b *gotgbot.Bot, tick time.Duration)
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			runFollowupCycle(ctx, b)
+			cycle()
 		}
 	}
 }
@@ -525,56 +529,75 @@ func (r *followupRun) room() []chatprompt.RoomLine {
 	if err != nil || !conv.LogEnabled {
 		return nil
 	}
-	entries, err := chatLogRecentThreadWithin(r.ctx, r.client, r.row.ChatID, r.row.ThreadID, math.MaxInt64, followupRoomLines, 0)
+	lines, err := chatRoomLines(r.ctx, r.client, r.row.ChatID, r.row.ThreadID, r.row.MessageID, r.row.UserID, r.loc)
 	if err != nil {
 		log.WithFields(r.fields()).Debugf("[Followup] the topic's messages could not be read: %s", chatRedisErrClass(err))
-		return nil
 	}
-	kept, ok := chatSummaryCheckInputMarkers(r.ctx, r.client, r.row.ChatID, entries, true)
+	return lines
+}
+
+// chatRoomLines is a topic's latest logged messages for a line the bot says by itself, oldest first and
+// without skipMsg, each with its day in loc and whether authorID wrote it (0 for nobody). A forgotten or
+// lexguard-blocked line is left out; an unreadable marker leaves all of them out, and so does an unreadable
+// log, whose error the caller logs. The caller checks the owner's Message log switch.
+func chatRoomLines(ctx context.Context, client *redis.Client, chatID, threadID, skipMsg, authorID int64,
+	loc *time.Location,
+) ([]chatprompt.RoomLine, error) {
+	entries, err := chatLogRecentThreadWithin(ctx, client, chatID, threadID, math.MaxInt64, followupRoomLines, 0)
+	if err != nil {
+		return nil, err
+	}
+	kept, ok := chatSummaryCheckInputMarkers(ctx, client, chatID, entries, true)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	lines := make([]chatprompt.RoomLine, 0, len(kept))
 	for _, entry := range kept {
 		text := entry.shownText()
-		if entry.MessageID == r.row.MessageID || text == "" || lexguard.CheckAny(entry.Name, text).Blocked {
+		if entry.MessageID == skipMsg || text == "" || lexguard.CheckAny(entry.Name, text).Blocked {
 			continue
 		}
-		l := chatprompt.RoomLine{Turn: chatprompt.Turn{Name: entry.Name, Text: text}, Author: entry.UserID == r.row.UserID}
+		l := chatprompt.RoomLine{Turn: chatprompt.Turn{Name: entry.Name, Text: text}, Author: authorID != 0 && entry.UserID == authorID}
 		if entry.At > 0 {
-			l.Day = time.Unix(entry.At, 0).In(r.loc).Format(followupDayLayout)
+			l.At = time.Unix(entry.At, 0)
+			l.Day = l.At.In(loc).Format(followupDayLayout)
 		}
 		lines = append(lines, l)
 	}
-	return lines
+	return lines, nil
+}
+
+// chatSelfStartedChat is the group's dynamic block of a line the bot starts by itself, and its language code.
+func chatSelfStartedChat(ctx context.Context, b *gotgbot.Bot, chatID, threadID int64, today string) (chatprompt.Chat, string) {
+	code, language := chatLanguageName(ctx, chatID)
+	title := ""
+	if chat, err := chats.GetChatBasicInfoCachedContext(ctx, chatID); err == nil && chat != nil {
+		title = chat.ChatName
+	}
+	voice := chatVoiceOf(ctx, chatID, threadID)
+	return chatprompt.Chat{
+		Title: title, Language: language, Date: today, BotUsername: b.Username,
+		Tone: voice.Tone, Card: voice.Card, ReplyLanguage: chatprompt.ReplyLanguageName(code, language),
+	}, code
 }
 
 // request builds the one provider request: the shared persona text, the group's usual dynamic block with
 // the follow-up instruction, and the plan as an untrusted note. With room lines it also carries them and
 // offers silence.
 func (r *followupRun) request(room []chatprompt.RoomLine) chatRequest {
-	code, language := chatLanguageName(r.ctx, r.row.ChatID)
-	replyLanguage := chatprompt.ReplyLanguageName(code, language)
-	title := ""
-	if chat, err := chats.GetChatBasicInfoCachedContext(r.ctx, r.row.ChatID); err == nil && chat != nil {
-		title = chat.ChatName
-	}
-	voice := chatVoiceOf(r.ctx, r.row.ChatID, r.row.ThreadID)
 	today := r.local().Format(followupDayLayout)
+	group, code := chatSelfStartedChat(r.ctx, r.b, r.row.ChatID, r.row.ThreadID, today)
 	user := chatprompt.FollowupRoomUser(r.row.What, r.row.EventOn, today, room)
 	dynamic := chatprompt.FollowupDynamic
 	if len(room) > 0 {
 		dynamic = chatprompt.FollowupRoomDynamic
 	}
-	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
+	if reminder := chatprompt.ReplyLanguageReminder(group.ReplyLanguage); reminder != "" {
 		user += "\n\n" + reminder
 	}
 	return chatRequest{
-		Static: chatprompt.StaticFor(code),
-		Dynamic: dynamic(chatprompt.Chat{
-			Title: title, Language: language, Date: today, BotUsername: r.b.Username,
-			Tone: voice.Tone, Card: voice.Card, ReplyLanguage: replyLanguage,
-		}),
+		Static:    chatprompt.StaticFor(code),
+		Dynamic:   dynamic(group),
 		User:      user,
 		MaxTokens: chatprompt.FollowupMaxTokens,
 	}
@@ -717,6 +740,9 @@ func (r *followupRun) afterSend(sent *gotgbot.Message, text string) {
 		}); err != nil {
 			log.WithFields(r.fields()).Debugf("[Followup] the line could not be remembered: %s", chatRedisErrClass(err))
 		}
+		chatKeepSent(record, r.client, r.row.ChatID, sent, chatOwnWord{
+			AnsweredID: r.row.UserID, Thread: r.row.ThreadID, ReplyTo: []int64{r.row.MessageID}, Text: text,
+		})
 		chatRememberLine(r.client, r.row.ChatID, sent, chatOwnLine{UserID: r.row.UserID})
 	}
 	followupSentCount.Add(1)

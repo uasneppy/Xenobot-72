@@ -400,7 +400,8 @@ var chatBirthdaysDeleteMember = birthdays.Delete
 var chatActivityDeleteMember = memberactivity.DeleteMember
 
 // chatForgetMemberAt is chatForgetMember with the leave's Telegram date (0 when unknown). In a group whose
-// memories are on, whose Remind switch is on (P39-19), whose owner's recall switch is on (Phase 50), or whose log
+// memories are on, whose Remind switch is on (P39-19), whose owner's recall switch is on (Phase 50), whose Message
+// log is on (the daily memory reads it later, when it is turned on), or whose log
 // keeps names or texts, it first writes the member's forget marker, so a message handled late stores nothing in the
 // log, a notes writer queued or running across the leave writes nothing back and
 // the follow-up, reminder and embed workers drop what the deletes below could not remove. The member's reminders
@@ -409,34 +410,103 @@ var chatActivityDeleteMember = memberactivity.DeleteMember
 // leave; with greetings off a surviving row is caught only by the greeting's live member lookup, which deletes the row of
 // a member who is gone.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
-	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
+	// kept is whether the bot had something of the member here, or cannot tell: only then may their name stay
+	// among those the daily memory leaves out, or anybody could hide a word from it by joining and leaving.
+	kept, newlyForgotten := chatLogHasMember(ctx, chatID, userID), false
+	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) ||
+		chatMessageLogOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
+		newlyForgotten = !chatInForgotSet(ctx, chatID, userID)
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	if chatBirthdaysOn(ctx, chatID) {
 		chatMarkBirthdayForgotten(ctx, chatID, userID, at)
 	}
 	fields := log.Fields{"chat_id": chatID, "user_id": userID}
-	if _, err := membermem.Delete(ctx, chatID, userID); err != nil {
+	notes, err := membermem.Delete(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the notes of a leaving member could not be deleted")
 	}
+	kept = kept || notes || err != nil
 	if _, err := logForgetMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the log's records of a leaving member could not be deleted")
 	}
-	if _, err := chatFollowupsDeleteMember(ctx, chatID, userID); err != nil {
+	followups, err := chatFollowupsDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
 	}
-	if _, err := chatRemindersDeleteMember(ctx, chatID, userID); err != nil {
+	kept = kept || followups > 0 || err != nil
+	reminders, err := chatRemindersDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the reminders of a leaving member could not be deleted")
 	}
-	if _, err := chatBirthdaysDeleteMember(ctx, chatID, userID); err != nil {
+	kept = kept || reminders > 0 || err != nil
+	birthday, err := chatBirthdaysDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the birthday of a leaving member could not be deleted")
 	}
-	if _, err := chatActivityDeleteMember(ctx, chatID, userID); err != nil {
+	kept = kept || birthday || err != nil
+	activity, err := chatActivityDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the activity of a leaving member could not be deleted")
 	}
-	if _, err := chatRecallDeleteByUser(ctx, chatID, userID); err != nil {
+	kept = kept || activity || err != nil
+	recalled, err := chatRecallDeleteByUser(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the recall chunks of a leaving member could not be deleted")
 	}
+	kept = kept || recalled > 0 || err != nil
+	// Last, on its own time, and whatever the switches say: a moved group keeps its days while Daily memory is off.
+	theirs, _, err := chatDaysForget(ctx, chatID, userID, kept, nil)
+	if err != nil {
+		log.WithFields(fields).Warn("[Chat] the daily memory of a leaving member could not be deleted")
+		if err := chatDaysRememberLeft(ctx, chatID, userID); err != nil {
+			log.WithFields(fields).Warnf("[Chat] the removal could not be noted for later: %s", chatRedisErrClass(err))
+		}
+	}
+	if newlyForgotten && !kept && theirs == 0 && err == nil {
+		chatDropForgotSet(ctx, chatID, userID)
+	}
+}
+
+// chatLogHasMember reports whether the message log holds a line of the member; an unreadable log counts as yes.
+func chatLogHasMember(ctx context.Context, chatID, userID int64) bool {
+	ring, err := chatDaysRing(ctx, chatID)
+	return err != nil || slices.ContainsFunc(ring, func(e chatLogEntry) bool { return e.UserID == userID })
+}
+
+// chatInForgotSet reports whether an earlier forget still keeps the member out; unreadable counts as yes.
+func chatInForgotSet(ctx context.Context, chatID, userID int64) bool {
+	client := chatRedisClient()
+	if client == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	at, err := client.ZScore(ctx, chatForgotSetKey(chatID), strconv.FormatInt(userID, 10)).Result()
+	if errors.Is(err, redis.Nil) {
+		return false
+	}
+	return err != nil || at >= float64(time.Now().Add(-chatForgotSetTTL).Unix())
+}
+
+// chatDropForgotSet takes back a name the bot had nothing under. The forget marker stays.
+func chatDropForgotSet(ctx context.Context, chatID, userID int64) {
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
+	defer cancel()
+	if err := client.ZRem(ctx, chatForgotSetKey(chatID), userID).Err(); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debugf("[Chat] a leaver could not be taken back: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatMessageLogOn reports whether the group's owner keeps the Message log, which widens the forget marker of a
+// seen leave: a day written later is made from that log. A setting that cannot be read counts as on.
+func chatMessageLogOn(ctx context.Context, chatID int64) bool {
+	conv, err := chatSettingsLookup(ctx, chatID)
+	return err != nil || conv.LogEnabled
 }
 
 // chatRemindOn reports whether the group's admins turned Remind on, which widens the forget marker of a seen leave
@@ -457,6 +527,29 @@ func chatBirthdaysOn(ctx context.Context, chatID int64) bool {
 // which the member was forgotten (/forgetme, or a leave the bot saw).
 func chatForgetKey(chatID, userID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:forgot:" + strconv.FormatInt(userID, 10)
+}
+
+// chatForgotSetTTL is how long the daily memory keeps a forgotten member's name out of what it writes:
+// longer than the message log reaches.
+const chatForgotSetTTL = 8 * 24 * time.Hour
+
+// chatForgotSetKey is a sorted set of the IDs of the members forgotten in one group, scored by when. It holds
+// no name.
+func chatForgotSetKey(chatID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:forgotset"
+}
+
+// chatNoteForgotten adds the member to that set beside their forget marker, and drops the expired ones.
+func chatNoteForgotten(ctx context.Context, client *redis.Client, chatID, userID, at int64) error {
+	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	key := chatForgotSetKey(chatID)
+	pipe := client.TxPipeline()
+	pipe.ZAdd(setCtx, key, redis.Z{Score: float64(max(time.Now().Unix(), at)), Member: userID})
+	pipe.ZRemRangeByScore(setCtx, key, "-inf", strconv.FormatInt(time.Now().Add(-chatForgotSetTTL).Unix(), 10))
+	pipe.Expire(setCtx, key, chatForgotSetTTL)
+	_, err := pipe.Exec(setCtx)
+	return err
 }
 
 // chatForgetMarkerTTL is how long a forget marker lives: longer than any follow-up row can wait for its
@@ -484,7 +577,10 @@ func chatMarkForgottenStrict(ctx context.Context, chatID, userID, at int64) erro
 	if client == nil {
 		return nil
 	}
-	return chatSetForgetMarker(ctx, client, chatForgetKey(chatID, userID), at)
+	if err := chatSetForgetMarker(ctx, client, chatForgetKey(chatID, userID), at); err != nil {
+		return err
+	}
+	return chatNoteForgotten(ctx, client, chatID, userID, at)
 }
 
 // chatSetForgetMarker writes one forget marker key: the later of now and at, expiring after chatForgetMarkerTTL.

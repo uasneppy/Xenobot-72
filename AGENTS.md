@@ -270,6 +270,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   lorebook watcher memoizes the timed check per chat for 30 s (`lorebookTimedMemoTTL`) and writes only changed timing fields; the
   re-embed after a marker race reserves a second `emb:b` unit; `ContinueNote` defangs `<partial>` tags in the quoted partial; a
   delay is ignored when the timing state is unavailable (`lorebookTiming.Unavailable`).
+- Phase 61's day lane (`chatDaysQueue`, two workers, capacity 32, `chat_days.go`, started inside `chatEnsureWorkers()`) shares `chatJobs`,
+  `chatDraining` and `chatContext()` under `StopChat`: a call cut off at shutdown writes nothing and gives the chat's claim back, and the day
+  is written after the restart. No new drain, handler group or allowance (`TestShutdownEndsChatDays`); the timed half (`runDaysCycle`) runs
+  inside the Shows Up tick.
 - `config` `init()` logs one Warn for a remote database, and one for a remote Redis, reachable without TLS
   (`transportWarnings`, `xenobot/config/transport.go`); a warning holds no part of an address.
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
@@ -793,9 +797,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   never a cached part (`TestChatClockInPrompts`); a manual `msg.Quote` is `Turn.Part` and an external reply `Turn.Elsewhere`
   (`TestChatQuotedPart`); the recall search includes the quote (`TestRecallSearchesTheQuote`).
 - One timeline (phases 57-60, 2026-12-23; `chat_timeline.go`, `chatprompt.ConversationLines`): a reply and a chime-in show one conversation
-  in message order, a line `name: text` each. With Room context (`chatRoomEntries`) a reply joins the log and the transcript: at most 40 lines
-  of the topic from the last 3 hours, of which the newest 12 of the talk with the bot are kept in a busy room, a message in both taken from the
-  log. Without it, in a Staff Group or with an unreadable log it is the transcript alone, in the same format. A line says `(to <name>)` when it
+  in message order, a line `name: text` each. With Room context (`chatRoomEntries`) a reply joins the log and the transcript: at most 150 lines
+  and 24,000 characters (`chatKeepLines`, the newest win) of the topic since the group's 04:00 or from the last 6 hours, whichever is longer
+  (`chatTimelineStart`), of which the newest 12 of the talk with the bot are kept in a busy room, a message in both taken from the
+  log. With Daily memory on, the bot's kept lines of the topic (`chatTopicOwnWords`) join as bot lines that are no talk; in a chime-in only
+  among the log lines it shows (its newest 40 messages, still 3 hours back), where no Room context is needed. A chime-in is cut to 40 lines and
+  12,000 characters. A Featherless reply or chime-in keeps 40 lines and 8,000 characters (small context models, no retry for a too long request). With Room
+  context a question to the bot older than every shown bot line, or with none shown, adds one sentence under the header (not for the line replied to, nor for a question of the last 15 minutes; `chatMarkAsks`,
+  `chatprompt.answersUnshown`). Without Room context, in a Staff Group or with an unreadable log it is the transcript alone, in the same format. A line says `(to <name>)` when it
   replies to somebody (looked up in the topic's whole log; a mention of the bot counts as a reply to it; the bot's answer right under
   its question has none), two people of one name are numbered by `chatBriefLabels`, also as speaker and quoted author, and lines of their own
   say when more than 15 minutes passed or messages were left out. The message the speaker replies to is marked where it stands, with the text the quote
@@ -804,7 +813,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Every reader of the log makes its line of `chatLogEntry.shownText`, which marks a forwarded text (a brief of `chatBriefLine` and the digest of
   `showsUpDigestFormatEntry`, which mark it too); the style statistics leave it out (`TestForwardedLogLinesAreMarked`).
   The lorebook scan and the repetition guard still read the transcript. `settings_pc_notice`, `settings_chat_data_notice` and
-  `chat_help_msg` tell people about the 40 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
+  `chat_help_msg`, the two `features.md` pages and `maxHistory` in `scripts/aieval` hold the 150 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
   `TestChatLogKeepsRepliesAndForwards`, `TestChimeTimeline`, `TestConversationLines*`.
 - Remember, quiet and thumbs-down (phases 57-60, 2026-12-23). What a member asks for in fixed words is done by code, never by a model:
   `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
@@ -1018,7 +1027,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `chatMemoryAdmit` and `chatMemoryWritable` (`chatIsModerated`, fail closed) as a second line. Stated limits: the room note of a message AI spam
     judges comes one provider round trip later; a message the filter judges is never captured when the check is cut off; the hold is in process, so a
     removal decided on another replica is covered only by the marker; a message the bot deletes later (a self-destruct, an edit
-    after the grace) stops only a capture not written yet (`chatForgetModerated`'s tombstone), and the addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) is not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. The Message log follows the same rule, and with it the topic summary, recall, lore and picture lanes that read it (review B14): `chatLogWatch` (group 14) returns on `updateRemovedByModeration` before any write, for a new message and for an edit, so a message a blacklist, a lock or antiflood (the message that crossed the limit) marked is never logged; the requirements watcher's job hand-off marks with `markUpdateModerationPending` (every `updateModerated` reader sees it as before, a later `markUpdateModerated` decides it), so the log still records that message, because most such jobs only look the member up and delete nothing; the three late removals (`processAISpam` on a delete verdict, `memberReqDeleteMessage`, the blacklist deleting an edited message) call `chatForgetModerated` once the message is gone, which writes the `/aiforget` tombstone `aiforgot:<msg>` (so a summary or embed run already holding the line drops it and a redelivery is not logged), deletes the log entry and the transcript lines and, for a message that was logged or may have been, the topic summaries that had read it (`topicsummary.DeleteReached`) and the recall chunks that carry it (`recall.DeleteByMessages`); since Phase 58 whatever else the bot deletes on purpose goes the same way (the clean-up bullet under Subsystem traps); it does nothing without a provider or Redis, or with conversations and the Message log known off, and adds no goroutine, drain, handler group or Redis key family. Not covered: a message deleted by hand, and the pre-edit line of a message whose edit a lock removed. `TestChatLogSkipsModeratedMessages` and `TestLateModerationRemovalClearsLogAndRecall` hold it. `chatMemoryAcceptNotes` also drops a note with
+    after the grace) stops only a capture not written yet (`chatForgetModerated`'s tombstone), and the addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) is not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. The Message log follows the same rule, and with it the topic summary, recall, lore and picture lanes that read it (review B14): `chatLogWatch` (group 14) returns on `updateRemovedByModeration` before any write, for a new message and for an edit, so a message a blacklist, a lock or antiflood (the message that crossed the limit) marked is never logged; the requirements watcher's job hand-off marks with `markUpdateModerationPending` (every `updateModerated` reader sees it as before, a later `markUpdateModerated` decides it), so the log still records that message, because most such jobs only look the member up and delete nothing; the three late removals (`processAISpam` on a delete verdict, `memberReqDeleteMessage`, the blacklist deleting an edited message) call `chatForgetModerated` once the message is gone, which writes the `/aiforget` tombstone `aiforgot:<msg>` (so a summary or embed run already holding the line drops it and a redelivery is not logged), deletes the log entry and the transcript lines and, for a message that was logged or may have been, the topic summaries that had read it (`topicsummary.DeleteReached`) and the recall chunks that carry it (`recall.DeleteByMessages`); since Phase 58 whatever else the bot deletes on purpose goes the same way (the clean-up bullet under Subsystem traps); it does nothing without a provider or Redis, or with conversations and the Message log known off, and adds no goroutine, drain, handler group or Redis key family. A lock removing an edited message does the same (`lockDelete`). Not covered: a message deleted by hand. `TestChatLogSkipsModeratedMessages` and `TestLateModerationRemovalClearsLogAndRecall` hold it. `chatMemoryAcceptNotes` also drops a note with
     a `http://`, `https://`, `www.`, `t.me/` or `tg://` marker in any letter case. Stated limits: a chime-in that posts and the ambient capture
     of the same message can both queue a job (the second finds the notes unchanged, one extra provider call); the owner's Memories notice
     (`settings_chat_memory_notice`) is not extended because the Conversations page is at its 3800-unit ceiling, so the disclosure of ambient
@@ -1026,10 +1035,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `TestChimeMemoriesHook`, `TestMemoryRoomPrompts` and `TestSettingsRememberRoomMemory` hold it.
   - **P36-05 (/forgetme):** every member may run `/forgetme` (`helpers.WrapCommand`, `Disableable`, checks its own name,
     `RequireGroup`; a `sender_chat`, an anonymous admin or a bot gets nothing) whatever the owner's switches say. It deletes the
-    sender's own notes, follow-ups, reminders, birthday and activity days of this group (all five deletes are always tried;
+    sender's own notes, follow-ups, reminders, birthday, activity days and daily memory points of this group (every delete is always tried;
     `chatFollowupsDeleteMember`, `chatRemindersDeleteMember`, `chatBirthdaysDeleteMember`, `chatActivityDeleteMember`) and answers
     `chat_forgetme_done` when any existed, `chat_forgetme_nothing` when none did and `chat_forgetme_failed` when any delete fails (since
-    Phase 47, P47-07, all three texts name the birthday and the activity days in all 8 languages, or speak of "your data" for the failed
+    Phase 47, P47-07, all three texts name the birthday, the activity days and (Phase 61) the daily memories in all 8 languages, or speak of "your data" for the failed
     one, so a member is never told less was deleted than was; the `/forgetme` line of `chat_help_msg` is unchanged, P47-09). Before the deletes it writes the member's forget marker (`chatMarkForgotten`, Phase 38 review CR-01), so a notes writer queued or running across the command writes nothing back: the writer reads the marker at its start, again right before it writes (it refuses when the marker is at or after the source message's Telegram date, `chatMemoryTask.sentAt`, or cannot be read) and once more after it wrote, deleting the member's notes and follow-ups again when the marker is there (`TestChatMemoryForgetRace`). Since Phase 47 it also writes the birthday forget marker (`chatMarkBirthdayForgotten`, the `:forgotb:` key, P47-07), which only the birthday greeting reads. Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
     of `chat_help_msg` in all 8 languages. Since Phase 51 the moderation records are the one thing it keeps, and it says so (Data section).
   - **P46-02 (/memories):** every member may run `/memories` (`chat_memories_view.go`, `helpers.WrapCommand`, `Disableable`, checks its
@@ -1086,7 +1095,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chimeQuestionWait`, at most 256 pending timers per replica, `chimeQuestionPending`); the question claims no gap, cooldown or cap
   until the timer fires, when `chimeQuestionFire` releases the latch, reads the settings again (a dial switched Off or the log turned
   off during the wait silences it), takes the chat cooldown (a chime-in that spoke in the meantime drops the question: the bot never
-  says two lines in a row), checks the cap and queues a question job that sees every message said since. The request shows the thread's newest 12 logged messages merged, by message ID, with the bot's own earlier lines of that
+  says two lines in a row), checks the cap and queues a question job that sees every message said since. The request shows the thread's newest `chatChimeContextEntries` (40) logged messages merged, by message ID, with the bot's own earlier lines of that
   thread, rendered as a reply's conversation is (`chimeConversation`, the One timeline bullet: a transcript reply counts when the member message it answered is in the thread's log), so the model can
   avoid repeating itself; a question request splits what came before the question from `[Messages sent since the question, oldest
   first]` (or `[No message has been sent since the question]`), the section the model judges "answered or not" by. A trigger the log never
@@ -2841,7 +2850,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   in the bot's private chat (a group menu reads `In private` on the owner's line and opens the framework note). Every
   control and action declares `settingsRightOwner` and is refused for a press from a menu in a group
   (`settingsChatGroupRefused`, the invalid-request alert, nothing written), so a forged group press can never write. The
-  controls: `e` the toggle (`tg` only, `v` 0 or 1): Off writes at once through `applyChatEnabled` (which also deletes the
+  controls: `e` the toggle (`tg` only, `v` 0 or 1): Off writes through `applyChatEnabled`, first asking when the daily memory holds something (the Days page bullet), (which also deletes the
   chat's transcript and its set of the feature's message IDs), On writes nothing and draws the shared two-tap card
   (`settings_chat_confirm` and the data notice naming the provider), whose Yes is the page action `py` (`e`; the expiry
   check, then the provider check again, then the write); `m` the provider (`st` only, `v` `a` Anthropic, `g` Google, or `f` Featherless AI,
@@ -2868,7 +2877,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   today's date when a member runs `/unrollshort` or `/unrolllong` or an admin `/judge`, never user IDs, account usernames or anything
   from other groups, and that text members type is sent as written. The keyboard gains one full-width toggle row (`settings_btn_chat_log`, `settingsToggleButton`) directly after the
   Access & trust row and before the navigation row, drawn when any provider is configured or the log is stored on (so Off is always
-  reachable); every earlier row keeps its order. `settingsChatSetLog` writes Off at once through `applyChatLog` (which deletes the
+  reachable); every earlier row keeps its order. `settingsChatSetLog` writes Off through `applyChatLog`, asking first as above, (which deletes the
   stored ring) and On in ONE tap with no card, after a live read of the stored setting: a provider this server cannot run is refused
   with `settingsChatUnavailable` before any write, a log already on redraws without a write. Main's state line is unchanged and
   reports conversations only (a stated limit). `settings_chat_not_set_up` and `settings_chat_provider_missing` now say
@@ -4487,6 +4496,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of the message IDs the feature sent (answers, canned refusals, translations, `/referendum` polls, group-delivered `/unrollshort`/`/unrolllong`/`/judge`, and standalone companion turns recorded via `chatRecordBotTurn` across `/inspect`, tie-breakers, dated follow-ups, rituals, and sticker/GIF banter; PM briefs, Staff Group `/judge` verdicts, and moderation notices are excluded), scored by the ID, the newest 200, 24 hours, and decides "a
   reply to a conversation message"; `xenobot:chat:{<chat>}:relay` is the subset of those IDs that only relay a member's text (🤓 translations, written by `chatRememberRelay`: the same newest-200 trimming, and every `:mine` write renews the relay key's 24-hour expiry too (`chatRememberOwnPipe`), so the two live exactly as long (a key written before that change, or by a replica still on older code during a rolling deploy, does not renew `:relay`, so an older translation can still be quoted as the bot's own words until the first write by the new code, at most 24 hours); deleted with `:mine`; an ID that is in `:mine` but whose relay status cannot be read is not quoted at all, WR-04): a quote of one is member text under the name `Translation` (`chatPopulateRelayQuote`), never `Turn{Bot: true}` (WR-02 of the Phase 44 review); `xenobot:chat:{<chat>}:cd:<user>` the per-user cooldown (`SET NX EX 5`);
   `xenobot:chat:{<chat>}:reboot:<thread>` the `/reboot` cut-off (above);
+  `xenobot:chat:{<chat>}:own` (`chat_ownwords.go`) the bot's own lines for the daily memory: replies, chime-ins,
+  follow-ups, morning and night lines, never briefs, translations or canned lines; 400, 48 hours, written only while
+  `chatDaysOn`; a new own-voice send calls `chatKeepSent`; a 👎 and `/reboot` drop lines;
   `xenobot:chat:b:u:<chat>:<user>:<hour>`, `xenobot:chat:b:c:<chat>:<hour>` and `xenobot:chat:b:g:<hour>` the hourly budgets (single-key
   commands, no hash tag needed); `xenobot:chat:{<chat>}:said:<kind>` the gates of the canned lines; `xenobot:chat:pace:next` and
   `:block` the send pacer. This is the first place the bot keeps message text in Redis outside `/aispam`'s sender history: only
@@ -5054,6 +5066,123 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of the two. `improve` is the labelled-text switch. None of the AI spam settings is in a backup.
 - `report_chat_settings.ping_after` (1 to 5, default 1; `reports.PingAfter`, `SetPingAfter`) is in the reports backup module:
   left out at 1, clamped to the range on import.
+- Daily memory storage (migration `20270101120000_add_daily_memory.sql`, Phase 61): `daymem` (`chat_days`, points, links, opt-outs)
+  and `groupplan` (`chat_plans`, claimed and taken like follow-ups) are read fresh and write under a per-chat lock. A
+  `chat_days` row of kind `gone` is a deleted day: only `BasisOf` sees it, and it keeps that date from being written again.
+  `chatconv` `DaysEnabled`/`DaysWriter` and every `daymem` row are never exported, imported or reset (P61-13). `plans_enabled`
+  and `ritual_memory` travel in the presence backup; a reset, or an import that writes Group plans off or turns it on from
+  off, deletes the group's plans.
+
+- Writing the day (`chat_days*.go`, Phase 61). Tasks are `notes` (offered by the message log after 150 messages, or 30 and 4 hours, 5
+  minutes apart), `close` (the Shows Up tick's walk of `chatconv.ListDays`, from 04:00 plus the chat's 0..29 minute offset) and `catchup`
+  (offered by whoever turns Daily memory on); `month` is the Months bullet below. Days are written oldest first, each run one date only, because
+  the covered position (`daymem.Basis.Covered`) is one number per chat: a day that waits holds back every later one. A past date with
+  notes is closed by the notes task too; notes older than the 7 days become their days (`daymem.OldNotes`, `KeepNotes`). A date without notes whose start the log does not hold is written only when the log was never trimmed (under
+  `chatLogMax`) and holds 10 lines of it; else it is done with no row. A day under 10
+  messages is quiet whatever else is stored, and a day's first notes need 10 unread lines. The zone is read with its error
+  (`chatDaysClock`, never `chatClock`'s silent default). Writing needs `chatDaysAllowed` (switches read fresh, writer equal to
+  `DaysWriter`, no readable or unreadable self-destruct rule), and a call also needs the breaker (`chatDaysPermit`); the write after a
+  call does not, the answer is paid for. A call holds at most 60,000 characters
+  of lines, 24,000 for a Featherless writer (32K context); a month's notes are not split. A close that fails
+  is tried 6 times, then hourly; an answer that can never work (unreadable, empty, refused, `chatDaysRefusedForGood`: a 4xx but 401,
+  402, 403, 404, 408, 429 and a rejected key, an empty balance or spend limit included) settles the day once six tries were such answers
+  (`days:bad:<date>`), an outage never does, and the sixth try logs one Warn per date. After a write `takeBack` deletes points of anything forgotten, opted out or removed meanwhile;
+  one of the owner's four switches definitely off deletes the chat's whole memory (no gone row), self-destruct definitely on only the
+  day (gone row), an unreadable check is retried and then deletes just the new points, and a Staff Group answer deletes nothing.
+  Opted-out members' lines are never sent, and no point names them or a member forgotten in the last 8 days
+  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; a leaver the bot had no line, note, activity, point, plan or
+  follow-up of is taken out again, so strangers cannot hide words from the memory; names are read from `users` before the call, 5,000
+  IDs a query, and matched through `wordrank.NameIndex`). A refused point drops the day's mood too. A word that fits a person the
+  answer numbered for a point is theirs only against somebody who answers to it by the same name word (`wordrank.Mention`);
+  different names that share a form are all linked, and a kept-out one drops the point; a note's `about` links follow its points into
+  the day. `wordrank.Mentions` matches case and possessive forms of name words of 3 letters or more, common ones included, judged by
+  the text's capitals: a common word opening a sentence names only the person whose whole display name it is, unless it is in
+  `givenNames` (Dan, Will, May). A change to the endings must keep `TestMentionsUsualNames` passing: a new shared form goes into
+  `sharedForms` with its reason. The deletions of
+  `takeBack` have 5 seconds and retries of their own. No
+  Telegram call, no `chatRecordFailure` (`TestDayGuards`).
+  Redis, under `xenobot:presence:{<chat>}:days:`: `n`, `cd`, `last` (the notes gate, 7 days, `cd` 5 minutes), `run` (one claim per chat,
+  7 minutes), `done:<date>`, `try:<date>` and `bad:<date>` (tries with an answer that can never work, which alone settle a day empty; 8 days), `wait:<date>` (10 minutes after a close that stopped on a budget, read or write,
+  or failed; an hour after the sixth try of a provider that keeps failing), `skip` (1 hour); budgets `xenobot:chat:day:b:c|g:...` (30
+  per chat and 600 in all an hour).
+- The morning line and the mood (`showsup_day.go`, Phase 61): a morning or night line takes the mood of the newest closed day
+  no older than two dates; a morning line, with `ritual_memory`, one fit point of a closed day of the last 3 that was never
+  offered (`daymem.OfferMorning`, one winner; `ReturnMorning` unless the line was or may have been sent). No point while
+  messages self-destruct (P61-14). The point is checked again before the call and before the send (switches, still stored,
+  forgotten, opted out, `/aiforget`); one found removed at the offer stays offered, one removed between the call and the send
+  is given back unsent. A kept own line that says a point or a plan carries `About` (its people) and `From` (its messages):
+  marks, removals, opt-outs and the day writer's sources all read them. Without mood and point the request is byte for byte as before
+  (`TestRitualUnchanged`).
+- Months (`chat_days_month.go`). Once every day of the week is settled, the walk offers `month` under `days:month:<date>`: the oldest
+  calendar month whose last day is over 90 days old (`daymem.MonthDue`) is folded into one row, at most one a day. A month of 15 notes or
+  fewer is stored as it is, without a call. A larger one is one call for up to 15 points; fewer than 5 usable points is a failure. A note
+  no point cites gives its links to every point sharing a rare word with it, else to the best match (`citeMerged`; closing a day does the same
+  for its earlier-note lines, never for raw messages). The People list holds only
+  whom notes are about, by first name (the log's, else the first word of `users.name`); a name in the answer can link to anybody the
+  notes are linked to. The key is set for 48 hours once the provider was asked or nothing is due, so a failed call waits a day; a fold
+  stopped before a call is tried again after 10 minutes. Unusable and refused answers (not a provider that is down) are counted per month (`days:month:try:<YYYY-MM>`, 30 days); after
+  3 the month is passed over until the count expires. `daymem.StoreMonth` is one transaction that writes only while the month holds
+  exactly the rows and point IDs that were read (a removal during the call, or another replica, stores nothing), folds an earlier row of
+  the same month in, deletes the month's gone rows and keeps the highest `last_log_id` of what it deletes.
+- Group plans (`chat_days_plans.go`, `chat_plan_worker.go`, `db/groupplan`). While `presence.PlansEnabled`, the writer is shown the open
+  plans and answers only with new, changed and called-off ones, synced only after a won write: leaving a plan out changes nothing;
+  only an entry with `"off": true` and a member's line of that run (no note, no own line) calls one off; a new one needs 2 members, a date from today to 60 days on and no member's name; 5 at most,
+  open ones first. After `Sync` the members and messages taken back since the call began are removed again. The worker runs on the
+  follow-up loop's tick (the follow-ups' window, day cap, gap and job bounds; budgets `plan:b`): a line before (never over 1 hour late,
+  then skipped) and one the day after (dropped 2 days late), `Take` before the send, no reply target, no sound. `Untake` only after a
+  send Telegram surely did not get, after reading switches and marks again, and only while the Redis `days:plan:send` note this claim
+  set still stands. Delete all of a chat's plans only through `chatDaysDeletePlans` (note first, then rows); a reset or import that
+  deletes them in its own transaction calls `chatDaysDropPlanSendNote` before it. Shutdown: counted in `chatJobs`, cut by `chatContext()`, no new drain.
+  A plan is "made" when the newest line it cites was said. Opted-out members count as forgotten everywhere; a phrase is checked
+  against the names of everybody the shown lines, notes and open plans are about or from. Lines wait while members' messages
+  self-destruct (P61-14) or the Staff Group answer is unknown; the third provider failure or refusal counts as silence; a moment
+  that is now ahead (a zone change) is waited for; the gap comes back only when the line is surely not out.
+- Reading the daily memory (`chatDaysFor`, `chat_days_reply.go`): only replies and chime-ins read it (`TestDaysNotInBriefs`);
+  a chime-in looks nothing up. It reads while `chatDaysOn`, whether writing is paused or not, once per job, on a context that
+  leaves the send its time; a failed read is no days, and only the older lookup may fail alone. An ended date in view with no
+  row is "not written down yet" only after the newest closed or deleted date; before it the date is never written (days are
+  written oldest first) and reads "no memory", as do a `daymem.Closed` date and a named older day with no row. It reads the newest 2,000 points and, by date (`daymem.NamedTexts`), what each named
+  range holds behind them. The lookup adds up to 7 days within 9,000 characters by `daydate` ranges, taken in turns (each: days sharing
+  a word, then nearest to `Near` or spread), and by words (`wordrank.Hit.Recurring`); `lexguard` judges only what is picked;
+  only 1,500 characters of the question are searched. A Featherless job sees 2 past days, 8 of today's notes
+  and 2 older days within 3,000. `DaysView` goes into the cached Background, so put nothing into it that changes within an
+  hour unless the store did. With Daily memory off the request is unchanged (`TestChatRequestDays`). A change to what a reply
+  shows of days is made in `scripts/aieval` too.
+- Removing from the daily memory (`chat_days_forget.go`): whatever removes something a member said or the AI kept must
+  go through `chatDaysForgetMember` (`/forgetme`, a seen leave) or `chatDaysForgetMessages` (`/aiforget`, and
+  `chatForgetModerated` for every deletion the bot makes). Each store is tried whatever failed before, on 5 seconds of
+  its own, after the caller's other deletes. `chatForgetModerated` removes from days first, before its Redis, provider,
+  Message log and never-logged returns (a day outlives the log), unless the cached setting says Daily memory is off in a
+  group on the server's list, and writes the `aiforgot` tombstone before it deletes. A seen leave removes whatever the
+  switches say. A seen leave writes the forget marker also where only the Message log is on, because a day is written
+  from it later. A 👎 that takes a line back (`presenceForgetLine`) tombstones it and removes it from days too.
+  `/memories` Clear all keeps days. Removing a member (R64) also takes every point, mood and kept line whose text
+  names them (`chatDaysForget`: `users.name` and the log's name, `wordrank.Mentioned`; a word that fits somebody else linked to the text by
+  the same name word is theirs); `/memories` counts by the same rule.
+  `/forgetme` and "Don't write about me" from a proved member always remove by name; a seen leave only when the bot had something of the
+  member (R66: a log line, note, follow-up, reminder, birthday, activity day, recall chunk, linked point, plan or kept line, or an
+  unreadable store), so joining and leaving removes no words. Without a proved membership nothing goes by name (R67): the count and
+  the press take links alone, or a kicked member could rename themself to search or delete by word. A removal of a member or message clears the mood of the days it takes
+  a point from; an admin's delete does not. A removal that fails on a leave is kept in `days:left` (30 days) and run by the next day task. Daily memory off, and Conversations, Message log or Memory off
+  (`chatDaysAfterOff`), delete days, plans, kept lines and day keys with no gone row (in a chat that never had Daily memory on, a Redis
+  error there is only logged); `stillOn` instead leaves the last 7
+  dates gone and covers what was said so far. `applyChatDays` turns Room context on before the switch. A supergroup move
+  (`chatDaysMoveChat`) rekeys the days, drops the old chat's plans, lines and keys, and only after a successful rekey
+  turns its switch off (a write in flight that finds it off deletes what the old chat holds).
+- The Days page (`settings_days.go`, page `wm`, `OffMain`, `PrivateOnly`, `Hidden` in a Staff Group or when that cannot be told; opened
+  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 37). Actions `wn`
+  (Daily memory, `v`), `wa` (its card), `wk` (Delete everything), `we` (`t` `n` off or `k` all): owner; `wt`, `wz`, `wp` (one point, `r`),
+  `wq`, `wu`: `can_change_info`; `wl` (`v` page), `wo` (`r` row, `v` page): any admin. `wn` asks again while the stored writer is not
+  `dayWriterOf` (paused, with a second row that turns it off), and the card names the days that come back. Days stored while it is off (a
+  moved group, a delete that failed) are said, and Delete everything takes `stillOn` from the fresh stored switch (never the masked one). The
+  card's Yes (`wa`) carries `w`, the company it named, and asks again when the writer is another now. A day's Back opens its list page.
+  A close stores nothing when the notes' points changed during the call (`daymem.Basis.NotesPoints`). Conversations, Message log or
+  Memory Off on page `p` first asks (`wx`, `t` the control) when anything is stored, and also when that cannot be read. Posts to the log
+  channel carry a date or a count, never a point, mood or name. `/memories` lists groups of `daymem.ChatsAbout` and `OptedOutChats` too, says the count of
+  points and has "Don't write about me" (`mem|v1` `a=w`, `c`, `v`; `x` is Close): the wish is stored first, then `chatDaysForgetMember`.
+  Without a proved membership the screen and the wish work only where a point is linked to the presser or they opted out
+  (`memoriesHoldsDays`; a name alone never opens a group), nothing of the notes is shown, and the count and the removal go by links
+  alone (`chatDaysForgetLinked`).
 
 ## Migrations
 
@@ -7749,6 +7878,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   no web address (it names the places to read and watch), and the content tests hold the text to 6,000 to 12,000 tokens
   by a runes/4 count (`<= 48,000` runes, preserving `>= 1,400` runes headroom in `uk`), keep the exact canon numbers, the Contradictions and Not on record sections, include the synchronized Phase 44 `CONT-03` EN/UK empathy warmth gear-shift paragraphs inside `# How you speak` / `# Як ти говориш` (`TestEmpathyGearShift`, zero `lexguard` false positives in `TestShippedProseZeroFalsePositives`), and assert the
   Xenobot-72 identity is present with no legacy project names; `TestXenopersonaFactSheetMatchesRegistry` in `xenobot/modules` keeps the fact sheet synchronized with `DefaultHelpRegistry()` and `helpers.IsBotCommand`.
+- `xenobot/utils/daydate` (Phase 61, standard library only) finds what a message names of the past (dates, months, weekdays, weeks, years and "N … ago"), 8 languages, at most 3,
+  as whole days at 00:00 UTC. It misses a date rather than invent one (`TestFindDates` lists the words that are none).
+- `chatprompt.DaysSection`, `TodayNotesSection` and `OlderDaysSection` word past days (Phase 61): every point and the mood are cleaned
+  as member text, ages count from the running day (04:00), and `DaysSection` is at most 24,000 characters (`TestDaysSection`).
+- The persona says the bot remembers days only when their memories are shown to it; `persona_uk.md` has about 30 characters to spare.
 - `xenobot/utils/chatreply` (Phase 55, the standard library and `chatprompt` only, `TestChatreplyPackageIsLeaf`) is what `xenobot/modules` shares with
   `scripts/aieval`: `Assemble` (which section of a conversation request goes to Static, Background, Dynamic and User, in which order, with which
   reminders), the reply filters (`Filter`, `FilterMax`, `Sanitize`, the leaked-planning cues `DraftShown`), the script check (`ScriptMismatch`) and the
@@ -7758,7 +7892,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `scripts/aieval/cases/` with the owner's keys, against `scripts/aieval/baseline-<provider>.json` (written by `-save`; absent until the owner's first run).
   **P55-01:** a change to a conversation prompt, the persona or a default chat model includes that table in its PR; a failed code check blocks, the judge's score is
   advice. A case's `facts` are copied exactly from `archive.md`, and a case names no real person, group or link (`TestCheckedInCases`).
-  A case's `to`, `minutes_ago`, `part`, numbered names and up to 40 lines of history render as the bot's timeline does
+  A case's `to`, `minutes_ago`, `part`, numbered names and up to 150 lines of history render as the bot's timeline does
   (`TestChatRequestShowsTheTimeline`): a change to what the timeline shows is made in both places.
   `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
 - `go run ./scripts/aieval spam` (phases 57-60, never part of `make test` or CI) measures the AI spam filter with the owner's TypeSafe key on
@@ -7768,7 +7902,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `example.com` only, 20 spam and 20 good lines per language (`TestSpamSamples`). A changed question or bar comes with this output before and
   after. No test calls a provider (`TestSpam*`, `TestConvert*`).
 - What only real Telegram can prove is one list in two languages, `docs/src/content/docs/contributing/live-checks.md` and
-  `docs/src/content/docs/uk/live-checks.md`: 26 steps, the Protection page first and then in order of harm (wrong deletions and
+  `docs/src/content/docs/uk/live-checks.md`: 28 steps (the last two need the next morning), the Protection page first and then in order of harm (wrong deletions and
   punishments, then protection that does not fire, then the companion). A change to what a step tells people to do or see edits both
   pages; steps 5, 15 and 16 rely on the recommended set step 1 turns on. Bold there is always a button or page name of the locale file
   (`TestLiveChecksUseTheBotsWords`, `xenobot/i18n`).
@@ -7865,7 +7999,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `[A-Za-z0-9._-]`, else the default with a warning); `CHAT_ALLOWED_GROUPS` (chat IDs; unset is every group; elsewhere `chatConvGet` and `chatConvGetFresh` read every conversation switch as off and the settings page refuses to turn one on); `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
   each group's owner still turns them on; it is also the kill switch of the message log and the brief commands, which the owner's
   Message log switch then turns on per group; `CHAT_ANTHROPIC_MODEL` and `CHAT_GEMINI_MODEL` are separate from
-  `ANTHROPIC_MODEL` and fall back to `claude-haiku-5-5` and `gemini-4-hydrogen` with a warning; `CHAT_EMBED_MODEL`
+  `ANTHROPIC_MODEL` and fall back to `claude-haiku-5-5` and `gemini-4-hydrogen` with a warning; `CHAT_MEMORY_MODEL` (default
+  `claude-haiku-5-5`, same rules) writes the daily memory and reaches a request only through `chatRequest.Model`, which the
+  Anthropic adapter alone reads; `CHAT_EMBED_MODEL`
   (default `gemini-embedding-001`, Phase 50) names the Gemini embedding model of long-term recall, rides the same
   `GEMINI_API_KEY`, and falls back the same way; `CHAT_FEATHERLESS_MODEL` and
   `FEATHERLESS_MODEL` have **no built-in default** and require a valid Hugging Face `owner/model` ID alongside `FEATHERLESS_API_KEY`,
@@ -9475,7 +9611,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     marker stores nothing) and once more after, deleting the just-written row when a marker landed meanwhile. Budget `emb:b`
     300/chat/hr and 5000/hr global on the store path (the reply query does not reserve: a capped group keeps answering from what is
     stored). Conversation replies only (never chime-ins, briefs, verdicts or reactions) embed the turn (with the message it replies to, or the quoted part) once — cached 10 minutes by
-    text hash in Redis, on `chatOptionalCallContext` so a slow embed never eats the send reserve — and carry the 3 nearest chunks
+    text hash in Redis, on `chatOptionalCallContext` so a slow embed never eats the send reserve — and carry the 8 (`chatRecallMaxHits`) nearest chunks
     at cosine at least 0.55 in `User` under `[Older messages from this group that may be related ...]` (each under its day and age, one line per message, the header saying old plans are past),
     excluding chunks overlapping the transcript or a shown line, oldest first (`chat_recall_query.go`, `chatCosine` in Go over
     the newest 2,000 chunks). Since Phase 56 the same chunks are also ranked by shared words (`xenobot/utils/wordrank`: BM25 over
@@ -9548,6 +9684,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `TestSettingsKnowledgeForged`, `TestSettingsKnowledgeStaffGroupHidden`, `TestSettingsKnowledgeCallbackBytes`,
     `TestSettingsKnowledgePageFitsEveryLocale`, `TestPhase33Codes` (33 pages); `TestRecallLogsCarryIDsOnly`,
     `TestRecallRequestIsMinimal`, and `TestRecallEndToEnd`.
+- Phase 61 (**Daily Memory**; decisions P61-01 onward in `docs/src/content/docs/architecture/decisions.md`): zero shutdown drains, handler
+  groups, `main.go` changes and Go dependencies. One migration, `20270101120000_add_daily_memory.sql`. The writer runs in the day lane
+  (`chatDaysQueue`, `chat_days.go`); closing days and folding months run on the Shows Up tick, plan lines on the follow-up tick. The
+  detailed rules are the Phase 61 bullets under Startup and shutdown, Data, Chat and Subsystem traps. End to end:
+  `TestPhase61EndToEnd`, with `TestDaysLogsCarryIDsOnly` and `TestDaysRequestsAreMinimal`.
 - Phase 52 (**Filters That See Everything**): `TestPhase52EndToEnd` (`phase52_e2e_test.go`) is the phase's proof through the
   real dispatcher with Telegram and both providers faked: the owner presses **Catch disguised words** and **Delete spam
   pictures**, then one row per case for the blacklist and the AI filter (new, edited, edited with no change, album, external

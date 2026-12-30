@@ -21,6 +21,8 @@ import (
 
 func TestRecallWordsAndMeaning(t *testing.T) {
 	env := newChatRecallEnv(t)
+	// A cap of three, so the ranking has something to leave out with these few chunks.
+	chatSwap(t, &chatRecallMaxHits, 3)
 	ctx := context.Background()
 	query := recallVec(1, 0)
 

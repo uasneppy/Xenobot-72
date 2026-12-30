@@ -60,7 +60,8 @@ func (e *HTTPError) Retryable() bool {
 }
 
 // KeyRejected reports whether the key or its account is not accepted: a 401,
-// 402 or 403, or an authentication, billing or permission error type.
+// 402 or 403, or an authentication, billing or permission error type. An empty
+// balance and a reached spend limit come as a 400 and only the message says so.
 func (e *HTTPError) KeyRejected() bool {
 	switch e.Status {
 	case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden:
@@ -69,6 +70,10 @@ func (e *HTTPError) KeyRejected() bool {
 	switch e.Type {
 	case "authentication_error", "billing_error", "permission_error":
 		return true
+	}
+	if e.Status == http.StatusBadRequest {
+		message := strings.ToLower(e.Message)
+		return strings.Contains(message, "credit balance") || strings.Contains(message, "usage limits")
 	}
 	return false
 }

@@ -338,6 +338,10 @@ type PresencePortableBackup struct {
 	BirthdayHour       int  `json:"birthday_hour,omitempty"`
 	MilestonesEnabled  bool `json:"milestones_enabled,omitempty"`
 	WelcomeBackEnabled bool `json:"welcome_back_enabled,omitempty"`
+	// Phase 61: the Group plans and morning-line memory switches, omitted when off. No plan and no daily
+	// memory is ever exported.
+	PlansEnabled bool `json:"plans_enabled,omitempty"`
+	RitualMemory bool `json:"ritual_memory,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]

@@ -5,9 +5,13 @@ package presence
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/vmihailenco/msgpack/v5"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	utilsCache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
@@ -196,4 +200,51 @@ func TestSummariesSettings(t *testing.T) {
 		t.Fatalf("old cached value decoded %+v, want SummariesEnabled false and LoreEnabled true", decoded)
 	}
 	_ = oldChat
+}
+
+func TestDailyMemoryPresenceSwitches(t *testing.T) {
+	ctx := context.Background()
+	chatID := -(time.Now().UnixNano()%1_000_000_000 + 6_100_000_000_000)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatPresence{}) })
+
+	require.NoError(t, SetLoreEnabled(ctx, chatID, true, 1))
+	got, err := Get(ctx, chatID)
+	require.NoError(t, err)
+	require.False(t, got.PlansEnabled)
+	require.False(t, got.RitualMemory)
+
+	require.NoError(t, SetPlansEnabled(ctx, chatID, true, 1))
+	got, err = Get(ctx, chatID)
+	require.NoError(t, err)
+	require.True(t, got.PlansEnabled)
+	require.False(t, got.RitualMemory)
+	require.NoError(t, SetRitualMemory(ctx, chatID, true, 1))
+	require.NoError(t, SetPlansEnabled(ctx, chatID, false, 1))
+	got, err = Get(ctx, chatID)
+	require.NoError(t, err)
+	require.False(t, got.PlansEnabled)
+	require.True(t, got.RitualMemory)
+	require.True(t, got.LoreEnabled)
+}
+
+// TestDailyMemorySwitchesOldCache: a value the previous build cached has neither daily memory switch.
+func TestDailyMemorySwitchesOldCache(t *testing.T) {
+	type oldSettings struct {
+		LoreEnabled        bool `msgpack:"lo"`
+		WelcomeBackEnabled bool `msgpack:"wb"`
+	}
+	raw, err := msgpack.Marshal(oldSettings{LoreEnabled: true, WelcomeBackEnabled: true})
+	require.NoError(t, err)
+	var s Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &s))
+	s = normalizeSettings(s)
+	require.False(t, s.PlansEnabled)
+	require.False(t, s.RitualMemory)
+	require.True(t, s.LoreEnabled && s.WelcomeBackEnabled, "the old fields were lost: %+v", s)
+
+	raw, err = msgpack.Marshal(Settings{PlansEnabled: true, RitualMemory: true})
+	require.NoError(t, err)
+	var back Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &back))
+	require.True(t, back.PlansEnabled && back.RitualMemory)
 }

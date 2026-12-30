@@ -23,11 +23,13 @@ const (
 	LaneRaidText     = "raid_text"
 	LaneRaidImage    = "raid_image"
 	LaneNames        = "names"
+	LaneDays         = "days"
+	LanePlan         = "plan"
 )
 
 // Lanes lists every lane, in the order the Usage screen shows them.
 var Lanes = []string{
 	LaneConversation, LaneBrief, LaneReaction, LaneInspect, LaneReferendum, LaneTiebreak, LaneChime,
 	LaneFollowup, LaneTranslate, LaneRitual, LaneDigest, LaneMemory, LaneSummary, LaneLore,
-	LaneCaption, LaneEmbed, LaneAISpam, LaneRaidText, LaneRaidImage, LaneNames,
+	LaneCaption, LaneEmbed, LaneAISpam, LaneRaidText, LaneRaidImage, LaneNames, LaneDays, LanePlan,
 }

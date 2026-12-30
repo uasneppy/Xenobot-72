@@ -570,9 +570,7 @@ func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		if removed := modDeleteJudged(b, ctx, msg); removed.confirmed && removed.first {
-			logLockDelete(b, ctx, msg, restr)
-		}
+		lockDelete(b, ctx, msg, restr)
 		break
 	}
 
@@ -619,13 +617,23 @@ func (moduleStruct) permHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		if removed := modDeleteJudged(b, ctx, msg); removed.confirmed && removed.first {
-			logLockDelete(b, ctx, msg, perm)
-		}
+		lockDelete(b, ctx, msg, perm)
 		break
 	}
 
 	return ext.ContinueGroups
+}
+
+// lockDelete removes a message a lock forbids.
+func lockDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, lock string) {
+	removed := modDeleteJudged(b, ctx, msg)
+	if modIsEdit(ctx) && removed.gone {
+		// The log watcher recorded the earlier text and skips this edit.
+		chatForgetModerated(msg.Chat.Id, msg.MessageId)
+	}
+	if removed.confirmed && removed.first {
+		logLockDelete(b, ctx, msg, lock)
+	}
 }
 
 func (moduleStruct) botLockHandler(b *gotgbot.Bot, ctx *ext.Context) error {

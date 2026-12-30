@@ -63,6 +63,7 @@ func chatOffUnlessAllowed(chatID int64, settings chatconv.Settings) chatconv.Set
 	if !chatGroupAllowed(chatID) {
 		settings.Enabled, settings.LogEnabled, settings.MemoriesEnabled = false, false, false
 		settings.RecallEnabled, settings.CaptionsEnabled = false, false
+		settings.DaysEnabled = false
 	}
 	return settings
 }
@@ -189,6 +190,8 @@ var chatConvWrites = struct {
 	RecallEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
 	// CaptionsEnabled writes the Describe pictures switch.
 	CaptionsEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
+	// Days writes the Daily memory switch and the writer the owner agreed to.
+	Days func(ctx context.Context, chatID int64, on bool, writer string, by int64) error
 }{
 	Enabled:  chatconv.SetEnabled,
 	Provider: chatconv.SetProvider,
@@ -200,6 +203,7 @@ var chatConvWrites = struct {
 	TrustLevel:      chatconv.SetTrustLevel,
 	RecallEnabled:   chatconv.SetRecallEnabled,
 	CaptionsEnabled: chatconv.SetCaptionsEnabled,
+	Days:            chatconv.SetDays,
 }
 
 // chatNotesDeleteChat deletes every member's notes of a chat; a variable only so a test can make the
@@ -229,6 +233,8 @@ const (
 	chatInvalidValue
 	// chatSaveFailed means the write failed; the stored value is unchanged.
 	chatSaveFailed
+	// chatNoWriter means no provider on this server could write the daily memory; nothing was written.
+	chatNoWriter
 )
 
 // chatApplyResult is the typed result of an apply function. Settings is the row read back
@@ -243,13 +249,15 @@ type chatApplyResult struct {
 // applyChatEnabled switches conversations on or off for a chat. It judges no person's rights:
 // the settings page does that before it calls. Turning conversations off also deletes the
 // chat's transcript and the set of the feature's own message IDs, so nothing members said to
-// the bot outlives the switch.
-func applyChatEnabled(ctx context.Context, chatID int64, enabled bool, by int64) chatApplyResult {
+// the bot outlives the switch. As with the other two switches the daily memory depends on, Off also
+// turns Daily memory off and deletes it.
+func applyChatEnabled(ctx context.Context, chatID int64, enabled bool, by int64) (result chatApplyResult) {
 	if err := chatConvWrites.Enabled(ctx, chatID, enabled, by); err != nil {
 		log.Warnf("[Chat] saving the on/off switch of chat %d failed: %v", chatID, err)
 		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 	}
 	if !enabled {
+		defer chatDaysAfterOff(ctx, chatID, by, &result)
 		chatWipeMemory(chatID)
 		// Member notes exist only while conversations are on: they go with the switch.
 		if err := chatNotesDeleteChat(ctx, chatID); err != nil {
@@ -340,12 +348,13 @@ func applyChatJudgeTo(ctx context.Context, chatID int64, to int, by int64) chatA
 // off deletes the stored log at once; turning it on deletes nothing. The group lore is built from the log,
 // so Off deletes it too (Phase 38): a failed lore delete is a failed save, so the owner is told and presses
 // Off again (Off could not fail after its write before).
-func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
+func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) (result chatApplyResult) {
 	if err := chatConvWrites.LogEnabled(ctx, chatID, on, by); err != nil {
 		log.Warnf("[Chat] saving the message log switch of chat %d failed: %v", chatID, err)
 		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 	}
 	if !on {
+		defer chatDaysAfterOff(ctx, chatID, by, &result)
 		chatWipeLog(chatID)
 		if err := chatLoreDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the lore of chat %d failed: %v", chatID, err)
@@ -370,12 +379,13 @@ func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) chatAppl
 // applyChatMemories switches a chat's per-member memories on or off. It judges no person's rights.
 // Turning it off deletes every member's notes and follow-ups of the chat at once (a failed delete is a
 // failed save, so the owner is told and presses Off again); turning it on deletes nothing.
-func applyChatMemories(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
+func applyChatMemories(ctx context.Context, chatID int64, on bool, by int64) (result chatApplyResult) {
 	if err := chatConvWrites.MemoriesEnabled(ctx, chatID, on, by); err != nil {
 		log.Warnf("[Chat] saving the memories switch of chat %d failed: %v", chatID, err)
 		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 	}
 	if !on {
+		defer chatDaysAfterOff(ctx, chatID, by, &result)
 		if err := chatNotesDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the member notes of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}

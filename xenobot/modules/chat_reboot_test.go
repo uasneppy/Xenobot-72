@@ -239,6 +239,21 @@ func TestChatRebootRefusals(t *testing.T) {
 	}
 }
 
+// TestChatRebootKeptLines: the bot does not say it forgot while the lines it kept for its daily memory stay.
+func TestChatRebootKeptLines(t *testing.T) {
+	env := newChatEnv(t)
+	admin := rebootAdmin(env)
+	ownDaysOn(t, env.chatID)
+	// The lines cannot be read, so they cannot be dropped.
+	if err := env.mr.Set(chatOwnKey(env.chatID), "not a set"); err != nil {
+		t.Fatal(err)
+	}
+	env.deliver(rebootCommand(env, admin, 0))
+	if sent := env.sends(); len(sent) != 1 || sent[0] != chatCanned(t, "chat_reboot_failed") {
+		t.Fatalf("/reboot sent %q, want the failure", sent)
+	}
+}
+
 // TestChatRebootAnonymousAdmin: an anonymous admin proves who they are first, and the re-entry reboots.
 func TestChatRebootAnonymousAdmin(t *testing.T) {
 	env := newChatEnv(t)

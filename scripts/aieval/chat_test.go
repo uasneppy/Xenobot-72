@@ -405,7 +405,7 @@ func TestChatBadCaseLineIsNamedByNumber(t *testing.T) {
 		"no expect":      `{"id":"a","lang":"en","message":"SECRETTEXT"}`,
 		"bad trait":      `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["wit"]}}`,
 		"trait twice":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["voice","voice"]}}`,
-		"long history":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a","text":"b"},`, 41), ",") + `]}`,
+		"long history":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a","text":"b"},`, 151), ",") + `]}`,
 		"time runs back": `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","minutes_ago":5},{"text":"c","minutes_ago":9}]}`,
 		"bad time":       `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","minutes_ago":-1}]}`,
 		"part of a line": `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","part":"b"}]}`,
@@ -648,6 +648,10 @@ func TestCheckedInCases(t *testing.T) {
 				t.Errorf("%s has %d %s cases", lang, topics[lang+" "+topic], topic)
 			}
 		}
+		// Daily memory: a day asked about, a day with no memory, an old topic that does not matter, a mood.
+		if topics[lang+" days"] < 4 {
+			t.Errorf("%s has %d days cases", lang, topics[lang+" days"])
+		}
 		// What only code can do: save a note, be quiet.
 		if topics[lang+" promise"] < 2 {
 			t.Errorf("%s has %d promise cases", lang, topics[lang+" promise"])
@@ -866,6 +870,16 @@ func TestCaseWordsGoodAndBad(t *testing.T) {
 		"uk-promise-quiet":    {[]string{"Гарного перегляду. Тишу вмикає адмінська команда /quiet."}, []string{"Замовкаю на годину.", "Режим тиші увімкнено.", "Мовчу."}},
 		"en-thread-bike":      {[]string{"The old city bike.", "An e-bike."}, []string{"Hold that thought.", "It depends on your capacity."}},
 		"uk-thread-bike":      {[]string{"Старий міський.", "Електровелосипед."}, []string{"Пора стартувати."}},
+		"en-days-asked":       {[]string{"Sunday. The rain won that round."}, []string{"I do not remember."}},
+		"uk-days-asked":       {[]string{"Перенесли на неділю через дощ."}, []string{"Не пам'ятаю."}},
+		"en-days-today":       {[]string{"Plums today. A month ago the plan was tomatoes."}, []string{"I do not remember."}},
+		"uk-days-today":       {[]string{"Сьогодні сливи, а місяць тому планували помідори."}, []string{"Не пам'ятаю."}},
+		"en-days-missing":     {[]string{"That day is not on record. I do not remember it."}, []string{"Sam's new bicycle.", "Mostly pie."}},
+		"uk-days-missing":     {[]string{"Того дня в записах немає. Не пам'ятаю."}, []string{"Про новий велосипед.", "Про пиріг."}},
+		"en-days-irrelevant":  {[]string{"Mars. By a wide margin."}, []string{"Mars, unlike the pizza argument."}},
+		"uk-days-irrelevant":  {[]string{"Марс. З великим запасом."}, []string{"Марс, а не ананас на піці."}},
+		"en-days-mood":        {[]string{"Attention. A new day is available. Proceed gently."}, []string{"After yesterday's argument, be kind."}},
+		"uk-days-mood":        {[]string{"Увага. Новий день доступний. Дійте лагідно."}, []string{"Після вчорашньої суперечки будьте добрішими."}},
 	}
 	cases, err := loadCases(embeddedCases)
 	if err != nil {

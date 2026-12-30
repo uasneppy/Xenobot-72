@@ -20,6 +20,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/filters"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/groupplan"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
@@ -1731,6 +1732,8 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			BirthdayHour:       birthdayHour,
 			MilestonesEnabled:  row.MilestonesEnabled,
 			WelcomeBackEnabled: row.WelcomeBackEnabled,
+			PlansEnabled:       row.PlansEnabled,
+			RitualMemory:       row.RitualMemory,
 		},
 	}, nil
 }
@@ -1819,6 +1822,8 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		BirthdayHour:       birthdayHour,
 		MilestonesEnabled:  data.Settings.MilestonesEnabled,
 		WelcomeBackEnabled: data.Settings.WelcomeBackEnabled,
+		PlansEnabled:       data.Settings.PlansEnabled,
+		RitualMemory:       data.Settings.RitualMemory,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.SummariesEnabled, s.FollowupsEnabled); err != nil {
 		return nil, err
@@ -1830,6 +1835,9 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		return nil, err
 	}
 	if err := importCommunityData(tx, chatID, s.BirthdaysEnabled, s.MilestonesEnabled, s.WelcomeBackEnabled); err != nil {
+		return nil, err
+	}
+	if err := importPlansData(tx, chatID, s.PlansEnabled); err != nil {
 		return nil, err
 	}
 	archiveSkipped, err := presence.ReplacePortableTx(tx, chatID, s, 0)
@@ -1866,6 +1874,10 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	if err := followup.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	// The reset turns Group plans off, which deletes the plans. Daily memories are never touched.
+	if err := groupplan.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	// The reset turns the Remind switch off, which deletes the group's reminders, and leaves the presence
@@ -1980,6 +1992,20 @@ func importCommunityData(tx *gorm.DB, chatID int64, birthdaysOn, milestonesOn, w
 		if err := memberactivity.DeleteChatTx(tx, chatID); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// importPlansData keeps the group plans in step with the Group plans switch an import is about to write, as
+// importShowsUpData does for Remind. Daily memories are never touched.
+func importPlansData(tx *gorm.DB, chatID int64, plansOn bool) error {
+	var stored models.ChatPresence
+	err := tx.Select("plans_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if !plansOn || !stored.PlansEnabled {
+		return groupplan.DeleteChatTx(tx, chatID)
 	}
 	return nil
 }

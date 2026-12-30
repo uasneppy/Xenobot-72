@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/vmihailenco/msgpack/v5"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
@@ -397,4 +398,61 @@ func TestRecallSettings(t *testing.T) {
 	if got.RecallEnabled || got.CaptionsEnabled || !got.LogEnabled {
 		t.Fatalf("after setting both off = %+v, want the log switch untouched", got)
 	}
+}
+
+func TestChatConversationDays(t *testing.T) {
+	ctx := context.Background()
+	chatID := -(time.Now().UnixNano()%1_000_000_000 + 6_000_000_000_000)
+	t.Cleanup(func() { db.DB.Where("chat_id IN ?", []int64{chatID, chatID + 1}).Delete(&models.ChatConversation{}) })
+
+	require.ErrorIs(t, SetDays(ctx, chatID, true, "", 1), ErrInvalidValue)
+	require.ErrorIs(t, SetDays(ctx, chatID, false, "nobody", 1), ErrInvalidValue)
+	require.NoError(t, SetMemoriesEnabled(ctx, chatID, true, 1))
+	got, err := Get(ctx, chatID)
+	require.NoError(t, err)
+	require.False(t, got.DaysEnabled)
+
+	require.NoError(t, SetDays(ctx, chatID, true, ProviderGoogle, 1))
+	got, err = Get(ctx, chatID)
+	require.NoError(t, err)
+	require.True(t, got.DaysEnabled, "the cached value was dropped")
+	require.Equal(t, ProviderGoogle, got.DaysWriter)
+	require.True(t, got.MemoriesEnabled, "another switch is left alone")
+	require.NoError(t, SetDays(ctx, chatID+1, true, ProviderAnthropic, 1))
+
+	ids, err := ListDays(ctx, chatID-1, 2)
+	require.NoError(t, err)
+	require.Equal(t, []int64{chatID, chatID + 1}, ids)
+
+	require.NoError(t, SetDays(ctx, chatID, false, "", 1))
+	got, err = Get(ctx, chatID)
+	require.NoError(t, err)
+	require.False(t, got.DaysEnabled)
+	require.Empty(t, got.DaysWriter)
+	ids, err = ListDays(ctx, chatID-1, 1)
+	require.NoError(t, err)
+	require.Equal(t, []int64{chatID + 1}, ids)
+}
+
+// TestChatConvDaysOldCache: a value the previous build cached has no daily memory fields.
+func TestChatConvDaysOldCache(t *testing.T) {
+	type oldSettings struct {
+		Enabled         bool `msgpack:"e"`
+		MemoriesEnabled bool `msgpack:"m"`
+		RecallEnabled   bool `msgpack:"r"`
+		CaptionsEnabled bool `msgpack:"c"`
+	}
+	raw, err := msgpack.Marshal(oldSettings{Enabled: true, MemoriesEnabled: true, RecallEnabled: true, CaptionsEnabled: true})
+	require.NoError(t, err)
+	var s Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &s))
+	require.False(t, s.DaysEnabled)
+	require.Empty(t, s.DaysWriter)
+	require.True(t, s.Enabled && s.MemoriesEnabled && s.RecallEnabled && s.CaptionsEnabled, "the old fields were lost: %+v", s)
+
+	raw, err = msgpack.Marshal(Settings{DaysEnabled: true, DaysWriter: ProviderGoogle})
+	require.NoError(t, err)
+	var back Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &back))
+	require.Equal(t, Settings{DaysEnabled: true, DaysWriter: ProviderGoogle}, back)
 }

@@ -69,6 +69,8 @@ type ChatPresence struct {
 	BirthdayHour       int16     `gorm:"column:birthday_hour;not null;check:chk_chat_presence_birthday_hour,birthday_hour = 0 OR birthday_hour BETWEEN 6 AND 12" json:"birthday_hour"`
 	MilestonesEnabled  bool      `gorm:"column:milestones_enabled;not null" json:"milestones_enabled"`
 	WelcomeBackEnabled bool      `gorm:"column:welcome_back_enabled;not null" json:"welcome_back_enabled"`
+	PlansEnabled       bool      `gorm:"column:plans_enabled;not null" json:"plans_enabled"`
+	RitualMemory       bool      `gorm:"column:ritual_memory;not null" json:"ritual_memory"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

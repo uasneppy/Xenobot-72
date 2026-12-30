@@ -91,10 +91,11 @@ I read every variable below in [`xenobot/config/config.go`](https://github.com/u
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `ENABLE_CHAT` | `false` | Global switch for group conversations, and with them the message log, the brief commands and every AI presence feature (chime-ins, AI emoji reactions, memories, rituals, the digest). Even when `true`, a group's live owner must enable it per group from private `/settings` behind a two-tap data notice card |
+| `ENABLE_CHAT` | `false` | Global switch for group conversations, and with them the message log, the brief commands and every AI presence feature (chime-ins, AI emoji reactions, memories, the daily memory, rituals, the digest). Even when `true`, a group's live owner must enable it per group from private `/settings` behind a two-tap data notice card |
 | `CHAT_ALLOWED_GROUPS` | every group | Comma-separated chat IDs of the only groups conversations and their AI features may run in. Unset, a stranger's group can use your provider account too, within the hourly limits |
 | `GEMINI_API_KEY` | — | Google Gemini API key, needed only for groups whose owner picks Google for conversations. Registered with the log redactor |
 | `CHAT_ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model used for Anthropic group conversations |
+| `CHAT_MEMORY_MODEL` | `claude-haiku-5-5` | Claude model that writes the daily memory of a group, when `ANTHROPIC_API_KEY` is set (otherwise the group's own provider writes it) |
 | `CHAT_GEMINI_MODEL` | `gemini-4-hydrogen` | Gemini model used for Google group conversations |
 | `CHAT_EMBED_MODEL` | `gemini-embedding-001` | Gemini embedding model used for long-term recall and the knowledge base (needs `GEMINI_API_KEY`) |
 | `CHAT_FEATHERLESS_MODEL` | — | Explicit Featherless AI Hugging Face `owner/model` ID for Featherless AI conversations, briefs and `/judge` (no default; Featherless is unavailable until both `FEATHERLESS_API_KEY` and this variable are set) |

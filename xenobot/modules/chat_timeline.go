@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -19,9 +20,16 @@ import (
 // the message log and the topic's transcript, which holds the bot's own lines. Replies and chime-ins render it
 // alike: whom a line replies to, a number when two people share a name, marks for time that passed.
 
-// chatTimelineLimit is how many lines a reply shows at most when it may read the message log. Chosen by the
-// author, not measured.
-const chatTimelineLimit = 40
+// What a reply shows at most when it may read the message log: so many lines and characters, none older than
+// the start of the group's day or chatTimelineSpan ago, whichever is earlier. Chosen by the author, not measured.
+const (
+	chatTimelineLimit    = 150
+	chatTimelineMaxRunes = 24000
+	chatTimelineSpan     = 6 * time.Hour
+	// Featherless serves models with little context and has no retry for a request that is too long.
+	chatTimelineSmallLimit = 40
+	chatTimelineSmallRunes = 8000
+)
 
 // chatLine is one line of a topic's conversation.
 type chatLine struct {
@@ -38,6 +46,15 @@ type chatLine struct {
 // holds reports whether the message is this line, or one of the messages it was joined from.
 func (l chatLine) holds(messageID int64) bool {
 	return messageID > 0 && (l.MessageID == messageID || slices.Contains(l.joined, messageID))
+}
+
+// chatTimelineStart is how far back a reply's conversation reaches at now in the group's zone.
+func chatTimelineStart(now time.Time, loc *time.Location) time.Time {
+	start := dayStart(dayDateOf(now, loc), loc)
+	if earlier := now.Add(-chatTimelineSpan); earlier.Before(start) {
+		return earlier
+	}
+	return start
 }
 
 // chatStillRecent reports whether a line written at at (unix seconds, 0 for unknown) belongs to the present
@@ -74,17 +91,45 @@ func chatJoinLines(entries []chatLogEntry, transcript []chatHistoryEntry) []chat
 	return lines
 }
 
-// chatKeepLines cuts the conversation to limit lines: the newest ones, and before them the newest lines of the
-// talk with the bot (as many as a transcript holds), so a busy room never pushes out what the speaker and the
-// bot said. The next line shown counts what is left out in between.
-func chatKeepLines(lines []chatLine, limit int) []chatLine {
+// chatAddOwnLines adds the bot's kept lines that no line holds yet, in message order. They are not talk.
+func chatAddOwnLines(lines []chatLine, own []chatOwnWord) []chatLine {
+	if len(own) == 0 {
+		return lines
+	}
+	held := make(map[int64]bool, len(lines))
+	for _, l := range lines {
+		held[l.MessageID] = true
+	}
+	for _, w := range own {
+		if held[w.MessageID] {
+			continue
+		}
+		line := chatLine{bot: true, chatLogEntry: chatLogEntry{MessageID: w.MessageID, Text: w.Text, At: w.At}}
+		if len(w.ReplyTo) > 0 {
+			line.ReplyTo = slices.Max(w.ReplyTo)
+		}
+		lines = append(lines, line)
+	}
+	slices.SortStableFunc(lines, func(a, b chatLine) int { return cmp.Compare(a.MessageID, b.MessageID) })
+	return lines
+}
+
+// chatKeepLines cuts the conversation to limit lines of maxRunes characters in all: the newest ones, and before
+// them the newest lines of the talk with the bot (as many as a transcript holds), so a busy room never pushes
+// out what the speaker and the bot said. The next line shown counts what is left out in between.
+func chatKeepLines(lines []chatLine, limit, maxRunes int) []chatLine {
 	keep := make([]bool, len(lines))
 	take := func(most int, wanted func(chatLine) bool) {
 		for i := len(lines) - 1; i >= 0 && most > 0 && limit > 0; i-- {
 			if !keep[i] && wanted(lines[i]) {
+				size := utf8.RuneCountInString(lines[i].Name) + utf8.RuneCountInString(lines[i].shownText())
+				if size > maxRunes {
+					return
+				}
 				keep[i] = true
 				most--
 				limit--
+				maxRunes -= size
 			}
 		}
 	}
@@ -248,18 +293,27 @@ func chatRoomEntries(ctx context.Context, client *redis.Client, job *chatJob) ([
 func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, transcript []chatHistoryEntry, languageCode string) ([]chatprompt.Turn, map[int64]bool) {
 	known, room := chatRoomEntries(ctx, client, job)
 	var entries []chatLogEntry
+	var since int64
 	if room {
-		own := job.messageIDs()
+		since = chatTimelineStart(time.Now(), chatClock(ctx, job.chatID)).Unix()
+		// An undated line, as older replicas wrote them, is kept.
+		before := func(at int64) bool { return at > 0 && at < since }
+		current := job.messageIDs()
 		for _, entry := range known {
-			if chatStillRecent(entry.At) && !slices.Contains(own, entry.MessageID) {
+			if !before(entry.At) && !slices.Contains(current, entry.MessageID) {
 				entries = append(entries, entry)
 			}
 		}
-		transcript = slices.DeleteFunc(slices.Clone(transcript), func(said chatHistoryEntry) bool { return !chatStillRecent(said.At) })
+		transcript = slices.DeleteFunc(slices.Clone(transcript), func(said chatHistoryEntry) bool { return before(said.At) })
 	}
 	lines := chatJoinLines(entries, transcript)
 	if room {
-		lines = chatKeepLines(lines, chatTimelineLimit)
+		lines = chatAddOwnLines(lines, chatTopicOwnWords(ctx, client, job.chatID, job.threadID, since))
+		limit, maxRunes := chatTimelineLimit, chatTimelineMaxRunes
+		if job.provider == chatconv.ProviderFeatherless {
+			limit, maxRunes = chatTimelineSmallLimit, chatTimelineSmallRunes
+		}
+		lines = chatKeepLines(lines, limit, maxRunes)
 	}
 	shown := make(map[int64]bool, len(lines))
 	for i, l := range lines {
@@ -277,6 +331,9 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 	}
 	turns, names, numbered := chatLineTurns(lines, known, job.bot.Username, people...)
 	job.numberedNames = numbered
+	if room {
+		chatMarkAsks(turns, lines)
+	}
 	oneOfSeveral := false
 	for i, l := range lines {
 		if l.holds(job.quotedMessageID) {
@@ -292,6 +349,18 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 		job.quoted = chatTimelineQuote(job, names[job.quotedUserID], turns, oneOfSeveral)
 	}
 	return turns, shown
+}
+
+// chatMarkAsks marks the members' lines said to the bot that no shown line of it replies to. With Room context
+// the log keeps questions far longer than the transcript keeps their answers.
+func chatMarkAsks(turns []chatprompt.Turn, lines []chatLine) {
+	for i, l := range lines {
+		if l.bot || !slices.Contains(strings.Split(turns[i].To, " and "), chatprompt.BotName) {
+			continue
+		}
+		replied := slices.ContainsFunc(lines, func(b chatLine) bool { return b.bot && l.holds(b.ReplyTo) })
+		turns[i].Asks, turns[i].Answered = !replied, l.talk
+	}
 }
 
 // chatTimelineQuote is what the request shows of the quote beside the conversation, nil for nothing: all of it when

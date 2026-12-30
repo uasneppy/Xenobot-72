@@ -37,6 +37,7 @@ var communityLocaleLimits = map[string]communityLimit{
 	"features_line_briefs":      {110, 150},
 	"features_line_pmbrief":     {110, 150},
 	"features_line_memories":    {110, 150},
+	"features_line_days":        {110, 150},
 	"features_line_chime":       {110, 150},
 	"features_line_aireact":     {110, 150},
 	"features_line_lore":        {110, 150},

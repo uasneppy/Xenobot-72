@@ -376,6 +376,8 @@ func TestRaidCannotLockWarnsOncePerDay(t *testing.T) {
 		env.fake.setBotRole(env.chat.Id, staffRoleAdminNoRestrict)
 
 		env.selfJoins(15)
+		// The warning is sent from a goroutine; link only once it is out.
+		raidPosts.wait()
 		staffChat := linkLockdownStaffGroup(env)
 		env.dropRaidLatch()
 		env.selfJoins(1)

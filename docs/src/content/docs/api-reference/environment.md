@@ -254,6 +254,19 @@ warning.
 | **Required** | No |
 | **Default** | `claude-haiku-5-5` |
 
+### `CHAT_MEMORY_MODEL`
+
+Claude model that writes a group's daily memory when `ANTHROPIC_API_KEY` is set; without
+the key the group's own provider and model write it. It does not change the model that
+talks (`CHAT_ANTHROPIC_MODEL`). Same name rules; anything else falls back to the
+default with a warning.
+
+| Property | Value |
+|----------|-------|
+| **Type** | `string` |
+| **Required** | No |
+| **Default** | `claude-haiku-5-5` |
+
 ### `CHAT_GEMINI_MODEL`
 
 Gemini model for conversations. Same name rules; anything else falls back to the
@@ -841,6 +854,7 @@ CHAT_ANTHROPIC_MODEL=# Claude model for conversations (default: claude-haiku-5-5
 CHAT_EMBED_MODEL=# Gemini embedding model for long-term recall (default: gemini-embedding-001)
 CHAT_FEATHERLESS_MODEL=# explicit Featherless AI Hugging Face owner/model ID for conversations (no default)
 CHAT_GEMINI_MODEL=# Gemini model for conversations (default: gemini-4-hydrogen)
+CHAT_MEMORY_MODEL=# Claude model that writes the daily memory (default: claude-haiku-5-5)
 CAPTCHA_WEB_BASE_URL=# public https address of the bot's HTTP port for the web captcha (all four web captcha variables together or none)
 CAPTCHA_WEB_TRUSTED_PROXIES=# comma-separated IPs or CIDRs of the reverse proxies whose X-Forwarded-For is trusted (empty: header ignored)
 CLEAR_CACHE_ON_STARTUP=false # clear disposable cached data on startup

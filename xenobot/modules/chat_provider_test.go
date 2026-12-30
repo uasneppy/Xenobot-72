@@ -20,12 +20,14 @@ import (
 type chatProviderStandIn struct {
 	mu     sync.Mutex
 	bodies []string
+	paths  []string
 }
 
 func (s *chatProviderStandIn) handler(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	s.bodies = append(s.bodies, string(body))
+	s.paths = append(s.paths, r.URL.Path)
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch {

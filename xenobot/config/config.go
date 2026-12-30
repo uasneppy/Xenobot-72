@@ -270,6 +270,10 @@ type Config struct {
 	ChatAnthropicModel   string
 	ChatGeminiModel      string
 	ChatFeatherlessModel string
+	// ChatMemoryModel (CHAT_MEMORY_MODEL, default claude-haiku-5-5) is the Claude model that writes
+	// the daily memory; it follows the rules of ChatAnthropicModel, which keeps choosing the model
+	// that talks.
+	ChatMemoryModel string
 	// ChatEmbedModel (CHAT_EMBED_MODEL, default gemini-embedding-001) names the Gemini
 	// embedding model of long-term recall (Phase 50). It rides the same GeminiAPIKey and is
 	// validated like the other chat models: an invalid name falls back to the default.
@@ -590,6 +594,7 @@ func LoadConfig() (*Config, error) {
 		ChatAllowedGroups:    typeConvertor{str: os.Getenv("CHAT_ALLOWED_GROUPS")}.Int64List(),
 		GeminiAPIKey:         os.Getenv("GEMINI_API_KEY"),
 		ChatAnthropicModel:   os.Getenv("CHAT_ANTHROPIC_MODEL"),
+		ChatMemoryModel:      os.Getenv("CHAT_MEMORY_MODEL"),
 		ChatGeminiModel:      os.Getenv("CHAT_GEMINI_MODEL"),
 		ChatFeatherlessModel: os.Getenv("CHAT_FEATHERLESS_MODEL"),
 		ChatEmbedModel:       os.Getenv("CHAT_EMBED_MODEL"),
@@ -748,6 +753,7 @@ func (cfg *Config) setDefaults() {
 		cfg.AnthropicModel = claude.DefaultModel
 	}
 	cfg.ChatAnthropicModel = validChatModel("CHAT_ANTHROPIC_MODEL", cfg.ChatAnthropicModel, claude.DefaultModel)
+	cfg.ChatMemoryModel = validChatModel("CHAT_MEMORY_MODEL", cfg.ChatMemoryModel, claude.DefaultModel)
 	cfg.ChatGeminiModel = validChatModel("CHAT_GEMINI_MODEL", cfg.ChatGeminiModel, gemini.DefaultModel)
 	cfg.ChatEmbedModel = validChatModel("CHAT_EMBED_MODEL", cfg.ChatEmbedModel, gemini.DefaultEmbedModel)
 	cfg.FeatherlessModel = validFeatherlessModel("FEATHERLESS_MODEL", cfg.FeatherlessModel)

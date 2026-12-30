@@ -578,8 +578,8 @@ func TestMemoriesGroupEmptyStateNamesOnlyThatGroup(t *testing.T) {
 		t.Fatalf("the group command sent %v", sends)
 	}
 	check("group command", fmt.Sprint(sends[0].Params["text"]))
-	if len(memoriesButtonsOf(sends[0])) != 2 {
-		t.Error("the group's empty screen has no Back and Close")
+	if len(memoriesButtonsOf(sends[0])) != 3 {
+		t.Error("the group's empty screen has no daily memory button, Back and Close")
 	}
 	memoriesButtonWith(t, sends[0], map[string]string{"a": memActList, "p": "1"})
 

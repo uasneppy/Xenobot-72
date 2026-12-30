@@ -3,6 +3,7 @@ package chatprompt
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -11,6 +12,9 @@ import (
 const (
 	// conversationHeader starts the conversation that stands before the message a reply or a chime-in is about.
 	conversationHeader = "[Recent conversation in this topic, oldest first]\n"
+	// unshownAnswers follows the heading when an old question to the bot stands without the bot's answer, so the
+	// model does not answer it late.
+	unshownAnswers = "Your own older replies are not shown here; earlier questions to you were already dealt with.\n"
 	// repliedToMark stands before the line the message to answer replies to.
 	repliedToMark = "[The message to answer replies to this line] "
 	// gapAfter is the silence that gets a mark of its own. Chosen by the author, not measured.
@@ -83,7 +87,25 @@ func conversationSection(turns []Turn, until time.Time) string {
 	if len(turns) == 0 {
 		return ""
 	}
-	return conversationHeader + strings.Join(ConversationLines(turns, until), "\n") + "\n\n"
+	header := conversationHeader
+	if answersUnshown(turns, until) {
+		header += unshownAnswers
+	}
+	return header + strings.Join(ConversationLines(turns, until), "\n") + "\n\n"
+}
+
+// answersUnshown reports whether a question to the bot stands before the oldest line of the bot shown, or with
+// none shown. The line the message to answer replies to and a question of the last gapAfter before it (until)
+// are still open, so they do not count.
+func answersUnshown(turns []Turn, until time.Time) bool {
+	first := slices.IndexFunc(turns, func(t Turn) bool { return t.Bot })
+	for i, t := range turns {
+		open := t.RepliedTo || !until.IsZero() && until.Sub(t.At) <= gapAfter
+		if !open && t.Asks && (first < 0 || i < first && !t.Answered) {
+			return true
+		}
+	}
+	return false
 }
 
 // speaker is what a turn's line starts with: the bot's name or the member's, and whom the line replies to.

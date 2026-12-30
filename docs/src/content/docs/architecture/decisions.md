@@ -288,3 +288,51 @@ as possible, with details.
 | Messages deleted by hand are not logged | Telegram sends bots nothing about them | Nothing can be done |
 | Boost updates are now asked from Telegram | A boost is an event of the group | Before a rolling deploy ends, an older replica can turn them off again |
 | Joins and other events are capped at 10 a minute, the rest become one summary; what admins do is never capped | A raid must not flood the channel | The number is chosen, not measured |
+
+## Daily memory (phase 61)
+
+[Full design](https://github.com/uasneppy/Xenobot-72/blob/main/docs/superpowers/specs/2026-12-29-phase-61-daily-memory-design.md).
+P61-01 to P61-15 are the design's calls. P61-16 onward were decided while it was built.
+
+| ID | Decision | Author's call |
+|----|----------|---------------|
+| P61-01 | When a day ends | 04:00 in the group's timezone, so a party that runs past midnight is one evening |
+| P61-02 | Who is named | Only people who write in the group, because others could not be found again for removal |
+| P61-03 | A day under 10 messages | No call, only "quiet" |
+| P61-04 | Turning it on | Past days the message log still covers in full are written, at most 7 |
+| P61-05 | Size of the live conversation | 24,000 characters |
+| P61-06 | Switches that delete memories | They ask first |
+| P61-07 | `/memories` | Counts the daily memory points about the member |
+| P61-08 | What admins may do | Delete, never edit |
+| P61-09 | Who turns it on | Only the group's owner |
+| P61-10 | Room context | Turning Daily memory on turns it on too |
+| P61-11 | A plan line at a bad hour | It goes the evening before, and never late |
+| P61-12 | Never being written about | A button in `/memories` |
+| P61-13 | Backup import and `/reset` | They leave days alone |
+| P61-14 | Self-destructing messages | No days are written while they delete themselves |
+| P61-15 | A move to a supergroup | Days wait unused for the owner |
+| P61-16 | Which lines go into a day | Only lines of that date. An earlier date with unread lines is closed first |
+| P61-17 | A day that keeps failing | After 6 failed tries the notes stay as the day. An answer that can never work (refused, empty, unreadable, a definite 4xx other than a rejected key or a missing model) with no notes stores it without points. The operator is warned at the sixth try. An outage is retried hourly while the log covers the day |
+| P61-18 | Keeping notes as the day | At most 12 points, spread evenly over the day |
+| P61-19 | A deleted day | It stays deleted, and so do the last days while messages self-destruct |
+| P61-20 | A point for the morning line | The writer must call it fit, and every note behind it. A point never says "today" or "tomorrow" |
+| P61-21 | Matching a name in a point | By capital letter and position. A form two different names share links both, and a kept-out one drops the point |
+| P61-22 | A switch turned off during a write | The memory is deleted. A Staff Group answer deletes nothing |
+| P61-23 | The bot's own lines | Kept for 2 days, per topic, and they join a chime-in as well |
+| P61-24 | A thumbs-down on a line | The points written from it go too |
+| P61-25 | Lines hidden by `/reboot` | Points already written from them stay |
+| P61-26 | A group the bot was removed from | Its days stay until somebody deletes them |
+| P61-27 | What the plan and morning lines carry | The people and messages they came from, so a removal reaches them |
+| P61-28 | When a plan was made | At the time of the newest line it came from |
+| P61-29 | A plan the writer leaves out | Stays. It is called off only by an entry marked so, with a member's line that says it |
+| P61-30 | Plan lines under self-destruct | Not posted |
+| P61-31 | A month of 15 notes or fewer | Stored as it is, without a call. A larger one with under 5 usable points stays days |
+| P61-32 | A month that keeps failing | Passed over for 30 days after 3 tries. Its days stay days |
+| P61-33 | A note no month point cites | Its people and messages go to every point sharing a rare word with it |
+| P61-34 | Names in a month | First names only |
+| P61-35 | A removal during a write | A point an admin deleted from a day's notes is not written back |
+| P61-36 | `/memories` in private | Also lists groups where the member opted out |
+| P61-37 | Questions about days that are not shown | Featherless sees 2 past days and 40 lines. A day not shown is not forgotten: the bot asks for the date, and says so when a named day is not stored |
+| P61-38 | Days looked up for a question | Up to 7 days or months, within 9,000 characters. Weekday names are read too |
+| P61-39 | Which shared words bring back a day | Words that at most 3 points, or 5% of them, contain |
+| P61-40 | Room for past days | 24,000 characters, so seven full days fit |

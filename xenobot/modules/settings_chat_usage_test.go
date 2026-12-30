@@ -68,7 +68,10 @@ func TestSettingsChatUsage(t *testing.T) {
 		aiusage.Row{ChatID: chat, Lane: aiusage.LaneConversation, Provider: "anthropic", Calls: 1000, Input: 3000000, Output: 200000, CacheRead: 1500000, CacheWrite: 10},
 		aiusage.Row{ChatID: chat, Lane: aiusage.LaneInspect, Provider: "google", Calls: 2, Input: 10, Output: 1},
 		aiusage.Row{ChatID: chat, Lane: aiusage.LaneReferendum, Provider: "google", Calls: 3, Input: 20, Output: 2},
-		aiusage.Row{ChatID: chat, Lane: aiusage.LaneAISpam, Provider: "typesafe", Calls: 4})
+		aiusage.Row{ChatID: chat, Lane: aiusage.LaneAISpam, Provider: "typesafe", Calls: 4},
+		aiusage.Row{ChatID: chat, Lane: aiusage.LaneDays, Provider: "anthropic", Calls: 7},
+		aiusage.Row{ChatID: chat, Lane: aiusage.LaneFollowup, Provider: "google", Calls: 1},
+		aiusage.Row{ChatID: chat, Lane: aiusage.LanePlan, Provider: "google", Calls: 2})
 	settingsUsageSeed(t, 6, aiusage.Row{ChatID: chat, Lane: aiusage.LaneConversation, Provider: "google", Calls: 234, Input: 1000000, Output: 1})
 	settingsUsageSeed(t, 7, aiusage.Row{ChatID: chat, Lane: aiusage.LaneLore, Provider: "google", Calls: 5, Input: 7, Output: 7})
 	settingsUsageSeed(t, 29, aiusage.Row{ChatID: chat, Lane: aiusage.LaneMemory, Provider: "google", Calls: 6, Input: 7, Output: 7})
@@ -81,7 +84,9 @@ func TestSettingsChatUsage(t *testing.T) {
 		staffMarker("settings_chat_usage_f_toys") + " 5",
 		staffMarker("settings_chat_usage_tokens") + " 30 0 3",
 		staffMarker("settings_chat_usage_f_spam") + " 4",
-		staffMarker("settings_chat_usage_total") + " 1,243",
+		staffMarker("settings_chat_usage_f_days") + " 7",
+		staffMarker("settings_chat_usage_f_followups") + " 3",
+		staffMarker("settings_chat_usage_total") + " 1,253",
 		staffMarker("settings_chat_usage_tokens") + " 4,000,030 37 200,004",
 		staffMarker("settings_chat_usage_calls_only"),
 		staffMarker("settings_chat_usage_delay"),
@@ -102,7 +107,7 @@ func TestSettingsChatUsage(t *testing.T) {
 	text = settingsUsagePress(t, env, owner, msgID, settingsUsagePeriod("30"))
 	for _, want := range []string{
 		staffMarker("settings_chat_usage_f_lore"), staffMarker("settings_chat_usage_f_memory"),
-		staffMarker("settings_chat_usage_total") + " 1,254",
+		staffMarker("settings_chat_usage_total") + " 1,264",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("30 days lacks %q:\n%s", want, text)
@@ -241,6 +246,7 @@ func TestSettingsChatUsageNames(t *testing.T) {
 		"spam":          {"settings_page_aispam"},
 		"raid":          {"settings_page_lockdown", "settings_trigger_ai"},
 		"names":         {"settings_page_mreq"},
+		"days":          {"settings_days_status_memory"},
 	}
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
 		tr := i18n.MustNewTranslator(code)
