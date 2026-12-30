@@ -589,7 +589,7 @@ func chatRitualWrite(ctx, root context.Context, client *redis.Client, task chatR
 			return showsUpRitualGiveBack, "point taken back"
 		}
 	}
-	return chatRitualSend(ctx, root, client, task, guarded)
+	return chatRitualSend(ctx, root, client, task, guarded, day)
 }
 
 func chatRitualPreflight(ctx context.Context, client *redis.Client, task chatRitualTask, provider string) (showsUpRitualEnd, string) {
@@ -720,7 +720,7 @@ func chatRitualDigestRun(ctx, root context.Context, client *redis.Client, task c
 	if why != "" {
 		return end, why
 	}
-	return chatRitualSend(ctx, root, client, task, guarded)
+	return chatRitualSend(ctx, root, client, task, guarded, nil)
 }
 
 func chatDigestAllowed(ctx context.Context, task *chatRitualTask) (chatconv.Settings, presence.Settings, string) {
@@ -931,7 +931,9 @@ func chatIsThreadNotFound(err error) bool {
 
 // chatRitualSend posts the ritual or digest quietly to task.threadID (or General when 0). On Telegram 400
 // thread-not-found, it self-heals RitualThreadID to 0 without tripping breakers or counting a failure.
-func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRitualTask, text string) (showsUpRitualEnd, string) {
+func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRitualTask, text string,
+	day *showsUpDay,
+) (showsUpRitualEnd, string) {
 	if chatIsQuiet(task.chatID) {
 		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualGiveBack, "quiet"
@@ -990,7 +992,7 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 		}
 		// The weekly digest goes through here too and is not one of the bot's own lines.
 		if task.kind == chatprompt.RitualMorning || task.kind == chatprompt.RitualNight {
-			chatKeepSent(record, client, task.chatID, sent, chatOwnWord{Thread: task.threadID, Text: text})
+			chatKeepSent(record, client, task.chatID, sent, day.ownWord(chatOwnWord{Thread: task.threadID, Text: text}))
 		}
 		chatRememberLine(client, task.chatID, sent, chatOwnLine{})
 	}

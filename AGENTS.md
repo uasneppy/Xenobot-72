@@ -5102,7 +5102,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   no older than two dates; a morning line, with `ritual_memory`, one fit point of a closed day of the last 3 that was never
   offered (`daymem.OfferMorning`, one winner; `ReturnMorning` unless the line was or may have been sent). No point while
   messages self-destruct (P61-14). The point is checked again before the call and before the send (switches, still stored,
-  forgotten, opted out, `/aiforget`); one removed stays offered. Without mood and point the request is byte for byte as before
+  forgotten, opted out, `/aiforget`); one found removed at the offer stays offered, one removed between the call and the send
+  is given back unsent. A kept own line that says a point or a plan carries `About` (its people) and `From` (its messages):
+  marks, removals, opt-outs and the day writer's sources all read them. Without mood and point the request is byte for byte as before
   (`TestRitualUnchanged`).
 - Group plans (`chat_days_plans.go`, `chat_plan_worker.go`, `db/groupplan`). While `presence.PlansEnabled`, the writer is shown the open
   plans and its answer is the whole list, synced only after a won write: no list or an unreadable entry changes nothing; a plan left out

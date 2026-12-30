@@ -69,7 +69,7 @@ func chatDaysDropOwn(ctx context.Context, chatID int64, drop func(chatOwnWord) b
 }
 
 // chatDaysForgetMember deletes every point about the member or made from their messages, takes them out of
-// the plans and drops the bot's lines that answered them. removed counts all three.
+// the plans and drops the bot's lines that answered or speak of them. removed counts all three.
 func chatDaysForgetMember(ctx context.Context, chatID, userID int64) (removed int64, err error) {
 	points, pointsErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
 		return chatDaysDeleteMember(ctx, chatID, userID)
@@ -77,12 +77,14 @@ func chatDaysForgetMember(ctx context.Context, chatID, userID int64) (removed in
 	plans, plansErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
 		return chatPlansDeleteMember(ctx, chatID, userID)
 	})
-	lines, linesErr := chatDaysDropOwn(ctx, chatID, func(w chatOwnWord) bool { return w.AnsweredID == userID })
+	lines, linesErr := chatDaysDropOwn(ctx, chatID, func(w chatOwnWord) bool {
+		return w.AnsweredID == userID || slices.Contains(w.About, userID)
+	})
 	return points + plans + lines, cmp.Or(pointsErr, plansErr, linesErr)
 }
 
 // chatDaysForgetMessages deletes every point and plan made from one of the messages, and the bot's kept lines
-// that are one of them or replied to one.
+// that are one of them, replied to one or came from one.
 func chatDaysForgetMessages(ctx context.Context, chatID int64, ids ...int64) (removed int64, err error) {
 	points, pointsErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
 		return chatDaysDeleteMessages(ctx, chatID, ids...)
@@ -91,8 +93,8 @@ func chatDaysForgetMessages(ctx context.Context, chatID int64, ids ...int64) (re
 		return chatPlansDeleteMessage(ctx, chatID, ids...)
 	})
 	lines, linesErr := chatDaysDropOwn(ctx, chatID, func(w chatOwnWord) bool {
-		return slices.Contains(ids, w.MessageID) ||
-			slices.ContainsFunc(w.ReplyTo, func(id int64) bool { return slices.Contains(ids, id) })
+		return slices.ContainsFunc(slices.Concat([]int64{w.MessageID}, w.ReplyTo, w.From),
+			func(id int64) bool { return slices.Contains(ids, id) })
 	})
 	return points + plans + lines, cmp.Or(pointsErr, plansErr, linesErr)
 }

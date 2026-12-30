@@ -29,17 +29,50 @@ type chatOwnWord struct {
 	Thread     int64   `json:"th,omitempty"`
 	At         int64   `json:"a"`
 	ReplyTo    []int64 `json:"r,omitempty"`
-	Text       string  `json:"x"`
+	// About and From are whom and which messages the point or plan the line says came from.
+	About []int64 `json:"p,omitempty"`
+	From  []int64 `json:"f,omitempty"`
+	Text  string  `json:"x"`
 }
 
-// chatOwnMarks are the messages a forget or a removal of would take the line back: itself, under whom it
-// answered, and what it replied to.
+// chatOwnMarks are the messages and members a forget or a removal of would take the line back: itself, under
+// whom it answered, what it replied to and what its point or plan came from.
 func chatOwnMarks(w chatOwnWord) []chatLogEntry {
 	marks := []chatLogEntry{{MessageID: w.MessageID, UserID: w.AnsweredID, At: w.At}}
-	for _, id := range w.ReplyTo {
+	for _, id := range slices.Concat(w.ReplyTo, w.From) {
 		marks = append(marks, chatLogEntry{MessageID: id})
 	}
+	for _, id := range w.About {
+		marks = append(marks, chatLogEntry{MessageID: w.MessageID, UserID: id, At: w.At})
+	}
 	return marks
+}
+
+// chatOwnOptedOut reports whether the line answers or speaks of a member who opted out.
+func chatOwnOptedOut(w chatOwnWord, opted map[int64]bool) bool {
+	return opted[w.AnsweredID] || slices.ContainsFunc(w.About, func(id int64) bool { return opted[id] })
+}
+
+// chatOwnStanding checks the marks of all the lines together and reports which of them nothing takes back.
+// ok is false when the marks cannot be read.
+func chatOwnStanding(ctx context.Context, client *redis.Client, chatID int64,
+	words []chatOwnWord,
+) (stands func(chatOwnWord) bool, ok bool) {
+	var all []chatLogEntry
+	for _, w := range words {
+		all = append(all, chatOwnMarks(w)...)
+	}
+	clean, ok := chatSummaryCheckInputMarkers(ctx, client, chatID, all, true)
+	if !ok {
+		return nil, false
+	}
+	kept := make(map[chatLogEntry]bool, len(clean))
+	for _, e := range clean {
+		kept[e] = true
+	}
+	return func(w chatOwnWord) bool {
+		return !slices.ContainsFunc(chatOwnMarks(w), func(e chatLogEntry) bool { return !kept[e] })
+	}, true
 }
 
 // chatOwnKey is a sorted set of chatOwnWord by message ID (the chat ID is a hash tag).

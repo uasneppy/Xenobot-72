@@ -144,6 +144,18 @@ func (d *showsUpDay) stands(ctx context.Context) (bool, error) {
 	return !gone(d.point), nil
 }
 
+// ownWord adds to a kept line where its point came from, so that the line leaves with it.
+func (d *showsUpDay) ownWord(w chatOwnWord) chatOwnWord {
+	if d == nil || d.point.ID == 0 {
+		return w
+	}
+	people := slices.Concat(d.point.About, d.point.Sources)
+	slices.Sort(people)
+	w.About = slices.DeleteFunc(slices.Compact(people), func(id int64) bool { return id == 0 })
+	w.From = d.point.Messages
+	return w
+}
+
 // settle gives the point back unless the line was sent, or may have been.
 func (d *showsUpDay) settle(ctx context.Context, why string) {
 	if d.point.ID != 0 && why != showsUpRitualSentWhy && why != showsUpRitualUnknownWhy {
@@ -170,14 +182,13 @@ func showsUpDayOwnLines(ctx context.Context, client *redis.Client, chatID, since
 	if err != nil {
 		return nil
 	}
+	stands, ok := chatOwnStanding(ctx, client, chatID, words)
+	if !ok {
+		return nil
+	}
 	var said []string
 	for i := len(words) - 1; i >= 0 && len(said) < showsUpDaySaid; i-- {
-		w := words[i]
-		if opted[w.AnsweredID] || lexguard.Check(w.Text).Blocked {
-			continue
-		}
-		marks := chatOwnMarks(w)
-		if kept, ok := chatSummaryCheckInputMarkers(ctx, client, chatID, marks, true); ok && len(kept) == len(marks) {
+		if w := words[i]; !chatOwnOptedOut(w, opted) && !lexguard.Check(w.Text).Blocked && stands(w) {
 			said = append(said, w.Text)
 		}
 	}

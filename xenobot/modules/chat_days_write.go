@@ -204,22 +204,12 @@ func (j *dayJob) ownLines(ctx context.Context, in dayInput, opted map[int64]bool
 	if err != nil {
 		return nil, nil, 0, false
 	}
-	var all []chatLogEntry
-	for _, w := range words {
-		all = append(all, chatOwnMarks(w)...)
-	}
-	// One check of every line's markers together.
-	clean, readable := chatSummaryCheckInputMarkers(ctx, j.client, j.chatID, all, true)
+	stands, readable := chatOwnStanding(ctx, j.client, j.chatID, words)
 	if !readable {
 		return nil, nil, 0, false
 	}
-	stands := make(map[chatLogEntry]bool, len(clean))
-	for _, e := range clean {
-		stands[e] = true
-	}
 	for _, w := range words {
-		keep := !opted[w.AnsweredID] && !lexguard.Check(w.Text).Blocked &&
-			!slices.ContainsFunc(chatOwnMarks(w), func(e chatLogEntry) bool { return !stands[e] })
+		keep := !chatOwnOptedOut(w, opted) && !lexguard.Check(w.Text).Blocked && stands(w)
 		if keep {
 			known = append(known, w.MessageID)
 		}
@@ -307,8 +297,9 @@ func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point,
 	for _, w := range own {
 		item := chatprompt.DayItem{At: time.Unix(w.At, 0).In(j.loc), Topic: w.Thread, Text: w.Text, To: number[w.AnsweredID]}
 		said = append(said, dayLine{
-			item: item, sources: []int64{w.AnsweredID}, messages: append([]int64{w.MessageID}, w.ReplyTo...),
-			at: w.At, own: true, fit: true,
+			item: item, sources: append([]int64{w.AnsweredID}, w.About...),
+			messages: slices.Concat([]int64{w.MessageID}, w.ReplyTo, w.From),
+			at:       w.At, own: true, fit: true,
 		})
 		order = append(order, w.MessageID)
 	}

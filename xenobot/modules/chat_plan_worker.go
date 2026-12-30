@@ -393,10 +393,7 @@ func (r *planRun) room() []chatprompt.RoomLine {
 	words = slices.DeleteFunc(words, func(w chatOwnWord) bool { return w.Thread != r.plan.ThreadID })
 	words = words[max(len(words)-followupRoomLines, 0):]
 	for _, w := range words {
-		marks := []chatLogEntry{{MessageID: w.MessageID, UserID: w.AnsweredID, At: w.At}}
-		for _, id := range w.ReplyTo {
-			marks = append(marks, chatLogEntry{MessageID: id})
-		}
+		marks := chatOwnMarks(w)
 		if _, ok := chatSummaryCheckInputMarkers(r.ctx, r.client, r.plan.ChatID, marks, false); !ok || lexguard.Check(w.Text).Blocked {
 			continue
 		}
@@ -621,7 +618,9 @@ func (r *planRun) afterSend(sent *gotgbot.Message, text string) {
 		log.WithFields(r.fields()).Debugf("[Plan] the line could not be remembered: %s", chatRedisErrClass(err))
 	}
 	chatRememberLine(r.client, r.plan.ChatID, sent, chatOwnLine{})
-	chatKeepSent(record, r.client, r.plan.ChatID, sent, chatOwnWord{Thread: r.plan.ThreadID, ReplyTo: r.plan.Messages, Text: text})
+	chatKeepSent(record, r.client, r.plan.ChatID, sent, chatOwnWord{
+		Thread: r.plan.ThreadID, About: r.plan.Sources, From: r.plan.Messages, Text: text,
+	})
 }
 
 // finish books the end of a row on a context a shutdown cannot cancel.
