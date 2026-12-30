@@ -25,6 +25,7 @@ Emoji consensus, 👎 retraction, cat stickers, AI emoji reactions, highlights a
 On Speaking up and the Gestures page of /settings, admins can enable image chime-ins, mood-tagged stickers/GIFs (and chime media drops), reaction commands (🤓 translate, 🫡 private morning reminder, 🏆 admin archive), configurable morning/night rituals, and the Weekly Facility Digest. AI features need Conversations enabled by the owner.
 If I said something out of place, the person I answered or an admin puts 👎 on it: I delete the line and no longer go by it. Briefs, verdicts, polls and moderation notices stay.
 With Group slang on (Remembers page), I suggest words the group uses in its own way; none is used until an admin adds it on the Lorebook page.
+With Daily memory on (Personality, then Days; only the group's owner can turn it on), I remember earlier days and bring them up when they fit.
 
 ## Available Commands
 
