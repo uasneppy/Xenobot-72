@@ -131,6 +131,7 @@ var featuresCatalog = []featuresEntry{
 	{key: "features_line_briefs", command: "unrollshort", on: func(s featuresState) bool { return s.withLog() }},
 	{key: "features_line_pmbrief", on: func(s featuresState) bool { return s.withLog() && s.pres.PMBriefReact }},
 	{key: "features_line_memories", command: "memories", on: func(s featuresState) bool { return s.ai() && s.conv.MemoriesEnabled }},
+	{key: "features_line_days", on: func(s featuresState) bool { return s.providerOK && chatDaysOwnerOn(s.conv) }},
 	{key: "features_line_chime", on: func(s featuresState) bool { return s.withLog() && s.pres.ChimeMode != presence.ChimeModeOff }},
 	{key: "features_line_aireact", on: func(s featuresState) bool {
 		return s.ai() && (s.pres.AIReactMode == presence.AIReactModeLow || s.pres.AIReactMode == presence.AIReactModeMedium)

@@ -4,12 +4,16 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strconv"
+	"time"
 
+	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/groupplan"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordrank"
 )
 
 // Every way something leaves the daily memory: a member, a message, a whole chat, the switches and a chat's
@@ -68,19 +72,224 @@ func chatDaysDropOwn(ctx context.Context, chatID int64, drop func(chatOwnWord) b
 	return removed, err
 }
 
-// chatDaysForgetMember deletes every point about the member or made from their messages, takes them out of
-// the plans and drops the bot's lines that answered or speak of them. removed counts all three.
+// chatDaysNames says which texts name one member (ruling R64): names holds what that member and the people
+// linked to those texts are called.
+type chatDaysNames struct {
+	userID int64
+	names  map[int64][]string
+}
+
+// in reports whether text names the member. A word that also fits somebody linked to the text, by the same
+// word of their own name, is theirs.
+func (n chatDaysNames) in(text string, linked []int64) bool {
+	named := func(taken map[wordrank.Mention]bool) bool {
+		return slices.ContainsFunc(n.names[n.userID], func(name string) bool { return dayNamed(text, name, taken) })
+	}
+	if !named(nil) {
+		return false
+	}
+	taken := map[wordrank.Mention]bool{}
+	for _, id := range linked {
+		if id == n.userID {
+			continue
+		}
+		for _, name := range n.names[id] {
+			for _, m := range wordrank.Mentioned(text, name) {
+				taken[m] = true
+			}
+		}
+	}
+	return named(taken)
+}
+
+// find returns the points about the member or naming them, and the rows whose mood names them.
+func (n chatDaysNames) find(days []daymem.Day) (points, moods []int64) {
+	for _, d := range days {
+		if n.in(d.Mood, nil) {
+			moods = append(moods, d.ID)
+		}
+		for _, p := range d.Points {
+			if slices.Contains(p.About, n.userID) || n.in(p.Text, p.About) {
+				points = append(points, p.ID)
+			}
+		}
+	}
+	return points, moods
+}
+
+// chatDaysRing is the message log, nothing without Redis.
+func chatDaysRing(ctx context.Context, chatID int64) ([]chatLogEntry, error) {
+	client := chatRedisClient()
+	if client == nil {
+		return nil, nil
+	}
+	return chatLogSince(ctx, client, chatID, 0)
+}
+
+// chatDaysLogNames are the names the message log knows the member by. /forgetme reads them before it takes the
+// member's lines out.
+func chatDaysLogNames(ctx context.Context, chatID, userID int64) []string {
+	ring, err := chatDaysRing(ctx, chatID)
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).
+			Debugf("[Chat] the log's names could not be read: %s", chatRedisErrClass(err))
+	}
+	var names []string
+	for _, e := range ring {
+		if e.UserID == userID && !slices.Contains(names, e.Name) {
+			names = append(names, e.Name)
+		}
+	}
+	return names
+}
+
+// chatDaysNamesFor reads what the member and everybody linked to days and words are called: the users table
+// and the log, and known for the member. What could be read is returned also with an error.
+func chatDaysNamesFor(ctx context.Context, chatID, userID int64, known []string,
+	days []daymem.Day, words []chatOwnWord,
+) (chatDaysNames, error) {
+	ids := []int64{userID}
+	for _, d := range days {
+		for _, p := range d.Points {
+			ids = append(ids, p.About...)
+		}
+	}
+	for _, w := range words {
+		ids = append(append(ids, w.About...), w.AnsweredID)
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	n := chatDaysNames{userID: userID, names: map[int64][]string{userID: slices.Clone(known)}}
+	users, usersErr := chatDaysUsers(ids, nil)
+	for id, name := range users {
+		n.names[id] = append(n.names[id], name)
+	}
+	ring, ringErr := chatDaysRing(ctx, chatID)
+	for _, e := range ring {
+		if _, wanted := users[e.UserID]; wanted && !slices.Contains(n.names[e.UserID], e.Name) {
+			n.names[e.UserID] = append(n.names[e.UserID], e.Name)
+		}
+	}
+	return n, cmp.Or(usersErr, ringErr)
+}
+
+// chatDaysCountAbout is how many points of the chat are about the member or name them: what a removal takes.
+func chatDaysCountAbout(ctx context.Context, chatID, userID int64) (int, error) {
+	days, err := daymem.All(ctx, chatID)
+	if err != nil || len(days) == 0 {
+		return 0, err
+	}
+	names, err := chatDaysNamesFor(ctx, chatID, userID, nil, days, nil)
+	if err != nil {
+		return 0, err
+	}
+	points, _ := names.find(days)
+	return len(points), nil
+}
+
+// chatDaysForgetMember deletes every point about the member, made from their messages or naming them, clears
+// the moods that name them, takes them out of the plans and drops the bot's lines that answered or speak of
+// them. removed counts all of it.
 func chatDaysForgetMember(ctx context.Context, chatID, userID int64) (removed int64, err error) {
+	theirs, named, err := chatDaysForget(ctx, chatID, userID, nil)
+	return theirs + named, err
+}
+
+// chatDaysForget is chatDaysForgetMember with more names the member goes by. theirs counts what was linked to
+// them, named what only named them.
+func chatDaysForget(ctx context.Context, chatID, userID int64, known []string) (theirs, named int64, err error) {
 	points, pointsErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
 		return chatDaysDeleteMember(ctx, chatID, userID)
 	})
 	plans, plansErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
 		return chatPlansDeleteMember(ctx, chatID, userID)
 	})
-	lines, linesErr := chatDaysDropOwn(ctx, chatID, func(w chatOwnWord) bool {
-		return w.AnsweredID == userID || slices.Contains(w.About, userID)
+	names := chatDaysNames{userID: userID}
+	byName, namedErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
+		// The texts are read outside the chat's lock; the delete is by ID.
+		days, daysErr := daymem.All(ctx, chatID)
+		words, wordsErr := chatDaysKeptWords(ctx, chatID)
+		readErr := cmp.Or(daysErr, wordsErr)
+		if len(days) == 0 && len(words) == 0 {
+			return 0, readErr
+		}
+		var nameErr error
+		names, nameErr = chatDaysNamesFor(ctx, chatID, userID, known, days, words)
+		readErr = cmp.Or(readErr, nameErr)
+		ids, moods := names.find(days)
+		if len(ids)+len(moods) == 0 {
+			return 0, readErr
+		}
+		n, removeErr := daymem.Remove(ctx, chatID, ids, moods)
+		return n, cmp.Or(removeErr, readErr)
 	})
-	return points + plans + lines, cmp.Or(pointsErr, plansErr, linesErr)
+	var linked, mentioned int64
+	linesErr := chatDaysDo(ctx, func(ctx context.Context) error {
+		var err error
+		linked, err = chatDaysDropOwn(ctx, chatID, func(w chatOwnWord) bool {
+			return w.AnsweredID == userID || slices.Contains(w.About, userID)
+		})
+		if err != nil {
+			return err
+		}
+		mentioned, err = chatDaysDropOwn(ctx, chatID, func(w chatOwnWord) bool {
+			return names.in(w.Text, append([]int64{w.AnsweredID}, w.About...))
+		})
+		return err
+	})
+	return points + plans + linked, byName + mentioned, cmp.Or(pointsErr, plansErr, namedErr, linesErr)
+}
+
+// chatDaysKeptWords are the bot's kept lines; without Redis there are none.
+func chatDaysKeptWords(ctx context.Context, chatID int64) ([]chatOwnWord, error) {
+	client := chatRedisClient()
+	if client == nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	words, _, err := chatOwnScan(ctx, client, chatID)
+	return words, err
+}
+
+// chatDaysLeftTTL is how long a leave's removal that failed is tried again.
+const chatDaysLeftTTL = 30 * 24 * time.Hour
+
+// chatDaysRememberLeft notes a member whose removal on leaving failed, for the chat's next day task.
+func chatDaysRememberLeft(ctx context.Context, chatID, userID int64) error {
+	client := chatRedisClient()
+	if client == nil {
+		return nil
+	}
+	return chatDaysRedisDo(ctx, func(ctx context.Context) error {
+		key := chatDaysKey(chatID, "left")
+		pipe := client.TxPipeline()
+		pipe.SAdd(ctx, key, userID)
+		pipe.Expire(ctx, key, chatDaysLeftTTL)
+		_, err := pipe.Exec(ctx)
+		return err
+	})
+}
+
+// chatDaysRetryLeft runs the removals that failed when their members left.
+func chatDaysRetryLeft(ctx context.Context, client *redis.Client, chatID int64) {
+	key := chatDaysKey(chatID, "left")
+	members, err := client.SMembers(ctx, key).Result()
+	if err != nil {
+		return
+	}
+	for _, member := range members {
+		userID, err := strconv.ParseInt(member, 10, 64)
+		if err == nil {
+			_, err = chatDaysForgetMember(ctx, chatID, userID)
+		}
+		if err == nil {
+			err = client.SRem(ctx, key, member).Err()
+		}
+		if err != nil {
+			log.WithField("chat_id", chatID).Warn("[Chat] the daily memory of a member who left could still not be deleted")
+		}
+	}
 }
 
 // chatDaysForgetMessages deletes every point and plan made from one of the messages, and the bot's kept lines

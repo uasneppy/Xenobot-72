@@ -5089,7 +5089,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   one of the owner's four switches definitely off deletes the chat's whole memory (no gone row), self-destruct definitely on only the
   day (gone row), an unreadable check is retried and then deletes just the new points, and a Staff Group answer deletes nothing.
   Opted-out members' lines are never sent, and no point names them or a member forgotten in the last 8 days
-  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; names are read from `users`). A word that fits a person the
+  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; a leaver the bot had no line, note, activity, point, plan or
+  follow-up of is taken out again, so strangers cannot hide words from the memory; names are read from `users` before the call, 5,000
+  IDs a query, and matched through `wordrank.NameIndex`). A refused point drops the day's mood too. A word that fits a person the
   answer numbered for a point is theirs only against somebody who answers to it by the same name word (`wordrank.Mention`);
   different names that share a form are all linked, and a kept-out one drops the point; a note's `about` links follow its points into
   the day. `wordrank.Mentions` matches case and possessive forms of name words of 3 letters or more, common ones included, judged by
@@ -5113,7 +5115,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Months (`chat_days_month.go`). Once every day of the week is settled, the walk offers `month` under `days:month:<date>`: the oldest
   calendar month whose last day is over 90 days old (`daymem.MonthDue`) is folded into one row, at most one a day. A month of 15 notes or
   fewer is stored as it is, without a call. A larger one is one call for up to 15 points; fewer than 5 usable points is a failure. A note
-  no point cites gives its links to every point sharing a rare word with it, else to the best match (`citeMerged`; days do not do this). The People list holds only
+  no point cites gives its links to every point sharing a rare word with it, else to the best match (`citeMerged`; closing a day does the same
+  for its earlier-note lines, never for raw messages). The People list holds only
   whom notes are about, by first name (the log's, else the first word of `users.name`); a name in the answer can link to anybody the
   notes are linked to. The key is set for 48 hours once the provider was asked or nothing is due, so a failed call waits a day; a fold
   stopped before a call is tried again after 10 minutes. Unusable and refused answers (not a provider that is down) are counted per month (`days:month:try:<YYYY-MM>`, 30 days); after
@@ -5152,7 +5155,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group on the server's list, and writes the `aiforgot` tombstone before it deletes. A seen leave removes whatever the
   switches say. A seen leave writes the forget marker also where only the Message log is on, because a day is written
   from it later. A 👎 that takes a line back (`presenceForgetLine`) tombstones it and removes it from days too.
-  `/memories` Clear all keeps days. Daily memory off, and Conversations, Message log or Memory off
+  `/memories` Clear all keeps days. Removing a member (R64) also takes every point, mood and kept line whose text
+  names them (`chatDaysForget`: `users.name` and the log's name, `wordrank.Mentioned`; a word that fits somebody else linked to the text by
+  the same name word is theirs); `/memories` counts by the same rule. A removal of a member or message clears the mood of the days it takes
+  a point from; an admin's delete does not. A removal that fails on a leave is kept in `days:left` (30 days) and run by the next day task. Daily memory off, and Conversations, Message log or Memory off
   (`chatDaysAfterOff`), delete days, plans, kept lines and day keys with no gone row (in a chat that never had Daily memory on, a Redis
   error there is only logged); `stillOn` instead leaves the last 7
   dates gone and covers what was said so far. `applyChatDays` turns Room context on before the switch. A supergroup move
@@ -5169,6 +5175,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Memory Off on page `p` first asks (`wx`, `t` the control) when anything is stored, and also when that cannot be read. Posts to the log
   channel carry a date or a count, never a point, mood or name. `/memories` lists groups of `daymem.ChatsAbout` and `OptedOutChats` too, says the count of
   points and has "Don't write about me" (`mem|v1` `a=w`, `c`, `v`; `x` is Close): the wish is stored first, then `chatDaysForgetMember`.
+  Without a proved membership the screen and the wish work only where a point is linked to the presser or they opted out
+  (`memoriesHoldsDays`; a name alone never opens a group), and nothing of the notes is shown.
 
 ## Migrations
 

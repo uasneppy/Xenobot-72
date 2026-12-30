@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -108,6 +109,42 @@ type dayKeptOut struct {
 	optedOut  map[int64]bool
 	forgotten map[int64]int64
 	names     map[int64][]string
+	// users is what the users table calls them, so that a second read asks only about the new ones.
+	users map[int64]string
+	// named finds the few of them a text may name.
+	named wordrank.NameIndex
+}
+
+// chatDaysUsersChunk bounds the IDs of one users query: a database refuses more than 65,535 values.
+const chatDaysUsersChunk = 5000
+
+// chatDaysUsers adds to read what the users table calls those of ids that it lacks, "" for an unknown one.
+func chatDaysUsers(ids []int64, read map[int64]string) (map[int64]string, error) {
+	out := maps.Clone(read)
+	if out == nil {
+		out = make(map[int64]string, len(ids))
+	}
+	missing := slices.DeleteFunc(slices.Clone(ids), func(id int64) bool { _, have := out[id]; return have })
+	for some := range slices.Chunk(missing, chatDaysUsersChunk) {
+		rows, err := user.FindUsersByIDs(some)
+		if err != nil {
+			return out, err
+		}
+		for _, id := range some {
+			out[id] = rows[id].Name
+		}
+	}
+	return out, nil
+}
+
+// index builds named from names.
+func (k *dayKeptOut) index() {
+	k.named = wordrank.NameIndex{}
+	for id, names := range k.names {
+		for _, name := range names {
+			k.named.Add(id, name)
+		}
+	}
 }
 
 // forgottenSince reads who was forgotten in the chat at since or later.
@@ -129,8 +166,8 @@ func (j *dayJob) forgottenSince(ctx context.Context, since int64) (map[int64]int
 }
 
 // keptOut reads who must not be named. Their names come from the users table and the log; none is stored for
-// this.
-func (j *dayJob) keptOut(ctx context.Context) (dayKeptOut, error) {
+// this. read is what an earlier read of the users table found.
+func (j *dayJob) keptOut(ctx context.Context, read ...map[int64]string) (dayKeptOut, error) {
 	k := dayKeptOut{names: map[int64][]string{}}
 	var err error
 	if k.optedOut, err = daymem.OptedOut(ctx, j.chatID); err != nil {
@@ -146,18 +183,22 @@ func (j *dayJob) keptOut(ctx context.Context) (dayKeptOut, error) {
 	for id := range k.forgotten {
 		ids = append(ids, id)
 	}
-	rows, err := user.FindUsersByIDs(ids)
-	if err != nil {
+	var known map[int64]string
+	if len(read) > 0 {
+		known = read[0]
+	}
+	if k.users, err = chatDaysUsers(ids, known); err != nil {
 		return k, err
 	}
 	for _, id := range ids {
-		k.names[id] = []string{rows[id].Name}
+		k.names[id] = []string{k.users[id]}
 	}
 	for _, e := range j.ring {
 		if _, out := k.names[e.UserID]; out && !slices.Contains(k.names[e.UserID], e.Name) {
 			k.names[e.UserID] = append(k.names[e.UserID], e.Name)
 		}
 	}
+	k.index()
 	return k, nil
 }
 
@@ -165,9 +206,14 @@ func (j *dayJob) keptOut(ctx context.Context) (dayKeptOut, error) {
 // forgotten member may be named again once they wrote since and every line the point comes from is later than
 // the forget.
 func (k dayKeptOut) refuses(j *dayJob, p daymem.Point, times []int64, taken map[wordrank.Mention]bool) bool {
+	maybe := k.named.Candidates(p.Text)
+	linked := map[int64]bool{}
+	for _, id := range slices.Concat(p.About, p.Sources) {
+		linked[id] = true
+	}
 	for id, names := range k.names {
-		named := slices.Contains(p.About, id) || slices.Contains(p.Sources, id) ||
-			slices.ContainsFunc(names, func(name string) bool { return dayNamed(p.Text, name, taken) })
+		named := linked[id] ||
+			maybe[id] && slices.ContainsFunc(names, func(name string) bool { return dayNamed(p.Text, name, taken) })
 		if !named {
 			continue
 		}
@@ -411,6 +457,11 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 		return j.store(in, covered, "", nil, start)
 	}
 
+	// The names of those kept out are read before the call is paid for.
+	before, err := j.keptOut(j.ctx)
+	if err != nil {
+		return dayStopped
+	}
 	r := j.request(j.ctx, in.date, notes, members, own, botIDs)
 	j.addPlans(&r)
 	static, most := chatprompt.DayNotesStatic(r.plans != nil), chatprompt.DayNotesMaxPoints
@@ -421,8 +472,11 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 	if out != dayWritten {
 		return out
 	}
+	if in.closing {
+		citeMerged(&answer, r.lines)
+	}
 	// Read after the call, so a forget that landed during it is honoured.
-	kept, err := j.keptOut(j.ctx)
+	kept, err := j.keptOut(j.ctx, before.users)
 	if err != nil {
 		return dayStopped
 	}
@@ -507,6 +561,7 @@ func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptO
 		byID[e.MessageID] = e.At
 	}
 	var points []daymem.Point
+	refused := false
 	for _, a := range answer.Points {
 		p := daymem.Point{Text: chatPlainNames(a.Text, r.numbered), Fit: a.Fit}
 		if !dayAcceptPoint(p.Text) {
@@ -546,20 +601,28 @@ func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptO
 			}
 		}
 		p.Own = a.Own && ownLine
-		if !kept.refuses(j, p, times, taken) {
-			points = append(points, p)
+		if kept.refuses(j, p, times, taken) {
+			refused = true
+			continue
 		}
+		points = append(points, p)
 	}
 
 	mood := chatPlainNames(answer.Mood, r.numbered)
-	named := len(dayPeopleInText(mood, people)) > 0
-	for _, names := range kept.names {
-		named = named || slices.ContainsFunc(names, func(name string) bool { return wordrank.Mentions(mood, name) })
-	}
-	if named || !dayAcceptPoint(mood) {
+	// A mood may tell what a refused point told.
+	if refused || !kept.moodStands(mood, people) {
 		mood = ""
 	}
 	return points, mood
+}
+
+// moodStands reports whether the mood may be stored: it names nobody, of the people or of those kept out.
+func (k dayKeptOut) moodStands(mood string, people []dayPerson) bool {
+	named := len(dayPeopleInText(mood, people)) > 0
+	for id := range k.named.Candidates(mood) {
+		named = named || slices.ContainsFunc(k.names[id], func(name string) bool { return wordrank.Mentions(mood, name) })
+	}
+	return !named && dayAcceptPoint(mood)
 }
 
 // store writes the notes or the day while the switches still hold, then removes what was taken back while
@@ -707,7 +770,7 @@ func (j *dayJob) dropTakenBack(ctx context.Context, points []daymem.Point, ids [
 	var errs []error
 	for i, p := range points {
 		if gone(p) {
-			_, err := daymem.DeletePoint(ctx, j.chatID, ids[i])
+			_, err := daymem.Remove(ctx, j.chatID, ids[i:i+1], nil)
 			errs = append(errs, err)
 		}
 	}

@@ -410,38 +410,90 @@ var chatActivityDeleteMember = memberactivity.DeleteMember
 // leave; with greetings off a surviving row is caught only by the greeting's live member lookup, which deletes the row of
 // a member who is gone.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
+	// kept is whether the bot had something of the member here, or cannot tell: only then may their name stay
+	// among those the daily memory leaves out, or anybody could hide a word from it by joining and leaving.
+	kept, newlyForgotten := true, false
 	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) ||
 		chatMessageLogOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
+		newlyForgotten = !chatInForgotSet(ctx, chatID, userID)
+		kept = chatLogHasMember(ctx, chatID, userID)
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	if chatBirthdaysOn(ctx, chatID) {
 		chatMarkBirthdayForgotten(ctx, chatID, userID, at)
 	}
 	fields := log.Fields{"chat_id": chatID, "user_id": userID}
-	if _, err := membermem.Delete(ctx, chatID, userID); err != nil {
+	notes, err := membermem.Delete(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the notes of a leaving member could not be deleted")
 	}
+	kept = kept || notes || err != nil
 	if _, err := logForgetMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the log's records of a leaving member could not be deleted")
 	}
-	if _, err := chatFollowupsDeleteMember(ctx, chatID, userID); err != nil {
+	followups, err := chatFollowupsDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
 	}
+	kept = kept || followups > 0 || err != nil
 	if _, err := chatRemindersDeleteMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the reminders of a leaving member could not be deleted")
 	}
 	if _, err := chatBirthdaysDeleteMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the birthday of a leaving member could not be deleted")
 	}
-	if _, err := chatActivityDeleteMember(ctx, chatID, userID); err != nil {
+	activity, err := chatActivityDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the activity of a leaving member could not be deleted")
 	}
+	kept = kept || activity || err != nil
 	if _, err := chatRecallDeleteByUser(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the recall chunks of a leaving member could not be deleted")
 	}
 	// Last, on its own time, and whatever the switches say: a moved group keeps its days while Daily memory is off.
-	if _, err := chatDaysForgetMember(ctx, chatID, userID); err != nil {
+	theirs, _, err := chatDaysForget(ctx, chatID, userID, nil)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the daily memory of a leaving member could not be deleted")
+		if err := chatDaysRememberLeft(ctx, chatID, userID); err != nil {
+			log.WithFields(fields).Warnf("[Chat] the removal could not be noted for later: %s", chatRedisErrClass(err))
+		}
+	}
+	if newlyForgotten && !kept && theirs == 0 && err == nil {
+		chatDropForgotSet(ctx, chatID, userID)
+	}
+}
+
+// chatLogHasMember reports whether the message log holds a line of the member; an unreadable log counts as yes.
+func chatLogHasMember(ctx context.Context, chatID, userID int64) bool {
+	ring, err := chatDaysRing(ctx, chatID)
+	return err != nil || slices.ContainsFunc(ring, func(e chatLogEntry) bool { return e.UserID == userID })
+}
+
+// chatInForgotSet reports whether an earlier forget still keeps the member out; unreadable counts as yes.
+func chatInForgotSet(ctx context.Context, chatID, userID int64) bool {
+	client := chatRedisClient()
+	if client == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	at, err := client.ZScore(ctx, chatForgotSetKey(chatID), strconv.FormatInt(userID, 10)).Result()
+	if errors.Is(err, redis.Nil) {
+		return false
+	}
+	return err != nil || at >= float64(time.Now().Add(-chatForgotSetTTL).Unix())
+}
+
+// chatDropForgotSet takes back a name the bot had nothing under. The forget marker stays.
+func chatDropForgotSet(ctx context.Context, chatID, userID int64) {
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
+	defer cancel()
+	if err := client.ZRem(ctx, chatForgotSetKey(chatID), userID).Err(); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debugf("[Chat] a leaver could not be taken back: %s", chatRedisErrClass(err))
 	}
 }
 

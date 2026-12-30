@@ -210,7 +210,8 @@ func citeMerged(answer *chatprompt.DayAnswer, lines []dayLine) {
 		}
 	}
 	for i, l := range lines {
-		if cited[i+1] {
+		// Raw messages are never merged repeats of a note.
+		if cited[i+1] || !l.note {
 			continue
 		}
 		hits := wordrank.Rank(l.item.Text, texts)

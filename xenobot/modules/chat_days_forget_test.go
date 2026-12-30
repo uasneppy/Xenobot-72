@@ -420,8 +420,9 @@ func TestDayRemovalTriesAll(t *testing.T) {
 		s := newDaySeed(t)
 		chatSwap(t, &chatDaysDeleteMember, func(context.Context, int64, int64) (int64, error) { return 0, down })
 		removed, err := chatDaysForgetMember(ctx, s.chatID, s.alice.Id)
-		if !errors.Is(err, down) || removed != 3 {
-			t.Errorf("chatDaysForgetMember = %d %v, want 3 (two plans and a line) and the failure", removed, err)
+		// The pass by name still takes the four points that name her.
+		if !errors.Is(err, down) || removed != 7 {
+			t.Errorf("chatDaysForgetMember = %d %v, want 7 (four points, two plans and a line) and the failure", removed, err)
 		}
 		s.wantPlans("bob goes", "both go")
 		s.wantOwn(dayOwnToB)

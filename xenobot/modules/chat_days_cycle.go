@@ -73,6 +73,7 @@ func chatDaysProcessTask(task dayTask) {
 		return
 	}
 	defer release()
+	chatDaysRetryLeft(ctx, client, task.chatID)
 	provider, _, ok, _ := chatDaysPermit(ctx, task.chatID)
 	if !ok {
 		return

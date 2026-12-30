@@ -75,6 +75,58 @@ func markGone(tx *gorm.DB, chatID int64, date string, lastLogID int64) error {
 	return tx.Save(row).Error
 }
 
+// removePoints is deletePoints for a removal of a member or a message: the mood of a day that loses a point
+// goes too, because it was written from the same lines.
+func removePoints(tx *gorm.DB, chatID int64, ids []int64) (int64, error) {
+	for some := range slices.Chunk(ids, batch) {
+		days := tx.Model(&models.ChatDayPoint{}).Select("day_id").Where("chat_id = ? AND id IN ?", chatID, some)
+		if err := tx.Model(&models.ChatDay{}).Where("chat_id = ? AND id IN (?)", chatID, days).Update("mood", "").Error; err != nil {
+			return 0, err
+		}
+	}
+	return deletePoints(tx, chatID, ids)
+}
+
+// Remove takes back points found by what they say: it deletes them, clears the moods of their days and of the
+// rows in moodDays, and returns how many points and named moods went.
+func Remove(ctx context.Context, chatID int64, ids, moodDays []int64) (int64, error) {
+	var removed int64
+	err := write(ctx, "remove what names a member", func(tx *gorm.DB) error {
+		for some := range slices.Chunk(moodDays, batch) {
+			res := tx.Model(&models.ChatDay{}).Where("chat_id = ? AND id IN ? AND mood <> ''", chatID, some).Update("mood", "")
+			if res.Error != nil {
+				return res.Error
+			}
+			removed += res.RowsAffected
+		}
+		n, err := removePoints(tx, chatID, ids)
+		removed += n
+		return err
+	}, chatID)
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+// All returns every note, day and month of the chat with its points and their links.
+func All(ctx context.Context, chatID int64) ([]Day, error) {
+	tx, err := reader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []models.ChatDay
+	err = tx.Where("chat_id = ? AND kind <> ?", chatID, models.ChatDayGone).Find(&rows).Error
+	var days []Day
+	if err == nil {
+		days, err = withPoints(tx, chatID, rows)
+	}
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the daily memory of chat %d", chatID)
+	}
+	return days, nil
+}
+
 // DeletePoint deletes one point of the chat and reports whether it was there.
 func DeletePoint(ctx context.Context, chatID, id int64) (bool, error) {
 	var deleted int64
@@ -136,7 +188,7 @@ func deleteLinked(ctx context.Context, what string, chatID int64, kinds []string
 		}
 		slices.Sort(ids)
 		var err error
-		deleted, err = deletePoints(tx, chatID, slices.Compact(ids))
+		deleted, err = removePoints(tx, chatID, slices.Compact(ids))
 		return err
 	}, chatID)
 	if err != nil {

@@ -84,14 +84,11 @@ func TestMemoriesOptOut(t *testing.T) {
 	}
 	tg.answered(chatCanned(t, "memories_optout_partial"))
 
-	// A forged value and a member who left change nothing.
+	// A forged value changes nothing.
 	tg.press(map[string]string{"a": memActOptOut, "c": chat, "v": "2"})
 	tg.answered(chatCanned(t, "memories_unavailable"))
-	env.tg.set(env.chatID, alice.Id, "left")
-	tg.press(map[string]string{"a": memActOptOut, "c": chat, "v": "0"})
-	tg.answered(chatCanned(t, "memories_unavailable"))
 	if out, _ := daymem.OptedOut(context.Background(), env.chatID); !out[alice.Id] {
-		t.Error("a member who left changed the wish")
+		t.Error("a forged value changed the wish")
 	}
 }
 

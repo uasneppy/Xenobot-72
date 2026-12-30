@@ -210,6 +210,8 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	remindersRemoved, remindErr := chatRemindersDeleteMember(ctx, chat.Id, userID)
 	birthdayRemoved, birthdayErr := chatBirthdaysDeleteMember(ctx, chat.Id, userID)
 	activityRemoved, activityErr := chatActivityDeleteMember(ctx, chat.Id, userID)
+	// Read before the log loses the member's lines.
+	logNames := chatDaysLogNames(ctx, chat.Id, userID)
 	logRemoved, logErr := chatLogDeleteUserFor(ctx, chatRedisClient(), chat.Id, userID)
 	linesRemoved, linesErr := chatHistoryDeleteUserFor(ctx, chatRedisClient(), chat.Id, userID)
 	sumErr := chatSummariesDeleteChat(ctx, chat.Id)
@@ -217,9 +219,9 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	logKept, logKeptErr := logForgetMember(ctx, chat.Id, userID)
 	joinPost, joinPostErr := logForgetJoinPost(ctx, chat.Id, userID)
 	// Last and on its own time: a daily memory can reach back years.
-	daysRemoved, daysErr := chatDaysForgetMember(context.Background(), chat.Id, userID)
+	daysTheirs, daysNamed, daysErr := chatDaysForget(context.Background(), chat.Id, userID, logNames)
 	rowsRemoved := followupsRemoved + remindersRemoved + recallRemoved + int64(logRemoved+linesRemoved) + logKept + joinPost +
-		daysRemoved
+		daysTheirs + daysNamed
 	switch {
 	case errors.Join(daysErr, notesErr, followupErr, remindErr, birthdayErr, activityErr, logErr, linesErr, sumErr, recallErr, logKeptErr, joinPostErr) != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")

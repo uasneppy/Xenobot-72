@@ -685,3 +685,43 @@ func TestRecentTextsHasNoLinks(t *testing.T) {
 		t.Errorf("point = %+v", p)
 	}
 }
+
+// A removal of a member or a message takes the day's mood with its point; an admin's delete of a point does not.
+func TestRemovalClearsMood(t *testing.T) {
+	chatID := testChat(t)
+	ctx := context.Background()
+	for i, date := range []string{"2026-01-01", "2026-01-02", "2026-01-03"} {
+		basis, err := BasisOf(ctx, chatID, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := Close(ctx, chatID, date, basis, 0, 20, "heavy", []Point{
+			{Text: "a", About: []int64{int64(i + 1)}, Messages: []int64{int64(i + 100)}}, {Text: "b"},
+		}); !ok || err != nil {
+			t.Fatalf("Close: %v %v", ok, err)
+		}
+	}
+	recent := func() []Day {
+		days, err := Recent(ctx, chatID, "2026-01-01")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return days
+	}
+	if _, err := DeleteMember(ctx, chatID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeleteMessages(ctx, chatID, 101); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeletePoint(ctx, chatID, recent()[2].Points[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	var moods []string
+	for _, d := range recent() {
+		moods = append(moods, d.Mood)
+	}
+	if !slices.Equal(moods, []string{"", "", "heavy"}) {
+		t.Errorf("moods = %q", moods)
+	}
+}
