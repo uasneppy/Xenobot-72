@@ -7848,6 +7848,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   no web address (it names the places to read and watch), and the content tests hold the text to 6,000 to 12,000 tokens
   by a runes/4 count (`<= 48,000` runes, preserving `>= 1,400` runes headroom in `uk`), keep the exact canon numbers, the Contradictions and Not on record sections, include the synchronized Phase 44 `CONT-03` EN/UK empathy warmth gear-shift paragraphs inside `# How you speak` / `# Як ти говориш` (`TestEmpathyGearShift`, zero `lexguard` false positives in `TestShippedProseZeroFalsePositives`), and assert the
   Xenobot-72 identity is present with no legacy project names; `TestXenopersonaFactSheetMatchesRegistry` in `xenobot/modules` keeps the fact sheet synchronized with `DefaultHelpRegistry()` and `helpers.IsBotCommand`.
+- `xenobot/utils/daydate` (Phase 61, standard library only) finds the past dates and months a message names, 8 languages, at most 3,
+  as whole days at 00:00 UTC. It misses a date rather than invent one (`TestFindDates` lists the words that are none).
+- `chatprompt.DaysSection`, `TodayNotesSection` and `OlderDaysSection` word past days (Phase 61): every point and the mood are cleaned
+  as member text, ages count from the running day (04:00), and `DaysSection` is at most 12,000 characters (`TestDaysSection`).
+- The persona says the bot remembers days only when their memories are shown to it; `persona_uk.md` has about 30 characters to spare.
 - `xenobot/utils/chatreply` (Phase 55, the standard library and `chatprompt` only, `TestChatreplyPackageIsLeaf`) is what `xenobot/modules` shares with
   `scripts/aieval`: `Assemble` (which section of a conversation request goes to Static, Background, Dynamic and User, in which order, with which
   reminders), the reply filters (`Filter`, `FilterMax`, `Sanitize`, the leaked-planning cues `DraftShown`), the script check (`ScriptMismatch`) and the
