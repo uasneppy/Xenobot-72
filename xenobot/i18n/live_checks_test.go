@@ -58,7 +58,7 @@ func liveChecksBlocks(t *testing.T, path string) (steps, rest []string) {
 // locale file has it (a renamed button breaks the page here and not in front of the reader), a command is one the bot's
 // texts know, and both pages ask for the same 26 steps with the same commands.
 func TestLiveChecksUseTheBotsWords(t *testing.T) {
-	const steps = 26
+	const steps = 28
 	commands := map[string][][]string{}
 	for lang, path := range liveChecksPages {
 		names, texts := map[string]bool{}, &strings.Builder{}

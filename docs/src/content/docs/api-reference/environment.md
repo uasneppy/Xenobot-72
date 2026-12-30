@@ -256,7 +256,8 @@ warning.
 
 ### `CHAT_MEMORY_MODEL`
 
-Claude model that writes a group's daily memory. It does not change the model that
+Claude model that writes a group's daily memory when `ANTHROPIC_API_KEY` is set; without
+the key the group's own provider and model write it. It does not change the model that
 talks (`CHAT_ANTHROPIC_MODEL`). Same name rules; anything else falls back to the
 default with a warning.
 

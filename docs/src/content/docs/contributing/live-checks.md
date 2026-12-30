@@ -1,6 +1,6 @@
 ---
 title: Live checks
-description: One evening with a second phone, 26 steps in order of harm, to see that the bot does the right thing in real Telegram.
+description: One evening with a second phone and the next morning, 28 steps in order of harm, to see that the bot does the right thing in real Telegram.
 ---
 
 <!-- MANUALLY MAINTAINED: do not regenerate -->
@@ -8,9 +8,9 @@ description: One evening with a second phone, 26 steps in order of harm, to see 
 [Українською](/uk/live-checks/)
 
 The automatic tests talk to a pretend Telegram. They cannot show how the real one answers. This list does: one
-evening, one test group, a second phone or a friend. In the first step the bot itself says what does not work. After
+evening and a look the next morning, one test group, a second phone or a friend. In the first step the bot itself says what does not work. After
 it the steps are in order of harm: ten look for people who are deleted, muted or banned by mistake, ten for protection
-that does not work, and the last five are about the companion. If you run out of time, stop anywhere: what you did
+that does not work, and the last seven are about the companion. If you run out of time, stop anywhere: what you did
 first mattered most.
 
 Words in **bold** are pages and buttons as you read them in the bot. Words in "quotes" are Telegram's own, and
@@ -31,7 +31,7 @@ Telegram may call them a little differently on your phone.
 - **The language.** If the bot does not write in English, send `/lang`, once in the group and once in its private
   chat.
 
-Steps 2 and 12 need the TypeSafe key on the bot's server, and steps 22 to 26 the key for conversations. They cost a
+Steps 2 and 12 need the TypeSafe key on the bot's server, and steps 22 to 28 the key for conversations. They cost a
 few requests. Without a key, skip them.
 
 ## What the bot says about itself
@@ -232,6 +232,24 @@ First open **Conversations** and turn on **Conversations**, **Message log** and 
   - You must see: a translation in the group. A message to `B` in private that names a day and an hour, and at that
     hour the reminder itself. The list from `/features` names both reactions.
   - If not: with no translation, check **Message log**: only messages written while it was on can be translated.
+
+## The next morning
+
+- [ ] **27. It remembers yesterday**
+  - Do: in the evening open **Presence**, **Personality**, **Days**, press **Daily memory** and **Yes**. You and `B`
+    then write at least ten messages, one of them `B`'s "I am going to the sea on Sunday". Leave the bot running.
+    After 05:00 in the group's time zone `B` writes "@name what did we talk about yesterday?".
+  - You must see: the question before **Yes** names the company the messages go to. In the morning the answer is about
+    what was really said and adds nothing. **Show days** on the **Days** page lists yesterday with its points.
+  - If not: a line with 🚫 on the **Days** page says why nothing is written. If yesterday is missing without such a
+    line, write down the time and tell the developer.
+
+- [ ] **28. It stops writing about you when asked**
+  - Do: `B` sends `/memories`, and in the private chat with the bot presses **Don't write about me**. Then you open
+    **Days**, **Show days**, and yesterday.
+  - You must see: `B` reads that it is done. No point of that day names `B` any more. Afterwards `B` may press **You
+    may write about me**.
+  - If not: copy the point that still names `B` and tell the developer.
 
 ## If you have time left
 

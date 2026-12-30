@@ -7877,7 +7877,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `example.com` only, 20 spam and 20 good lines per language (`TestSpamSamples`). A changed question or bar comes with this output before and
   after. No test calls a provider (`TestSpam*`, `TestConvert*`).
 - What only real Telegram can prove is one list in two languages, `docs/src/content/docs/contributing/live-checks.md` and
-  `docs/src/content/docs/uk/live-checks.md`: 26 steps, the Protection page first and then in order of harm (wrong deletions and
+  `docs/src/content/docs/uk/live-checks.md`: 28 steps (the last two need the next morning), the Protection page first and then in order of harm (wrong deletions and
   punishments, then protection that does not fire, then the companion). A change to what a step tells people to do or see edits both
   pages; steps 5, 15 and 16 rely on the recommended set step 1 turns on. Bold there is always a button or page name of the locale file
   (`TestLiveChecksUseTheBotsWords`, `xenobot/i18n`).
@@ -9659,6 +9659,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `TestSettingsKnowledgeForged`, `TestSettingsKnowledgeStaffGroupHidden`, `TestSettingsKnowledgeCallbackBytes`,
     `TestSettingsKnowledgePageFitsEveryLocale`, `TestPhase33Codes` (33 pages); `TestRecallLogsCarryIDsOnly`,
     `TestRecallRequestIsMinimal`, and `TestRecallEndToEnd`.
+- Phase 61 (**Daily Memory**; decisions P61-01 onward in `docs/src/content/docs/architecture/decisions.md`): zero shutdown drains, handler
+  groups, `main.go` changes and Go dependencies. One migration, `20270101120000_add_daily_memory.sql`. The writer runs in the day lane
+  (`chatDaysQueue`, `chat_days.go`); closing days and folding months run on the Shows Up tick, plan lines on the follow-up tick. The
+  detailed rules are the Phase 61 bullets under Startup and shutdown, Data, Chat and Subsystem traps. End to end:
+  `TestPhase61EndToEnd`, with `TestDaysLogsCarryIDsOnly` and `TestDaysRequestsAreMinimal`.
 - Phase 52 (**Filters That See Everything**): `TestPhase52EndToEnd` (`phase52_e2e_test.go`) is the phase's proof through the
   real dispatcher with Telegram and both providers faked: the owner presses **Catch disguised words** and **Delete spam
   pictures**, then one row per case for the blacklist and the AI filter (new, edited, edited with no change, album, external
