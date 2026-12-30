@@ -578,7 +578,7 @@ locks_help_msg: "*Solo administrador*:
 
   **Ejemplo:**
 
-  `/lock media`: esto bloquea todos los mensajes de medios en el chat.\n\nPara cambiar algo con /lock, /unlock, debes ser el propietario del grupo o un admin que pueda restringir miembros."
+  `/lock media`: esto bloquea todos los mensajes de medios en el chat.\n\nPara cambiar algo con /lock, /unlock, debes ser el propietario del grupo o un admin que pueda restringir miembros.\n\nLos enlaces a sitios y chats de confianza pueden pasar: /settings → Requisitos → Recién llegados → Enlaces fiables."
 misc_help_msg:
   "× /info: Obtén tu información de usuario, que se puede usar como respuesta o pasando
   un ID de Usuario o Nombre de usuario.
@@ -5137,3 +5137,19 @@ memories_optin_done: "Listo. Puedo volver a escribir sobre ti. Lo borrado no vue
 memories_optout_failed: "No pude guardarlo. Inténtalo de nuevo."
 settings_days_off_stored: "Guardados pero sin usar, días: {count}. «Borrar todo» los elimina."
 settings_days_card_back: "Al activarla vuelve lo que ya está guardado. Días: {count}."
+settings_page_trusted: "Enlaces fiables"
+settings_btn_nc_trusted: "🔗 Enlaces fiables"
+settings_tlk_intro: "Los enlaces a estos sitios web y chats de Telegram pasan el bloqueo de enlaces y la regla «sin enlaces» de los nuevos. Un mensaje pasa solo si todos sus enlaces están en la lista."
+settings_tlk_count: "De confianza: {n} de {max}"
+settings_tlk_empty: "Todavía no hay nada de confianza."
+settings_btn_tlk_add: "➕ Añadir"
+settings_tlk_wait: "Envía el sitio web o chat de Telegram de confianza."
+settings_tlk_wait_rules: "Uno por mensaje: <code>example.com</code> o <code>t.me/nombre</code>. Un sitio incluye sus subdominios. No se admiten enlaces de invitación."
+settings_tlk_refuse_one: "Envía un sitio o chat por mensaje."
+settings_tlk_refuse_bad: "Eso no puede ser de confianza. Envía un sitio como <code>example.com</code> o un chat público como <code>t.me/nombre</code>."
+settings_tlk_refuse_exists: "<code>{entry}</code> ya está en la lista."
+settings_tlk_refuse_cap: "La lista está llena ({max}). Borra una entrada primero."
+settings_tlk_saved: "Añadido: {entry}"
+settings_tlk_delete_ask: "¿Dejar de confiar en <code>{entry}</code>?"
+settings_tlk_removed: "Eliminado: {entry}"
+settings_entries_part_trusted: "el enlace de confianza"

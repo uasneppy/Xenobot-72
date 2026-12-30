@@ -565,7 +565,7 @@ locks_help_msg: "*Apenas Admin*:
 
   **Exemplo:**
 
-  `/lock media`: isso bloqueia todas as mensagens de mídia no chat.\n\nPara alterar algo com /lock, /unlock, é preciso ser o dono do grupo ou um admin que possa restringir membros."
+  `/lock media`: isso bloqueia todas as mensagens de mídia no chat.\n\nPara alterar algo com /lock, /unlock, é preciso ser o dono do grupo ou um admin que possa restringir membros.\n\nLinks para sites e chats confiáveis ainda podem passar: /settings → Requisitos → Recém-chegados → Links confiáveis."
 misc_help_msg:
   "× /info: Obtenha suas informações de usuário, que podem ser usadas como resposta ou passando
   um ID de Usuário ou Nome de Usuário.
@@ -5123,3 +5123,19 @@ memories_optin_done: "Pronto. Posso escrever sobre você de novo. O que foi apag
 memories_optout_failed: "Não consegui salvar. Tente de novo."
 settings_days_off_stored: "Guardados mas sem uso, dias: {count}. “Apagar tudo” os remove."
 settings_days_card_back: "Ao ligar, o que já está guardado volta. Dias: {count}."
+settings_page_trusted: "Links confiáveis"
+settings_btn_nc_trusted: "🔗 Links confiáveis"
+settings_tlk_intro: "Links para estes sites e chats do Telegram passam pelo bloqueio de links e pela regra «sem links» dos novatos. Uma mensagem só passa se todos os seus links estiverem na lista."
+settings_tlk_count: "Confiáveis: {n} de {max}"
+settings_tlk_empty: "Nada é confiável ainda."
+settings_btn_tlk_add: "➕ Adicionar"
+settings_tlk_wait: "Envie o site ou chat do Telegram confiável."
+settings_tlk_wait_rules: "Um por mensagem: <code>example.com</code> ou <code>t.me/nome</code>. Um site inclui os subdomínios. Links de convite não podem ser adicionados."
+settings_tlk_refuse_one: "Envie um site ou chat por mensagem."
+settings_tlk_refuse_bad: "Não dá para confiar nisso. Envie um site como <code>example.com</code> ou um chat público como <code>t.me/nome</code>."
+settings_tlk_refuse_exists: "<code>{entry}</code> já está na lista."
+settings_tlk_refuse_cap: "A lista está cheia ({max}). Apague uma entrada antes."
+settings_tlk_saved: "Adicionado: {entry}"
+settings_tlk_delete_ask: "Deixar de confiar em <code>{entry}</code>?"
+settings_tlk_removed: "Removido: {entry}"
+settings_entries_part_trusted: "o link confiável"

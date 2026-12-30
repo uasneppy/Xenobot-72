@@ -97,7 +97,7 @@ func TestNewcomerRuleHit(t *testing.T) {
 		{"all off", &gotgbot.Message{Chat: chat, Photo: []gotgbot.PhotoSize{{}}, Caption: "t.me/a"}, newcomers.Settings{}, ""},
 	}
 	for _, c := range cases {
-		if got := newcomerRuleHit(c.msg, moderationViewOf(c.msg), c.s, outsider); got != c.want {
+		if got := newcomerRuleHit(c.msg, moderationViewOf(c.msg), c.s, outsider, func() bool { return false }); got != c.want {
 			t.Errorf("%s: hit = %q, want %q", c.name, got, c.want)
 		}
 	}

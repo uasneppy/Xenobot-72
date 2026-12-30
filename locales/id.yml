@@ -584,7 +584,7 @@ locks_help_msg: "*Admin saja*:
 
   **Contoh:**
 
-  `/lock media`: ini mengunci semua pesan media di obrolan.\n\nUntuk mengubah sesuatu dengan /lock, /unlock, Anda harus pemilik grup atau admin yang boleh membatasi anggota."
+  `/lock media`: ini mengunci semua pesan media di obrolan.\n\nUntuk mengubah sesuatu dengan /lock, /unlock, Anda harus pemilik grup atau admin yang boleh membatasi anggota.\n\nTautan ke situs dan chat tepercaya tetap bisa lolos: /settings → Persyaratan → Anggota baru → Tautan tepercaya."
 misc_help_msg: |
   "× /info: Dapatkan info pengguna Anda, yang dapat digunakan sebagai balasan atau dengan melewatkan
   ID Pengguna atau Nama Pengguna.
@@ -5164,3 +5164,19 @@ memories_optin_done: "Selesai. Saya boleh menulis tentang Anda lagi. Yang sudah 
 memories_optout_failed: "Gagal menyimpan. Coba lagi."
 settings_days_off_stored: "Tersimpan tetapi tidak dipakai, hari: {count}. “Hapus semuanya” menghapusnya."
 settings_days_card_back: "Mengaktifkannya mengembalikan yang sudah tersimpan. Hari: {count}."
+settings_page_trusted: "Tautan tepercaya"
+settings_btn_nc_trusted: "🔗 Tautan tepercaya"
+settings_tlk_intro: "Tautan ke situs web dan chat Telegram ini lolos dari kunci tautan dan aturan \"tanpa tautan\" untuk anggota baru. Pesan hanya lolos jika semua tautannya ada di daftar."
+settings_tlk_count: "Tepercaya: {n} dari {max}"
+settings_tlk_empty: "Belum ada yang tepercaya."
+settings_btn_tlk_add: "➕ Tambah"
+settings_tlk_wait: "Kirim situs web atau chat Telegram yang dipercaya."
+settings_tlk_wait_rules: "Satu per pesan: <code>example.com</code> atau <code>t.me/nama</code>. Situs web juga mencakup subdomainnya. Tautan undangan tidak bisa ditambahkan."
+settings_tlk_refuse_one: "Kirim satu situs atau chat per pesan."
+settings_tlk_refuse_bad: "Itu tidak bisa dipercaya. Kirim situs seperti <code>example.com</code> atau chat publik seperti <code>t.me/nama</code>."
+settings_tlk_refuse_exists: "<code>{entry}</code> sudah ada di daftar."
+settings_tlk_refuse_cap: "Daftar penuh ({max}). Hapus satu entri dulu."
+settings_tlk_saved: "Ditambahkan: {entry}"
+settings_tlk_delete_ask: "Berhenti memercayai <code>{entry}</code>?"
+settings_tlk_removed: "Dihapus: {entry}"
+settings_entries_part_trusted: "tautan tepercaya"

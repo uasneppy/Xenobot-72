@@ -615,6 +615,9 @@ func (moduleStruct) permHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		if perm == "bots" {
 			continue
 		}
+		if perm == "url" && linksTrusted(msg) {
+			continue
+		}
 
 		markUpdateModerated(ctx)
 		lockDelete(b, ctx, msg, perm)

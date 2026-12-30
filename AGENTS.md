@@ -5306,6 +5306,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   like a new one, with the same exemptions judged at the edit. They read `ctx.EffectiveMessage` and pass the chat to
   `chat_status.CanBotDelete` themselves, because its context lookup reads only a new message
   (`TestLockWatchersSeeEditedMessages`, `locks_edited_test.go`, through the dispatcher as `LoadLocks` registers them).
+- Trusted links (`trusted_links.go`, `xenobot/utils/trustedlink`, `chat_trusted_links`, key `trusted_links:<chat>` in
+  `skipLocal`, no backup): a message passes the `url` lock and the newcomers' No links rule only when it has a link and every
+  one is trusted (`linksTrusted`, asked after a link was found; an unreadable list or target trusts nothing). A new form of
+  link in `moderationHasLink` must be added to `moderationLinksOf`. No other lock or rule, `aispamRisky` included, asks the
+  list. A link with user information, a `tg://` link and `name.t.me` are never trusted. Page `tl` (list engine, off Main,
+  opened from the Newcomers page because Locks has no row left, so a Staff Group cannot reach it; writes need restrict).
 - Antiflood first write (D-27): on a chat with no `antiflood_settings` row, the first `/setfloodmode` (pinned for ban; a timed
   `/setfloodmode tmute 30m` and the page's timed preset alike) or `/delflood` stores `flood_limit` 5, the model's `default:5`, because the repository's `FirstOrCreate` insert leaves
   the limit at its Go zero value; an admin who only picks an action or turns message deleting on therefore also turns

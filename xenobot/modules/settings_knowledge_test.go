@@ -58,8 +58,8 @@ func settingsKnowledgeOpen(t *testing.T, env *settingsListEnv, user gotgbot.User
 }
 
 func TestSettingsKnowledgeOffMain(t *testing.T) {
-	if len(settingsPages) != 37 {
-		t.Fatalf("len(settingsPages) = %d, want 37", len(settingsPages))
+	if len(settingsPages) != 38 {
+		t.Fatalf("len(settingsPages) = %d, want 38", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 18 {
 		t.Fatalf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)

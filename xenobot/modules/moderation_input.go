@@ -297,8 +297,11 @@ func moderationPollMedia(poll *gotgbot.Poll) []*gotgbot.PollMedia {
 type moderationRich struct {
 	link, media bool
 	links       []string
-	names       []string
-	users       []gotgbot.User
+	// written are the links found in the blocks' text; unread is a link with no target.
+	written []string
+	unread  bool
+	names   []string
+	users   []gotgbot.User
 }
 
 // moderationRichOf walks a rich message in its wire form, where every block and every piece of text
@@ -319,7 +322,10 @@ func moderationRichOf(msg *gotgbot.Message) (found moderationRich) {
 	walk = func(node any) {
 		switch v := node.(type) {
 		case string:
-			found.link = found.link || aispamURLPattern.MatchString(v)
+			if matches := aispamURLPattern.FindAllString(v, -1); matches != nil {
+				found.link = true
+				found.written = append(found.written, matches...)
+			}
 		case []any:
 			for _, child := range v {
 				walk(child)
@@ -332,6 +338,9 @@ func moderationRichOf(msg *gotgbot.Message) (found moderationRich) {
 			switch v["type"] {
 			case "url":
 				found.link = true
+				if url, _ := v["url"].(string); url == "" {
+					found.unread = true
+				}
 			case "mention":
 				if name, _ := v["username"].(string); name != "" {
 					found.names = append(found.names, strings.TrimPrefix(name, "@"))

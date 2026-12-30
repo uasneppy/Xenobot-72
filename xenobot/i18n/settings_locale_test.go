@@ -713,6 +713,23 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_rct_removed":           {56, 90},
 	"settings_rct_saved":             {90, 140},
 	"settings_entries_part_reaction": {16, 24},
+	// Trusted links: the page, its row on the Newcomers page, the add and the delete.
+	"settings_page_trusted":         {21, 32},
+	"settings_btn_nc_trusted":       {23, 34},
+	"settings_tlk_intro":            {164, 191},
+	"settings_tlk_count":            {29, 40},
+	"settings_tlk_empty":            {31, 45},
+	"settings_btn_tlk_add":          {13, 23},
+	"settings_tlk_wait":             {51, 63},
+	"settings_tlk_wait_rules":       {143, 159},
+	"settings_tlk_refuse_one":       {45, 53},
+	"settings_tlk_refuse_bad":       {121, 143},
+	"settings_tlk_refuse_exists":    {52, 56},
+	"settings_tlk_refuse_cap":       {56, 70},
+	"settings_tlk_saved":            {22, 32},
+	"settings_tlk_delete_ask":       {43, 60},
+	"settings_tlk_removed":          {24, 30},
+	"settings_entries_part_trusted": {24, 34},
 
 	// The Conversations page (Phase 20): its name, body lines, buttons, the card and the data notice.
 	"settings_page_chat":              {14, 18},

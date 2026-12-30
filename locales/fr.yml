@@ -1136,7 +1136,7 @@ locks_help_msg: "*Admin uniquement* :
 
   **Exemple :**
 
-  `/lock media` : cela verrouille tous les messages média dans le chat.\n\nPour modifier quoi que ce soit avec /lock, /unlock, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres."
+  `/lock media` : cela verrouille tous les messages média dans le chat.\n\nPour modifier quoi que ce soit avec /lock, /unlock, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.\n\nLes liens vers des sites et chats de confiance peuvent passer : /settings → Exigences → Nouveaux venus → Liens de confiance."
 locks_locktypes_header: "Verrous :"
 locks_what_to_lock: Que voulez-vous verrouiller ? Vérifiez /locktypes pour les options disponibles.
 locks_invalid_lock_type: "<code>%s</code> n'est pas un type de verrou correct, vérifiez /locktypes."
@@ -5106,3 +5106,19 @@ memories_optin_done: "C'est fait. Je peux de nouveau écrire sur vous. Ce qui es
 memories_optout_failed: "Impossible d'enregistrer. Réessayez."
 settings_days_off_stored: "Conservés mais inutilisés, jours : {count}. « Tout effacer » les supprime."
 settings_days_card_back: "L'activer fait revenir ce qui est déjà gardé. Jours : {count}."
+settings_page_trusted: "Liens de confiance"
+settings_btn_nc_trusted: "🔗 Liens de confiance"
+settings_tlk_intro: "Les liens vers ces sites et chats Telegram passent le verrou des liens et la règle « sans liens » des nouveaux. Un message ne passe que si tous ses liens sont dans la liste."
+settings_tlk_count: "De confiance : {n} sur {max}"
+settings_tlk_empty: "Rien n'est encore de confiance."
+settings_btn_tlk_add: "➕ Ajouter"
+settings_tlk_wait: "Envoyez le site ou le chat Telegram de confiance."
+settings_tlk_wait_rules: "Un par message : <code>example.com</code> ou <code>t.me/nom</code>. Un site couvre aussi ses sous-domaines. Les liens d'invitation sont refusés."
+settings_tlk_refuse_one: "Envoyez un seul site ou chat par message."
+settings_tlk_refuse_bad: "Impossible de faire confiance à cela. Envoyez un site comme <code>example.com</code> ou un chat public comme <code>t.me/nom</code>."
+settings_tlk_refuse_exists: "<code>{entry}</code> est déjà dans la liste."
+settings_tlk_refuse_cap: "La liste est pleine ({max}). Supprimez d'abord une entrée."
+settings_tlk_saved: "Ajouté : {entry}"
+settings_tlk_delete_ask: "Ne plus faire confiance à <code>{entry}</code> ?"
+settings_tlk_removed: "Supprimé : {entry}"
+settings_entries_part_trusted: "le lien de confiance"

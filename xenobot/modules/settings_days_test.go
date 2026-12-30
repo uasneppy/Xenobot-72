@@ -732,7 +732,7 @@ func TestPhase61Codes(t *testing.T) {
 	if !ok || !page.OffMain || !page.PrivateOnly || page.Hidden == nil {
 		t.Errorf("page wm = %+v", page)
 	}
-	if len(settingsPages) != 37 || settingsMainOwnerRows != 18 {
+	if len(settingsPages) != 38 || settingsMainOwnerRows != 18 {
 		t.Errorf("pages %d, owner rows %d", len(settingsPages), settingsMainOwnerRows)
 	}
 	if memActOptOut != "w" || memActClose != "x" {

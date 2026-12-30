@@ -54,6 +54,7 @@ var (
 	filterOptionsPrefix     = CacheKey("filter_options") + ":"
 	newcomerSettingsPrefix  = CacheKey("newcomer_settings") + ":"
 	adminGuardPrefix        = CacheKey("admin_guard") + ":"
+	trustedLinksPrefix      = CacheKey("trusted_links") + ":"
 
 	eventMessagesPrefix = CacheKey("event_messages") + ":"
 
@@ -140,6 +141,8 @@ func skipLocal(key string) bool {
 	//
 	// The fed_admins key is the federation admin list that gates /fban and /unfban: a demoted
 	// federation admin must lose that power on every replica at once (DB-10).
+	// The trusted_links key is read by the url lock and the newcomers' No links rule: an entry an
+	// admin removed must stop letting links through on every replica at the next message.
 	return strings.HasPrefix(key, captchaPendingPrefix) ||
 		strings.HasPrefix(key, staffGroupPrefix) ||
 		strings.HasPrefix(key, staffLinkOfPrefix) ||
@@ -151,6 +154,7 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, filterOptionsPrefix) ||
 		strings.HasPrefix(key, newcomerSettingsPrefix) ||
 		strings.HasPrefix(key, adminGuardPrefix) ||
+		strings.HasPrefix(key, trustedLinksPrefix) ||
 		strings.HasPrefix(key, eventMessagesPrefix) ||
 		strings.HasPrefix(key, chatEscalationPrefix) ||
 		strings.HasPrefix(key, chatManualDefaultsPrefix) ||
