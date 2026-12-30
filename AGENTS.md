@@ -5137,7 +5137,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a chime-in looks nothing up. It reads while `chatDaysOn`, whether writing is paused or not, once per job, on a context that
   leaves the send its time; a failed read is no days, and only the older lookup may fail alone. An ended date in view with no
   row is "not written down yet" only after the newest closed or deleted date; before it the date is never written (days are
-  written oldest first) and reads "no memory", as do a `daymem.Closed` date and a named older day with no row. The lookup adds up to 7 days within 9,000 characters by `daydate` ranges, taken in turns (each: days sharing
+  written oldest first) and reads "no memory", as do a `daymem.Closed` date and a named older day with no row. It reads the newest 2,000 points and, by date (`daymem.NamedTexts`), what each named
+  range holds behind them. The lookup adds up to 7 days within 9,000 characters by `daydate` ranges, taken in turns (each: days sharing
   a word, then nearest to `Near` or spread), and by words (`wordrank.Hit.Recurring`); `lexguard` judges only what is picked;
   only 1,500 characters of the question are searched. A Featherless job sees 2 past days, 8 of today's notes
   and 2 older days within 3,000. `DaysView` goes into the cached Background, so put nothing into it that changes within an

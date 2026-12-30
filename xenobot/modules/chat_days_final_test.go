@@ -201,3 +201,49 @@ func TestSettingsDaysQuietDay(t *testing.T) {
 	m.press("a", settingsDaysActOpenDay, "r", strconv.FormatInt(emptied, 10), "v", "1")
 	env.has(m, "settings_days_no_points")
 }
+
+// Days older than the 2,000 newest points are found by the date a question names.
+func TestDaysNamedBehindTheNewest(t *testing.T) {
+	env := newChatDaysEnv(t)
+	seed := func(kind string, date string, points int) {
+		row := models.ChatDay{ChatID: env.chatID, Kind: kind, Day: date, Days: 1, Messages: 40, LastLogID: 1}
+		if err := db.DB.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		rows := make([]models.ChatDayPoint, points)
+		for i := range rows {
+			rows[i] = models.ChatDayPoint{ChatID: env.chatID, DayID: row.ID, Pos: i, Text: "point of " + date}
+		}
+		if err := db.DB.CreateInBatches(rows, 100).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for back := 8; back < 180; back++ { // 2,064 newer points
+		seed(models.ChatDayDay, env.date(back), 12)
+	}
+	old, month := env.date(400), env.date(500)[:7]+"-01"
+	seed(models.ChatDayDay, old, 2)
+	seed(models.ChatDayMonth, month, 3)
+	on := func(date, layout string) string {
+		d, err := time.Parse(chatDaysDateShape, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Format(layout)
+	}
+	for ask, want := range map[string]string{
+		"what happened on " + on(old, "2 January 2006") + "?": old,
+		"and in " + on(month, "January 2006") + "?":           month,
+	} {
+		got := daysOlder(env, chatconv.ProviderAnthropic, ask)
+		if len(got) != 1 || got[0].Missing || got[0].Date.Format(chatDaysDateShape) != want || len(got[0].Points) == 0 {
+			t.Errorf("%q found %v", ask, daysDatesOf(got))
+		}
+	}
+	// A named day that is not stored is missing, however far back.
+	gone := env.date(401)
+	got := daysOlder(env, chatconv.ProviderAnthropic, "and "+on(gone, "2 January 2006")+"?")
+	if len(got) != 1 || !got[0].Missing {
+		t.Errorf("a day with no row: %+v", got)
+	}
+}

@@ -566,6 +566,15 @@ func daysWith(tx *gorm.DB, chatID int64, rows []models.ChatDay, linked bool) ([]
 
 // Recent returns the notes and days dated from or later, oldest first, with their points.
 func Recent(ctx context.Context, chatID int64, from string) ([]Day, error) {
+	return recent(ctx, chatID, from, true)
+}
+
+// RecentTexts is Recent without the points' links, for a reply.
+func RecentTexts(ctx context.Context, chatID int64, from string) ([]Day, error) {
+	return recent(ctx, chatID, from, false)
+}
+
+func recent(ctx context.Context, chatID int64, from string, linked bool) ([]Day, error) {
 	tx, err := reader(ctx)
 	if err != nil {
 		return nil, err
@@ -575,7 +584,7 @@ func Recent(ctx context.Context, chatID int64, from string) ([]Day, error) {
 		Order("day, id").Find(&rows).Error
 	var days []Day
 	if err == nil {
-		days, err = withPoints(tx, chatID, rows)
+		days, err = daysWith(tx, chatID, rows, linked)
 	}
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the recent days of chat %d", chatID)
@@ -600,7 +609,22 @@ func OlderTexts(ctx context.Context, chatID int64, before string, maxPoints int)
 	return older(ctx, chatID, before, maxPoints, false)
 }
 
-func older(ctx context.Context, chatID int64, before string, maxPoints int, linked bool) ([]Day, error) {
+// NamedTexts is OlderTexts for the days and months that hold a date from from to to, however many newer
+// points there are: a reply finds a day by the date a question names.
+func NamedTexts(ctx context.Context, chatID int64, from, to, before string, maxPoints int) ([]Day, error) {
+	if !validDate(from) || !validDate(to) {
+		return nil, ErrInvalidEntry
+	}
+	// A month is stored under its first day.
+	month := from[:len("2006-01-")] + "01"
+	return older(ctx, chatID, before, maxPoints, false, func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("day <= ? AND (day >= ? OR (kind = ? AND day >= ?))", to, from, models.ChatDayMonth, month)
+	})
+}
+
+func older(ctx context.Context, chatID int64, before string, maxPoints int, linked bool,
+	scope ...func(*gorm.DB) *gorm.DB,
+) ([]Day, error) {
 	tx, err := reader(ctx)
 	if err != nil {
 		return nil, err
@@ -609,7 +633,7 @@ func older(ctx context.Context, chatID int64, before string, maxPoints int, link
 		return nil, nil
 	}
 	var rows []models.ChatDay
-	if err := past(tx, chatID).Where("day < ?", before).Find(&rows).Error; err != nil {
+	if err := past(tx, chatID).Where("day < ?", before).Scopes(scope...).Find(&rows).Error; err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the older days of chat %d", chatID)
 	}
 	var counted []struct {

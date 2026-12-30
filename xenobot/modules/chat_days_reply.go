@@ -85,13 +85,52 @@ func chatDaysFor(ctx context.Context, chatID int64, provider, ask string) chatDa
 	if ask == "" {
 		return out
 	}
-	older, err := daymem.OlderTexts(ctx, chatID, from, chatDaysOlderPoints)
+	older, err := chatDaysOlderRows(ctx, chatID, from, chatDaysDates(ask, today))
 	if err != nil {
 		log.WithField("chat_id", chatID).Debug("[Chat] older days could not be read for a reply")
 		return out
 	}
 	out.Older = chatDaysLookup(older, ask, out.View, from, limits)
 	return out
+}
+
+// chatDaysDates are the past dates a question names, today's date given.
+func chatDaysDates(ask, today string) []daydate.Range {
+	now, err := time.Parse(chatDaysDateShape, today)
+	if err != nil {
+		return nil
+	}
+	if runes := []rune(ask); len(runes) > chatDaysAskRunes {
+		ask = string(runes[:chatDaysAskRunes])
+	}
+	return daydate.Find(ask, now)
+}
+
+// chatDaysOlderRows are the newest older days and months, and those of the named ranges that lie behind
+// them, each once, newest first. A named day is so always among them when it is stored.
+func chatDaysOlderRows(ctx context.Context, chatID int64, before string, named []daydate.Range) ([]daymem.Day, error) {
+	rows, err := daymem.OlderTexts(ctx, chatID, before, chatDaysOlderPoints)
+	if err != nil {
+		return nil, err
+	}
+	read := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		read[row.ID] = true
+	}
+	for _, r := range named {
+		found, err := daymem.NamedTexts(ctx, chatID, r.From.Format(chatDaysDateShape), r.To.Format(chatDaysDateShape),
+			before, chatDaysOlderPoints)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range found {
+			if !read[row.ID] {
+				rows, read[row.ID] = append(rows, row), true
+			}
+		}
+	}
+	slices.SortStableFunc(rows, func(a, b daymem.Day) int { return cmp.Compare(b.Date, a.Date) })
+	return rows, nil
 }
 
 // chatDaysStored is what the view is made of: the days and notes from a date on, the dates from then with
@@ -103,7 +142,7 @@ type chatDaysStored struct {
 }
 
 func chatDaysRead(ctx context.Context, chatID int64, from string) (s chatDaysStored, err error) {
-	if s.rows, err = daymem.Recent(ctx, chatID, from); err != nil {
+	if s.rows, err = daymem.RecentTexts(ctx, chatID, from); err != nil {
 		return s, err
 	}
 	if s.closed, err = daymem.Closed(ctx, chatID, from); err != nil {
@@ -209,7 +248,6 @@ func chatDaysLookup(rows []daymem.Day, ask string, view chatprompt.DaysView, fro
 ) []chatprompt.DayMemory {
 	// The points are filtered only once a day is picked.
 	memories := make([]chatprompt.DayMemory, len(rows))
-	points := 0
 	for i, row := range rows {
 		date, _ := time.Parse(chatDaysDateShape, row.Date)
 		memory := chatprompt.DayMemory{Date: date, Month: row.Kind == models.ChatDayMonth}
@@ -218,28 +256,18 @@ func chatDaysLookup(rows []daymem.Day, ask string, view chatprompt.DaysView, fro
 			memory.Points = chatDayRawTexts(row)
 		}
 		memories[i] = memory
-		points += len(row.Points)
 	}
-	now, err := time.Parse(chatDaysDateShape, view.Today)
-	if err != nil {
-		return nil
-	}
+	ranges := chatDaysDates(ask, view.Today)
 	if runes := []rune(ask); len(runes) > chatDaysAskRunes {
 		ask = string(runes[:chatDaysAskRunes])
 	}
-	ranges := daydate.Find(ask, now)
 
-	// A named day with no row is said to be missing. Days in view are worded by the view, and past a lookup
-	// that was cut short nothing is known.
+	// A named day with no row is said to be missing. Days in view are worded by the view.
 	since := view.Since.Format(chatDaysDateShape)
-	oldest := ""
-	if points >= chatDaysOlderPoints && len(rows) > 0 {
-		oldest = rows[len(rows)-1].Date
-	}
 	var unknown []chatprompt.DayMemory
 	for _, named := range ranges {
 		date := named.From.Format(chatDaysDateShape)
-		if !named.From.Equal(named.To) || date >= view.Today || date < oldest || (date >= from && date >= since) {
+		if !named.From.Equal(named.To) || date >= view.Today || (date >= from && date >= since) {
 			continue
 		}
 		if !slices.ContainsFunc(memories, func(m chatprompt.DayMemory) bool { return chatDaysOverlap(m, named) }) {

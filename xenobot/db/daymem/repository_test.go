@@ -672,3 +672,16 @@ func findDay(t *testing.T, chatID int64, date string) (Day, bool) {
 	}
 	return Day{}, false
 }
+
+// A reply reads only the texts of the days in view.
+func TestRecentTextsHasNoLinks(t *testing.T) {
+	chatID := testChat(t)
+	addNotes(t, chatID, "2026-12-01", 5, 20, Point{Text: "a walk", About: []int64{7}, Sources: []int64{7}, Messages: []int64{3}})
+	days, err := RecentTexts(context.Background(), chatID, "2026-12-01")
+	if err != nil || len(days) != 1 || len(days[0].Points) != 1 {
+		t.Fatalf("RecentTexts = %v, %v", days, err)
+	}
+	if p := days[0].Points[0]; p.Text != "a walk" || p.About != nil || p.Sources != nil || p.Messages != nil {
+		t.Errorf("point = %+v", p)
+	}
+}
