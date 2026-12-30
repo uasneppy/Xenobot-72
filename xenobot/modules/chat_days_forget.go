@@ -409,7 +409,7 @@ func chatDaysDeleteKept(ctx context.Context, chatID int64) error {
 		}
 		for i := -1; i <= chatDaysBack+1; i++ {
 			date := dayShift(today, -i)
-			for _, part := range []string{"done:", "try:", "wait:"} {
+			for _, part := range []string{"done:", "try:", "wait:", "month:"} {
 				keys = append(keys, chatDaysKey(chatID, part+date))
 			}
 		}
