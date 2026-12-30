@@ -100,11 +100,13 @@ func chatReactStatsSection() string {
 
 // chatReactJob is one unaddressed group message queued for background contextual AI reaction.
 type chatReactJob struct {
-	bot        *gotgbot.Bot
-	chatID     int64
-	chatTitle  string
-	userID     int64
-	messageID  int64
+	bot       *gotgbot.Bot
+	chatID    int64
+	chatTitle string
+	userID    int64
+	messageID int64
+	// sentAt is the message's Telegram date, for the marks that take it back (chatTakenBack).
+	sentAt     int64
 	threadID   int64
 	provider   string
 	logEnabled bool
@@ -351,6 +353,7 @@ func chatReactBuildJob(
 		chatTitle:  tgChat.Title,
 		userID:     userID,
 		messageID:  msg.MessageId,
+		sentAt:     msg.Date,
 		provider:   conv.Provider,
 		logEnabled: conv.LogEnabled,
 		turn:       chatprompt.Turn{Text: turnText},
@@ -402,7 +405,7 @@ func chatReactWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		}
 	}
 	userID, ok := presenceMessageAllowed(b, ctx)
-	if !ok {
+	if !ok || updateRemovedByModeration(ctx) {
 		return
 	}
 	msg := ctx.EffectiveMessage
@@ -507,6 +510,11 @@ func chatReactDownloadVision(ctx context.Context, job chatReactJob) chatDownload
 	return chatDownloadMedia(ctx, job.bot, job.chatID, job.userID, job.provider, []chatMediaRef{*job.media})
 }
 
+// chatReactTakenBack is chatTakenBack for a reaction job's message.
+func chatReactTakenBack(ctx context.Context, job chatReactJob) bool {
+	return chatTakenBack(ctx, chatRedisClient(), job.chatID, job.userID, job.sentAt, job.messageID)
+}
+
 // chatReactApplyAnswer acts on the model's answer and reports whether the job used its turn: a
 // reaction was set, or the model deliberately chose none. A refusal, a parse error and a failed
 // set are not a turn, so the caller gives the cooldowns back.
@@ -574,6 +582,11 @@ func chatReactProcessJob(job chatReactJob) {
 		chatReactShedCount.Add(1)
 		return
 	}
+	// Taken back while the job waited (/aiforget, /forgetme, moderation): nothing of it leaves the bot.
+	if chatReactTakenBack(ctx, job) {
+		chatReactShedCount.Add(1)
+		return
+	}
 	switch chatReserveWith(client, job.chatID, job.userID, "react:b",
 		chatReactUserHourlyBudget, chatReactChatHourlyBudget, chatReactGlobalHourlyBudget) {
 	case chatBudgetCapped:
@@ -586,7 +599,7 @@ func chatReactProcessJob(job chatReactJob) {
 
 	recentTurns := chatReactRecentTurns(ctx, client, job)
 	media := chatReactDownloadVision(ctx, job)
-	if root.Err() != nil {
+	if root.Err() != nil || chatReactTakenBack(ctx, job) {
 		chatReactShedCount.Add(1)
 		return
 	}
