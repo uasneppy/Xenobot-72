@@ -15,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 )
 
 // seed stores one closed day.
@@ -309,7 +310,9 @@ func TestMonthFold(t *testing.T) {
 		ask(1, `{"points":[]}`, "December 2026")
 		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) { return chatAnswer{Outcome: chatRefused}, nil })
 		env.monthDay(2027, time.May, 2)
-		ask(3, `not an answer`, "December 2026")
+		// A request the provider will always refuse counts too.
+		env.provider.script(chatAnswerErr(&claude.HTTPError{Status: 400, Type: "invalid_request_error"}))
+		env.monthDay(2027, time.May, 3)
 		ask(4, monthReply(), "January 2027")
 		calls := len(env.provider.calls())
 		env.monthDay(2027, time.May, 5)

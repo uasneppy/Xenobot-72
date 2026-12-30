@@ -25,7 +25,9 @@ const (
 	// notes one job makes for a day.
 	chatDaysRunLines = 300
 	chatDaysRunRunes = 60000
-	chatDaysMaxRuns  = 8
+	// chatDaysSmallRunes is the bound for Featherless, whose models have a 32K context.
+	chatDaysSmallRunes = 24000
+	chatDaysMaxRuns    = 8
 	// chatDaysQuiet is the fewest messages of a day that are worth a call (P61-03).
 	chatDaysQuiet = 10
 	// A close that reached the provider and brought nothing usable is tried again after chatDaysRetryWait,
@@ -50,6 +52,8 @@ type dayJob struct {
 	loc       *time.Location
 	today     string
 	ring      []chatLogEntry
+	// runes is the most text of lines one call of the writer may hold.
+	runes int
 	// What became of the last call, as ask notes it.
 	sent, unusable bool
 	// class is the error class of the last failed call, for the log.
@@ -69,7 +73,8 @@ func chatDaysProcessTask(task dayTask) {
 		return
 	}
 	defer release()
-	if _, _, ok, _ := chatDaysPermit(ctx, task.chatID); !ok {
+	provider, _, ok, _ := chatDaysPermit(ctx, task.chatID)
+	if !ok {
 		return
 	}
 	ring, err := chatLogSince(ctx, client, task.chatID, 0)
@@ -85,7 +90,10 @@ func chatDaysProcessTask(task dayTask) {
 	}
 	j := &dayJob{
 		ctx: ctx, root: root, client: client, chatID: task.chatID, loc: loc,
-		today: dayDateOf(chatDaysNow(), loc), ring: ring,
+		today: dayDateOf(chatDaysNow(), loc), ring: ring, runes: chatDaysRunRunes,
+	}
+	if provider == chatconv.ProviderFeatherless {
+		j.runes = chatDaysSmallRunes
 	}
 	switch task.kind {
 	case chatDaysNotes:
@@ -158,12 +166,12 @@ func (j *dayJob) covers(date string) bool {
 	return i >= 0 && j.ring[i].At <= dayStart(date, j.loc).Unix()
 }
 
-// dayChunk splits off the lines one call reads.
-func dayChunk(lines []chatLogEntry) (chunk, rest []chatLogEntry) {
+// dayChunk splits off the lines one call reads, maxRunes of their text at most.
+func dayChunk(lines []chatLogEntry, maxRunes int) (chunk, rest []chatLogEntry) {
 	runes := 0
 	for i, e := range lines {
 		runes += utf8.RuneCountInString(e.shownText())
-		if i == chatDaysRunLines || (i > 0 && runes > chatDaysRunRunes) {
+		if i == chatDaysRunLines || (i > 0 && runes > maxRunes) {
 			return lines[:i], lines[i:]
 		}
 	}
@@ -197,7 +205,7 @@ func (j *dayJob) closeDate(date string, withLines bool) bool {
 	quiet := noted+len(lines) < chatDaysQuiet
 	// Notes first, until one call can read the rest beside them.
 	for runs := 0; ; runs++ {
-		chunk, rest := dayChunk(lines)
+		chunk, rest := dayChunk(lines, j.runes)
 		if len(rest) == 0 || quiet {
 			break
 		}
@@ -236,7 +244,7 @@ func (j *dayJob) notes() {
 		if len(lines) == 0 || (runs == 0 && basis.NotesID == 0 && len(lines) < chatDaysQuiet) {
 			return
 		}
-		chunk, rest := dayChunk(lines)
+		chunk, rest := dayChunk(lines, j.runes)
 		if j.write(dayInput{date: j.today, basis: basis, lines: chunk, last: len(rest) == 0}) != dayWritten {
 			return
 		}

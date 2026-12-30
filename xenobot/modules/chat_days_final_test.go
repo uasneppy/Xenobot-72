@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,10 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/config"
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
@@ -149,4 +154,50 @@ func TestDayDefiniteRefusalSettles(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A Featherless writer has a small context: a long day reaches it in calls of at most 24,000 characters of
+// lines.
+func TestDayFeatherlessCalls(t *testing.T) {
+	env := newChatDaysEnv(t)
+	ctx := context.Background()
+	chatSwap(t, &config.AppConfig.AnthropicAPIKey, "")
+	for _, err := range []error{
+		chatconv.SetProvider(ctx, env.chatID, chatconv.ProviderFeatherless, 1),
+		chatconv.SetDays(ctx, env.chatID, true, chatconv.ProviderFeatherless, 1),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 100 { // 40,000 runes of text
+		env.say(uniqueLinkOwnerID(), "Alice", strings.Repeat("ж", 400), env.at(1, 12))
+	}
+	env.run(chatDaysClose, env.date(1))
+	calls := env.provider.calls()
+	if len(calls) != 2 {
+		t.Fatalf("calls = %d, want 2", len(calls))
+	}
+	for _, req := range calls {
+		if n := strings.Count(req.User, "ж"); n > 24000 {
+			t.Errorf("a call holds %d characters of lines", n)
+		}
+	}
+}
+
+// A quiet day opens to why it holds nothing, not to what reads as a deletion.
+func TestSettingsDaysQuietDay(t *testing.T) {
+	env := newSettingsDaysEnv(t, true)
+	env.daysOn(chatconv.ProviderAnthropic)
+	quiet := env.day(env.chat.Id, models.ChatDayDay, "2026-12-26", 1)
+	emptied := env.day(env.chat.Id, models.ChatDayDay, "2026-12-27", 1)
+	if err := db.DB.Model(&models.ChatDay{}).Where("id = ?", emptied).Update("messages", 40).Error; err != nil {
+		t.Fatal(err)
+	}
+	m := env.open(env.owner)
+	env.tapKey(m, "settings_btn_days_show")
+	m.press("a", settingsDaysActOpenDay, "r", strconv.FormatInt(quiet, 10), "v", "1")
+	env.has(m, "settings_days_quiet")
+	m.press("a", settingsDaysActOpenDay, "r", strconv.FormatInt(emptied, 10), "v", "1")
+	env.has(m, "settings_days_no_points")
 }

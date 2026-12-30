@@ -65,6 +65,10 @@ const ukCommon = `
 	питати питаю питання питанням запитати відповісти відповідь допомогти допоможіть допоможе
 	переживай переживайте хвилюйся розумію розумієш зрозуміло зрозумів зрозуміла памятаю памятаєш нагадай
 	люблю любиш подобається скоро тут
+	обговорювали обговорював обговорювала обговорили обговорив обговорила обговорюємо обговорюєте обговорити
+	вирішили вирішив вирішила вирішуємо вирішувати вирішувала вирішували вирішимо рішили домовились домовилися
+	домовився домовилась домовлялися домовлялись розмовляли розмовляв розмовляла розмовляємо розмовляти
+	балакали згадували згадував згадувала згадали
 `
 
 const ruCommon = `
@@ -104,6 +108,9 @@ const ruCommon = `
 	гулять гуляю гуляем гуляли погулять есть ешь пить пью жить живу
 	спросить вопрос вопросы ответить ответ помочь помогите поможет переживай волнуйся понимаю понимаешь
 	понятно понял поняла помню помнишь напомни люблю любишь нравится
+	обсуждали обсуждал обсуждала обсудили обсудить обсуждаем решили решил решила решаем решать
+	договорились договорился договорилась договаривались разговаривали разговаривал разговаривала болтали
+	упоминали вспоминали
 `
 
 const enCommon = `
@@ -130,6 +137,7 @@ const enCommon = `
 	whoever whole whom whose why will with within without won't wonder would wouldn't wow
 	wrong yeah year yes yesterday yet you you're your yours yourself yourselves yep later see welcome bye
 	remember remind write wrote written walk eat drink joke joking seriously actually anymore
+	discuss discussed discussing decide decided deciding agree agreed chatted chatting mention mentioned
 `
 
 const esCommon = `
@@ -144,6 +152,8 @@ const esCommon = `
 	sin sino sobre solo sólo somos son soy sus también tampoco tan tanto tarde tengo tiene tienen tienes toda
 	todavía todo todos tus tuyo una unas uno unos usted ustedes vale vamos van vas vaya veces ver
 	verdad vez voy vosotros ayer jaja genial vale perdón favor adiós chao decir digo dice dices sé creer
+	hablamos hablábamos hablar hablaron habló hablé hablaban decidimos decidieron decidió decidido dijimos
+	dijeron dijo discutimos discutido comentamos acordamos charlamos conversamos
 `
 
 const frCommon = `
@@ -157,6 +167,8 @@ const frCommon = `
 	sous suis sur tant tard tellement tes toi ton toujours tous tout toute toutes très trop tu une
 	vais vas venir vers veut veux vie viens voici voilà voir vois vos votre vouloir vous vraiment vrai
 	c'est j'ai j'en n'est d'accord désolé plaît demain salut coucou super génial crois pense
+	discuté discutions discutait discute discuter décidé décider décidions décidés parlé parlions parlait parler
+	parlez convenu évoqué
 `
 
 const ptCommon = `
@@ -170,6 +182,8 @@ const ptCommon = `
 	sem sempre sendo ser será seu seus sim sobre sua suas também tão tarde tem temos tenho ter teu teve tinha
 	toda todas todo todos tua tudo uma umas uns vai vamos vão vem vendo ver vez vezes você vocês vou
 	amanhã valeu beleza tchau desculpa favor acho achar pensar penso falar falo falou
+	falamos falávamos falaram falei discutimos decidimos decidiram decidiu conversamos conversávamos
+	combinamos dissemos disseram
 `
 
 const idCommon = `
@@ -183,6 +197,8 @@ const idCommon = `
 	seperti sering setelah setiap siang siapa sih sini sore suatu sudah supaya tadi tahu tak tanpa tapi
 	telah tentang tentu terima terlalu termasuk tersebut tetapi tidak tolong tuh untuk waktu yang yuk
 	bilang pikir tau udah aja banget
+	membahas dibahas bahas bicarakan dibicarakan bicara berbicara membicarakan putuskan diputuskan memutuskan
+	sepakat ngobrol mengobrol
 `
 
 const hiCommon = `
@@ -193,4 +209,5 @@ const hiCommon = `
 	फिर बस बहुत बाद बार बात भी मगर मुझे मुझको में मेरा मेरी मेरे मैं यदि यह यहाँ या यही ये रहा रही रहे
 	लिए लेकिन लोग वह वहाँ वाला वाली वाले वे शायद सब सभी साथ सिर्फ से हम हमारा हमें हर हाँ ही हुआ हुई
 	हुए हूँ है हैं हो होगा होता होती होते होना ठीक कैसे कैसा सकता सकते सकती
+	चर्चा फैसला निर्णय बातचीत बताया बोला बोले हमने आपने तुमने मैंने उन्होंने
 `

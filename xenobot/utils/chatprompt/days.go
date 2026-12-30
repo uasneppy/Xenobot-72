@@ -132,12 +132,18 @@ type DayWriter struct {
 	Plans                        []DayPlan
 }
 
+// dayWriterSelf tells the writer who "you" is: without its names a line calling the bot reads as a line to
+// nobody, and its own points may come out masculine.
+const dayWriterSelf = `You are "you" in the lines. Members write your name as ` + BotName + ` or Кзенобот-72: a line with that name ` +
+	`speaks to you or about you. In the points written as "I ..." you are feminine in languages with grammatical gender.`
+
 // DayDynamic is the writer's dynamic system text: the language to write in and the dates, all code-owned.
 // It is never empty, since the API refuses an empty system block.
 func DayDynamic(w DayWriter) string {
 	return "Write in: " + Clean(w.Language, 40) +
 		"\nThe day or month being remembered: " + Clean(w.Date, 40) +
-		"\nToday's date: " + Clean(w.Today, 40)
+		"\nToday's date: " + Clean(w.Today, 40) +
+		"\n" + dayWriterSelf
 }
 
 // DayWriterUser is the writer's user text. People and lines are numbered from 1 in the order given, and

@@ -713,7 +713,12 @@ func settingsDaysRow(p *settingsPress, id int64, page int, notice string) *setti
 		}
 	}
 	if len(points) == 0 {
-		body = append(body, settingsText(p.tr, "settings_days_no_points"))
+		// A quiet day never had points: saying it has none reads as if somebody deleted them.
+		key := "settings_days_no_points"
+		if day.Kind == models.ChatDayDay && day.Messages < chatDaysQuiet {
+			key = "settings_days_quiet"
+		}
+		body = append(body, settingsText(p.tr, key))
 	} else {
 		body = append(body, "", settingsText(p.tr, "settings_days_row_hint"))
 	}

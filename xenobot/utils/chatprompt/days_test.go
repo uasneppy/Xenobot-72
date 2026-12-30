@@ -101,7 +101,9 @@ func TestDayDynamic(t *testing.T) {
 		People: []string{"Olena"}, Items: []DayItem{{Who: 1, Text: "member words"}}, Plans: []DayPlan{{N: 1, What: "board games"}},
 	}
 	got := DayDynamic(w)
-	for _, want := range []string{"Ukrainian", "Friday, 2026-12-25", "Saturday, 2026-12-26"} {
+	for _, want := range []string{
+		"Ukrainian", "Friday, 2026-12-25", "Saturday, 2026-12-26", "Xenobot-72", "Кзенобот-72", "you are feminine",
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the dynamic block lacks %q: %q", want, got)
 		}

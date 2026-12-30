@@ -5082,7 +5082,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   messages is quiet whatever else is stored, and a day's first notes need 10 unread lines. The zone is read with its error
   (`chatDaysClock`, never `chatClock`'s silent default). Writing needs `chatDaysAllowed` (switches read fresh, writer equal to
   `DaysWriter`, no readable or unreadable self-destruct rule), and a call also needs the breaker (`chatDaysPermit`); the write after a
-  call does not, the answer is paid for. A close that fails
+  call does not, the answer is paid for. A call holds at most 60,000 characters
+  of lines, 24,000 for a Featherless writer (32K context); a month's notes are not split. A close that fails
   is tried 6 times, then hourly; an answer that can never work (unreadable, empty, refused, `chatDaysRefusedForGood`: a 4xx but 401,
   402, 403, 404, 408, 429 and a rejected key) settles the day, an outage never does, and the sixth try logs one Warn per date. After a write `takeBack` deletes points of anything forgotten, opted out or removed meanwhile;
   one of the owner's four switches definitely off deletes the chat's whole memory (no gone row), self-destruct definitely on only the

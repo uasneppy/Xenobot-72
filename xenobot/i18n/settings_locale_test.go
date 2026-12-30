@@ -1509,6 +1509,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_days_date_year":                 {18, 20},
 	"settings_days_mood":                      {16, 22},
 	"settings_days_no_points":                 {20, 28},
+	"settings_days_quiet":                     {40, 50},
 	"settings_days_row_hint":                  {40, 50},
 	"settings_btn_days_delete_day":            {22, 24},
 	"settings_btn_days_delete_month":          {24, 26},
