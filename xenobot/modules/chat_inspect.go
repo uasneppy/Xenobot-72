@@ -319,6 +319,7 @@ func chatInspectProcess(job chatInspectJob) {
 		chatToyShedCount.Add(1)
 		return
 	case chatGuardDropped:
+		chatSayGated(ctx, job.bot, client, job.asChat(), chatInspectSaidMalfunction, "inspect_malfunction", chatMalfunctionGate)
 		return
 	}
 

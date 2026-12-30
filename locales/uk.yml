@@ -2625,6 +2625,7 @@ brief_ai_notice: "<i>Написано ШІ за записаними повід�
 brief_malfunction: "Збій у модулі стислого викладу. Спробуйте пізніше."
 brief_allowance: "Ліміт стислих викладів на цю годину вичерпано. Спробуйте наступної години."
 brief_refused: "Запит відхилено. Цей блок такого не переказує."
+brief_member_label: "Учасник"
 brief_usage_long: "Дайте відповідь командою /unrolllong або вкажіть кількість, me чи час і за бажанням pm: <code>/unrolllong [N|me|2h] [pm]</code>."
 brief_header_long: "<b>🧾 Докладно</b>"
 brief_header_long_pm: "<b>🧾 Докладно: {group}</b>"

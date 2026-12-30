@@ -3945,6 +3945,7 @@ brief_ai_notice: "<i>Escrito por una IA a partir de los mensajes registrados del
 brief_malfunction: "Fallo en el módulo de resúmenes. Inténtalo más tarde."
 brief_allowance: "Se agotó el cupo de resúmenes de esta hora. Inténtalo la próxima hora."
 brief_refused: "Solicitud denegada. Esta unidad no resume eso."
+brief_member_label: "Miembro"
 brief_usage_long: "Responde con /unrolllong o indica cantidad, me o tiempo y opcionalmente pm: <code>/unrolllong [N|me|2h] [pm]</code>."
 brief_header_long: "<b>🧾 Resumen detallado</b>"
 brief_header_long_pm: "<b>🧾 Resumen detallado: {group}</b>"

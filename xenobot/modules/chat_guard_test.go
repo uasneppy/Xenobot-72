@@ -715,7 +715,7 @@ func TestChatGuardASTSafety(t *testing.T) {
 }
 
 func TestChatGuardBriefLane(t *testing.T) {
-	t.Run("unrollshort 1-retry recovery escapes HTML and repeat violation drops silently", func(t *testing.T) {
+	t.Run("unrollshort 1-retry recovery escapes HTML and repeat violation says brief_malfunction", func(t *testing.T) {
 		env := newChatEnv(t)
 		chatLogTurnOn(t, env)
 		chatSwap(t, &chatBriefUserHourlyBudget, int64(100))
@@ -751,7 +751,7 @@ func TestChatGuardBriefLane(t *testing.T) {
 			t.Errorf("brief retry User missing lexical cue or ReplyNote:\n%s", calls[1].User)
 		}
 
-		// 2. Repeat violation -> silent drop (zero sends, no brief_malfunction).
+		// 2. Repeat violation with nothing clean left -> the brief_malfunction line.
 		droppedBefore := chatGuardDroppedCount.Load()
 		failedBefore := chatBriefFailedCount.Load()
 		env.provider.script(
@@ -759,8 +759,8 @@ func TestChatGuardBriefLane(t *testing.T) {
 			chatAnswerText("Друга p1zda відповідь."),
 		)
 		env.deliver(env.briefCommand(dave, msgs[1]))
-		if got := env.sends(); len(got) != 1 {
-			t.Fatalf("sends after repeat drop = %q, want still 1 (no brief_malfunction)", got)
+		if got := env.sends(); len(got) != 2 || got[1] != chatCanned(t, "brief_malfunction") {
+			t.Fatalf("sends after repeat drop = %q, want the brief_malfunction line", got)
 		}
 		if chatGuardDroppedCount.Load() != droppedBefore+1 {
 			t.Errorf("chatGuardDroppedCount = %d, want %d", chatGuardDroppedCount.Load(), droppedBefore+1)
@@ -771,7 +771,7 @@ func TestChatGuardBriefLane(t *testing.T) {
 		assertChatBreakersClean(t)
 	})
 
-	t.Run("unrolllong repeat violation in part 2 drops entire brief without sending part 1", func(t *testing.T) {
+	t.Run("unrolllong repeat violation in part 2 sends only the clean sentences", func(t *testing.T) {
 		env := newChatEnv(t)
 		chatLogTurnOn(t, env)
 		alice, bob, carol, dave := env.member("Alice"), env.member("Bob"), env.member("Carol"), env.member("Dave")
@@ -790,8 +790,12 @@ func TestChatGuardBriefLane(t *testing.T) {
 		)
 		env.deliver(env.commandMessage(dave, "/unrolllong", msgs[1]))
 
-		if sends := env.sends(); len(sends) != 0 {
-			t.Fatalf("unrolllong part-2 repeat violation leaked %d messages: %q", len(sends), sends)
+		sends := env.sends()
+		if len(sends) == 0 || !strings.Contains(sends[0], "Clean summary line for part one.") {
+			t.Fatalf("unrolllong part-2 repeat violation = %q, want the clean sentences", sends)
+		}
+		if joined := strings.Join(sends, "\n"); strings.Contains(joined, "Part two leaks") {
+			t.Fatalf("a blocked sentence was delivered: %q", joined)
 		}
 		if calls := env.provider.calls(); len(calls) != 2 {
 			t.Fatalf("provider calls = %d, want 2", len(calls))
@@ -799,7 +803,7 @@ func TestChatGuardBriefLane(t *testing.T) {
 		assertChatBreakersClean(t)
 	})
 
-	t.Run("judge staff and judge pm repeat violations drop silently with zero notes", func(t *testing.T) {
+	t.Run("judge staff and judge pm repeat violations send no verdict and no note", func(t *testing.T) {
 		env := newChatEnv(t)
 		chatLogTurnOn(t, env)
 		chatSwap(t, &chatBriefUserHourlyBudget, int64(100))
@@ -817,8 +821,8 @@ func TestChatGuardBriefLane(t *testing.T) {
 		if got := env.sendsTo(staffChat); len(got) != 0 {
 			t.Fatalf("Staff Group received %q on drop", got)
 		}
-		if got := env.sendsTo(env.chatID); len(got) != 0 {
-			t.Fatalf("group received %q on /judge staff drop (must suppress judge_note_staff)", got)
+		if got := env.sendsTo(env.chatID); len(got) != 1 || got[0] != chatCanned(t, "brief_malfunction") {
+			t.Fatalf("group received %q on /judge staff drop, want brief_malfunction and no judge_note_staff", got)
 		}
 
 		env.provider.script(
@@ -830,8 +834,8 @@ func TestChatGuardBriefLane(t *testing.T) {
 		if got := env.sendsTo(admin.Id); len(got) != 0 {
 			t.Fatalf("PM received %q on drop", got)
 		}
-		if got := env.sendsTo(env.chatID); len(got) != 0 {
-			t.Fatalf("group received %q on /judge pm drop (must suppress judge_note_pm)", got)
+		if got := env.sendsTo(env.chatID); len(got) != 1 {
+			t.Fatalf("group received %q on /judge pm drop, want no judge_note_pm", got)
 		}
 		assertChatBreakersClean(t)
 	})
@@ -893,7 +897,7 @@ func TestChatGuardBriefLane(t *testing.T) {
 }
 
 func TestChatGuardPollLanes(t *testing.T) {
-	t.Run("referendum dirty option recovers on 1 JSON retry and repeat violation drops silently", func(t *testing.T) {
+	t.Run("referendum dirty option recovers on 1 JSON retry and repeat violation says referendum_malfunction", func(t *testing.T) {
 		env := newChatPollEnv(t)
 		chatSwap(t, &chatToyChatCooldown, 0)
 		chatSwap(t, &chatToyUserCooldown, 0)
@@ -921,7 +925,7 @@ func TestChatGuardPollLanes(t *testing.T) {
 		}
 		assertChatBreakersClean(t)
 
-		// 2. Repeat violation in Question or Option -> 0 sendPoll, 0 sendMessage, 0 presencePollKey.
+		// 2. Repeat violation in Question or Option -> 0 sendPoll, the malfunction line, 0 presencePollKey.
 		for _, pair := range [][2]string{
 			{`{"question":"Clean Q?","options":["Clean A","Перша хуйня"]}`, `{"question":"Clean Q?","options":["Clean A","Друга p1zda"]}`},
 			{`{"question":"Це хуйня?","options":["Yes","No"]}`, `{"question":"Still blyat?","options":["Yes","No"]}`},
@@ -935,13 +939,15 @@ func TestChatGuardPollLanes(t *testing.T) {
 			msgsBefore := len(env.callsFor("sendMessage"))
 			droppedBefore := chatGuardDroppedCount.Load()
 			env.provider.script(chatAnswerText(pair[0]), chatAnswerText(pair[1]))
+			env.mr.FastForward(chatMalfunctionGate + time.Second)
 			env.deliverMessage(env.referendumCmd(alice, 0, "topic", nil))
 
 			if len(env.callsFor("sendPoll")) != pollsBefore {
 				t.Errorf("sendPoll called on repeat violation drop")
 			}
-			if len(env.callsFor("sendMessage")) != msgsBefore {
-				t.Errorf("sendMessage called on repeat violation drop (must suppress referendum_malfunction)")
+			if msgs := env.callsFor("sendMessage"); len(msgs) != msgsBefore+1 ||
+				unquoteWireParam(msgs[len(msgs)-1].Params["text"]) != chatCannedText(env.chatID, "referendum_malfunction") {
+				t.Errorf("messages after repeat violation drop = %d, want the referendum_malfunction line", len(msgs)-msgsBefore)
 			}
 			for _, k := range env.mr.Keys() {
 				if strings.HasPrefix(k, presencePollKey("")) {
@@ -1036,7 +1042,7 @@ func TestChatGuardPollLanes(t *testing.T) {
 }
 
 func TestChatGuardInspectLane(t *testing.T) {
-	t.Run("recovers on clean JSON retry keeping Attachments and drops silently on TextOnly or repeat violation with zero reaction leak", func(t *testing.T) {
+	t.Run("recovers on clean JSON retry keeping Attachments and says inspect_malfunction on TextOnly or repeat violation with zero reaction leak", func(t *testing.T) {
 		env := newChatInspectEnv(t)
 		chatSwap(t, &chatToyUserCooldown, 0)
 		alice := env.member("Alice")
@@ -1081,7 +1087,7 @@ func TestChatGuardInspectLane(t *testing.T) {
 		}
 		assertChatBreakersClean(t)
 
-		// 2. 1st JSON verdict violates lexguard, retry returns TextOnly: true -> dropped silently (no text, no reaction, no bot_react).
+		// 2. 1st JSON verdict violates lexguard, retry returns TextOnly: true -> no verdict, only the malfunction line (no reaction, no bot_react).
 		photoTarget2 := env.message(bob, 0, "")
 		photoTarget2.Caption = "second photo"
 		photoTarget2.Photo = photoSizes()
@@ -1095,8 +1101,9 @@ func TestChatGuardInspectLane(t *testing.T) {
 		)
 		env.deliverMessage(env.inspectCmd(alice, 0, photoTarget2))
 
-		if got := len(env.callsFor("sendMessage")); got != 1 {
-			t.Fatalf("TextOnly retry leaked sendMessage (total=%d, want 1)", got)
+		if got := env.callsFor("sendMessage"); len(got) != 2 ||
+			unquoteWireParam(got[1].Params["text"]) != chatCannedText(env.chatID, "inspect_malfunction") {
+			t.Fatalf("sendMessage after TextOnly drop = %v, want only the inspect_malfunction line", got)
 		}
 		if got := len(env.callsFor("setMessageReaction")); got != 1 {
 			t.Fatalf("TextOnly retry leaked setMessageReaction (total=%d, want 1)", got)
@@ -1112,7 +1119,7 @@ func TestChatGuardInspectLane(t *testing.T) {
 		}
 		assertChatBreakersClean(t)
 
-		// 3. Repeat violation with valid emoji -> dropped silently (no inspect_malfunction, no setMessageReaction, no bot_react).
+		// 3. Repeat violation with valid emoji -> the gated inspect_malfunction line again (no setMessageReaction, no bot_react).
 		photoTarget3 := env.message(bob, 0, "")
 		photoTarget3.Caption = "third photo"
 		photoTarget3.Photo = photoSizes()
@@ -1121,10 +1128,12 @@ func TestChatGuardInspectLane(t *testing.T) {
 			chatAnswerText(`{"verdict":"Перша хуйня відповідь.","emoji":"🔥"}`),
 			chatAnswerText(`{"verdict":"Друга p1zda відповідь.","emoji":"🔥"}`),
 		)
+		env.mr.FastForward(chatMalfunctionGate + time.Second)
 		env.deliverMessage(env.inspectCmd(alice, 0, photoTarget3))
 
-		if got := len(env.callsFor("sendMessage")); got != 1 {
-			t.Fatalf("repeat violation leaked sendMessage/inspect_malfunction (total=%d, want 1)", got)
+		if got := env.callsFor("sendMessage"); len(got) != 3 ||
+			unquoteWireParam(got[2].Params["text"]) != chatCannedText(env.chatID, "inspect_malfunction") {
+			t.Fatalf("sendMessage after repeat violation = %v, want only the inspect_malfunction line", got)
 		}
 		if got := len(env.callsFor("setMessageReaction")); got != 1 {
 			t.Fatalf("repeat violation leaked setMessageReaction (total=%d, want 1)", got)

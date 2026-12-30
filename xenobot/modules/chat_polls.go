@@ -430,6 +430,7 @@ func chatReferendumProcess(job chatReferendumJob) {
 		chatToyShedCount.Add(1)
 		return
 	case chatGuardDropped:
+		chatSayGated(ctx, job.bot, client, job.asChat(), chatReferendumSaidMalfunction, "referendum_malfunction", chatMalfunctionGate)
 		return
 	}
 

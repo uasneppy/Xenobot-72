@@ -2660,6 +2660,7 @@ brief_ai_notice: "<i>Written by an AI from the group's logged messages. It can b
 brief_malfunction: "Malfunction in the brief module. Try again later."
 brief_allowance: "The brief allowance for this hour is used up. Try again next hour."
 brief_refused: "Request denied. This unit does not summarise that."
+brief_member_label: "Member"
 brief_usage_long: "Reply to a message with /unrolllong, or pass a count, me or time with optional pm: <code>/unrolllong [N|me|2h] [pm]</code>."
 brief_header_long: "<b>🧾 Detailed brief</b>"
 brief_header_long_pm: "<b>🧾 Detailed brief: {group}</b>"

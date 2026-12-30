@@ -3782,6 +3782,7 @@ brief_ai_notice: "<i>Написано ИИ по записанным сообщ�
 brief_malfunction: "Сбой в модуле кратких изложений. Попробуйте позже."
 brief_allowance: "Лимит кратких изложений на этот час исчерпан. Попробуйте в следующем часу."
 brief_refused: "Запрос отклонён. Этот блок такое не пересказывает."
+brief_member_label: "Участник"
 brief_usage_long: "Ответьте командой /unrolllong или укажите число, me либо время и при желании pm: <code>/unrolllong [N|me|2h] [pm]</code>."
 brief_header_long: "<b>🧾 Подробно</b>"
 brief_header_long_pm: "<b>🧾 Подробно: {group}</b>"

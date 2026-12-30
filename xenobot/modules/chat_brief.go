@@ -534,6 +534,7 @@ func chatBriefProcessJob(job chatBriefJob) {
 		}
 		return
 	}
+	stretch = chatBriefNeutralNames(stretch, chatCannedText(job.chatID, "brief_member_label"))
 	_, language := chatLanguageName(ctx, job.chatID)
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	request := chatBriefRequest(job.kind, stretch, job.chatTitle, language, date)
@@ -576,6 +577,7 @@ func chatBriefGuardParts(ctx, root context.Context, job chatBriefJob, request ch
 		Initial:  parts,
 		Texts:    parts,
 		JSONMode: false,
+		Salvage:  chatBriefSalvage(job.kind),
 		Parse: func(retryAns chatAnswer) ([]string, []string, chatGuardParseOutcome) {
 			p := chatBriefExtractParts(retryAns)
 			if len(p) == 0 {
@@ -612,6 +614,9 @@ func chatBriefFinish(ctx, root context.Context, job chatBriefJob, client *redis.
 		chatBriefShedCount.Add(1)
 		return
 	case chatGuardDropped:
+		if !job.silentPM {
+			chatSayGated(ctx, job.bot, client, chat, chatBriefSaidMalfunction, "brief_malfunction", chatMalfunctionGate)
+		}
 		return
 	}
 	parts = guarded

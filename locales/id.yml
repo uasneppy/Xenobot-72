@@ -3972,6 +3972,7 @@ brief_ai_notice: "<i>Ditulis oleh AI dari pesan grup yang tercatat. Bisa saja sa
 brief_malfunction: "Gangguan pada modul ringkasan. Coba lagi nanti."
 brief_allowance: "Jatah ringkasan jam ini sudah habis. Coba lagi jam berikutnya."
 brief_refused: "Permintaan ditolak. Unit ini tidak meringkas hal itu."
+brief_member_label: "Anggota"
 brief_usage_long: "Balas dengan /unrolllong, atau tulis jumlah, me, atau durasi beserta pm opsional: <code>/unrolllong [N|me|2h] [pm]</code>."
 brief_header_long: "<b>🧾 Ringkasan terperinci</b>"
 brief_header_long_pm: "<b>🧾 Ringkasan terperinci: {group}</b>"

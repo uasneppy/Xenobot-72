@@ -3666,6 +3666,7 @@ brief_ai_notice: "<i>समूह के लॉग किए गए संदे
 brief_malfunction: "सारांश मॉड्यूल में खराबी। बाद में फिर कोशिश करें।"
 brief_allowance: "इस घंटे का सारांश कोटा खत्म हो गया है। अगले घंटे फिर कोशिश करें।"
 brief_refused: "अनुरोध अस्वीकृत। यह इकाई इसका सारांश नहीं बनाती।"
+brief_member_label: "सदस्य"
 brief_usage_long: "संदेश के जवाब में /unrolllong भेजें, या गिनती, me या समय और चाहें तो pm लिखें: <code>/unrolllong [N|me|2h] [pm]</code>।"
 brief_header_long: "<b>🧾 विस्तृत सारांश</b>"
 brief_header_long_pm: "<b>🧾 विस्तृत सारांश: {group}</b>"

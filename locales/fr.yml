@@ -3914,6 +3914,7 @@ brief_ai_notice: "<i>Rédigé par une IA à partir des messages enregistrés du 
 brief_malfunction: "Dysfonctionnement du module de résumé. Réessayez plus tard."
 brief_allowance: "Le quota de résumés de cette heure est épuisé. Réessayez à l'heure suivante."
 brief_refused: "Demande refusée. Cette unité ne résume pas cela."
+brief_member_label: "Membre"
 brief_usage_long: "Répondez avec /unrolllong ou indiquez un nombre, me ou une durée et pm en option : <code>/unrolllong [N|me|2h] [pm]</code>."
 brief_header_long: "<b>🧾 Résumé détaillé</b>"
 brief_header_long_pm: "<b>🧾 Résumé détaillé : {group}</b>"
