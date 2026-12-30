@@ -419,7 +419,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chatForgetModerated`. Delete-only and the
   AI filter take no claim. Without Redis a new message is punished as before and an edit is only deleted. The AI filter
   stores `view.Hash(text)` when it queues a check and skips an edit with the same stored hash (a link preview costs no
-  call); a shed, cut off or failed check forgets it, an edit is never counted toward the sender's history and is sent no
+  call); a shed, cut off or failed check and a deletion that failed for good forget it, an edit is never counted toward the sender's history and is sent no
   earlier texts (`peekAISpamSender`).
 - Albums are removed as one message (`moderation_album.go`, Phase 52). The collector (group `-4`) notes every album item in
   `xenobot:mod:album:{<chat>}:<group>` and never condemns. A site that deletes uses `modDeleteItem` or `modRemove` (locks,
@@ -435,12 +435,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   minutes after the album removes only that item.
 - Spam pictures (Phase 52, P52-03): with the AI spam filter on, `ai_spam_settings.delete_images` on (off by default) and
   `raidAIImageConfigured()` (`aispamPicturesOn`; a setting that cannot be read is off), the raid image check also judges the
-  media of members who joined in the last 24 hours or are still newcomers (`newcomerState`, not in a Staff Group), whatever
+  media of members who joined in the last 24 hours, whoever let them in (`:joined` or `:arrived`), or are still newcomers (`newcomerState`, not in a Staff Group), whatever
   the raid AI trigger and the group's new-member window say (the
   join list keeps at least 24 hours while the switch is on). One
   `raidAIJob` serves both (`noRaid` when only the switch asked: no lockdown count; `deletePicture`), with the same album gate,
   fire latch, cache, budgets and breakers. The delete bar is the higher of the group's image bar and `aispamPictureBar` (0.90).
-  A deletion is `aispamRemove` and `aispamReportRemoval`, the text filter's own trail (album, moderation marker, log and recall
+  A deletion is `aispamRemoveRetrying` and `aispamReportRemoval`, the text filter's own trail (album, moderation marker, log and recall
   removal, notice, record); the message dump gets nothing. Right before it deletes, the worker reads the switches again and the member
   with `memberDeletionExempt` (approved, administrator or unknown: spared). The join list
   (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
@@ -3601,7 +3601,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`raidJoinScript`, the chat ID is a hash tag) adds the joins, trims what is older than 24 h, keeps the newest 5000
   (`raidJoinedCap`), sets a 25 h TTL and returns how many different accounts joined in the last 60 s. It is best effort
   and Redis only: without Redis automatic detection is inert on that replica (one info log per process) and `/lockdown`
-  still works. `xenobot:raid:{<chat>}:fire` is a `SET NX EX 60` latch that only sheds load while a trigger starts a
+  still works. `xenobot:raid:{<chat>}:arrived` is a list of the same shape with every person who joined, those an admin added or
+  approved included, written while the AI spam filter is on or in practice; only the picture switch and `aispamSenderNew` read it,
+  never a raid counter. `xenobot:raid:{<chat>}:fire` is a `SET NX EX 60` latch that only sheds load while a trigger starts a
   lockdown; exactly one lockdown is still `uk_chat_lockdowns_active` plus `lockdown.Start`, and one alert still
   `lockdown.BeginAlert`, however many triggers and replicas fire at once. After the latch `raidFire` reads the chat's
   active lockdown fresh and stays silent, with no Telegram call, while one exists, and for 10 minutes (`raidLiftQuiet`)
@@ -4995,6 +4997,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   sweeps all of these and moves them on a supergroup migration; labelled evidence is deleted instead of moved (the Help
   improve switch does not move), and moved reports are closed and lose their card ID, because the new
   supergroup numbers messages anew.
+- The AI filter's own deletions (text and picture, `aispamRemoveRetrying`) are tried up to three times after a 429 of at most 30 s, a
+  5xx or a lost answer, an album's bulk call included. The worker makes the first attempt only (there are 4 for all groups): the
+  rest, with everything that depends on the result (record, notice, mirror, album settle), runs in a goroutine counted in the
+  pool's own tracker (`aispamInFlight`, `raidAIJobs`) and ended by its context, at most 64 at once and 16 of one group
+  (`TestAISpamDeleteRetryKeepsNoWorker`). `/spam` and **Spam** try once.
 - Newcomers (migration `20261224130000_add_newcomers.sql`, Phase 54; `xenobot/db/newcomers`, `modules/newcomers.go`):
   `chat_newcomer_settings` (`no_links`, `no_forwards`, `no_media`, `no_mentions`, `ai_only_risky`, `reaction_guard`,
   `repeat_action` 0 Off, 1 Delete, 2 Delete and mute; key `newcomer_settings:<chat>` in `skipLocal`, written by
@@ -6898,7 +6905,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Nothing on this path restricts or bans, only the picture switch deletes (see Spam pictures), and every call derives from
   `raidAIContext()`.
 - Before any provider call an image job passes, cheapest and most decisive first (`raidAIProcessImage`): the album gate, the
-  fire-latch skip (`EXISTS xenobot:raid:{<chat>}:fire`: a lockdown was just attempted, so more checks are wasted), the verdict
+  fire-latch skip (`EXISTS xenobot:raid:{<chat>}:fire`: a lockdown was just attempted, so a check that only counts is wasted; one
+  for the picture switch goes on and counts nothing, `TestAISpamPicturesDuringRaidFireLatch`), the verdict
   cache by `file_unique_id`, then the hourly budgets, then the download and the call. Each refusal is no verdict and is
   counted: `RaidAIStats.Capped` for a budget refusal, `RaidAIStats.Cached` for a verdict served from the cache, a photo
   of a settled album or a check skipped for the latch (a Redis error counts as `Shed`). A cached verdict costs no
@@ -6915,7 +6923,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   image checks: a rejected key or account (`claude.HTTPError.KeyRejected()`: 401, 402 or 403) pauses all chats for 5
   minutes (`raidAIImageKeyPause`), and a 429 whose `retry-after` (`RetryDelay`) is over 2 s pauses all chats for that
   delay, at most 5 minutes (the Claude client itself retries a shorter wait once and drops a longer one; a 5xx, 529,
-  network error or unusable answer counts toward the chat's five). Each pause logs one warning naming its reason (status
+  network error or unusable answer counts toward the chat's five; a 400, 413 or 422 that rejects no key is about that image and
+  counts nowhere, `raidAIImageRefused`). Each pause logs one warning naming its reason (status
   and error type only) and its end, and none posts anything: a paused check is `Shed`. Only provider answers count; a
   `getFile` or download failure never does, and a refusal stop counts as an answer, not a failure. The breaker clock is
   `raidNow`. The breaker map holds at most 10000 chats (`raidAIImageBreakerMaxChats`); when it is full the idle breakers (not paused, and
