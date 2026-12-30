@@ -19,7 +19,7 @@ import (
 func TestPlanSendDuringADelete(t *testing.T) {
 	env := newPlanLines(t)
 	ctx := context.Background()
-	limited := &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests", ResponseParams: &gotgbot.ResponseParameters{RetryAfter: 100}}
+	limited := &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests", ResponseParams: &gotgbot.ResponseParameters{RetryAfter: 1}}
 	on := func() {
 		if err := presence.SetPlansEnabled(ctx, env.chatID, true, 1); err != nil {
 			t.Error(err)
@@ -46,12 +46,16 @@ func TestPlanSendDuringADelete(t *testing.T) {
 		env.cycle() // the line before is late: the plan moves on to the line after
 		env.wantRow(why+": before the send", models.ChatPlanAfter)
 		env.clock(1, 11, 5)
+		ran := false
 		env.wrap.mu.Lock()
-		env.wrap.err, env.wrap.hook = limited, during
+		env.wrap.err, env.wrap.hook = limited, func() { ran = true; during() }
 		env.wrap.mu.Unlock()
 		env.provider.script(chatAnswerText("<reply>How was game night?</reply>"))
 		env.cycle()
 		env.wantRow(why, "")
+		if !ran {
+			t.Errorf("%s: nothing was sent", why)
+		}
 	}
 }
 
