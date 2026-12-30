@@ -191,7 +191,7 @@ func (r *planRun) shutdown() followupVerdict { return r.later(0, "shutdown") }
 func planProcessRow(b *gotgbot.Bot, plan groupplan.Plan, token string) {
 	defer error_handling.RecoverFromPanic("planProcessRow", "Chat")
 	root := chatContext()
-	ctx, cancel := context.WithTimeout(root, followupJobTimeout)
+	ctx, cancel := context.WithTimeout(ratelimit.ShortChatWait(root), followupJobTimeout)
 	defer cancel()
 	run := &planRun{b: b, plan: plan, token: token, root: root, ctx: ctx, client: chatRedisClient()}
 	run.finish(run.decide())
