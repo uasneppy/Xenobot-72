@@ -32,7 +32,7 @@ func chatTestImages() []chatAttachment {
 	return []chatAttachment{{MIMEType: "image/jpeg", Data: []byte{0xFF, 0xD8, 0xFF}}}
 }
 
-// TestChatConverseVisionFallback pins the Featherless vision fallback: a 400/422 on an image
+// TestChatConverseVisionFallback pins the vision fallback: a refused image (a 400; Featherless also a 422) on an image
 // request is retried once without the images and marks the answer TextOnly, the first error is
 // swallowed (it counts toward nothing), nothing is remembered between calls, and every other
 // shape (no images, another provider, a key rejection, a shutdown) is passed through unchanged.
@@ -53,7 +53,7 @@ func TestChatConverseVisionFallback(t *testing.T) {
 		{"422 with images retries without them", chatconv.ProviderFeatherless, true, &featherless.HTTPError{Status: http.StatusUnprocessableEntity}, nil, false, 2, false, true},
 		{"the retry's own failure is the result", chatconv.ProviderFeatherless, true, reject, &featherless.HTTPError{Status: http.StatusInternalServerError}, false, 2, true, false},
 		{"no images, no retry", chatconv.ProviderFeatherless, false, reject, nil, false, 1, true, false},
-		{"another provider, no retry", chatconv.ProviderAnthropic, true, &claude.HTTPError{Status: http.StatusBadRequest}, nil, false, 1, true, false},
+		{"Anthropic refuses the file the same way", chatconv.ProviderAnthropic, true, &claude.HTTPError{Status: http.StatusBadRequest}, nil, false, 2, false, true},
 		{"a rejected key is not a vision problem", chatconv.ProviderFeatherless, true, &featherless.HTTPError{Status: http.StatusBadRequest, Type: "authentication_error"}, nil, false, 1, true, false},
 		{"a 500 is not a vision problem", chatconv.ProviderFeatherless, true, &featherless.HTTPError{Status: http.StatusInternalServerError}, nil, false, 1, true, false},
 		{"shutdown skips the retry", chatconv.ProviderFeatherless, true, reject, nil, true, 1, true, false},

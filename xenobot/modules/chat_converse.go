@@ -56,25 +56,29 @@ func chatModelName(provider, requested string) string {
 }
 
 // chatMediaRejected reports whether err is the provider refusing the request's attachments rather
-// than failing: a Featherless model answering an image request with a 400 or 422 (it may simply not
-// take images), or Gemini answering a request that carries audio with a 400 (a clip it cannot decode,
-// or a request over its size limit). A rejected key is never that.
+// than failing: a 400 or 413 (a Featherless model also a 422; it may simply not take images) to a
+// request that carries some. A password-protected or broken file, a clip it cannot decode and a
+// request over its size limit all answer so, and counting them as outages would let one member's file
+// pause the provider for the whole group. A rejected key is never that.
 func chatMediaRejected(provider string, req chatRequest, err error) bool {
+	if len(req.Attachments) == 0 {
+		return false
+	}
 	switch provider {
 	case chatconv.ProviderFeatherless:
-		return chatIsFeatherlessVisionReject(err)
+		return chatIsFeatherlessMediaReject(err)
 	case chatconv.ProviderGoogle:
 		var gErr *gemini.HTTPError
-		if !errors.As(err, &gErr) || gErr.Status != http.StatusBadRequest || gErr.KeyRejected() {
-			return false
-		}
-		for _, a := range req.Attachments {
-			if a.isAudio() {
-				return true
-			}
-		}
+		return errors.As(err, &gErr) && chatIsRefusedRequest(gErr.Status) && !gErr.KeyRejected()
+	default:
+		var cErr *claude.HTTPError
+		return errors.As(err, &cErr) && chatIsRefusedRequest(cErr.Status) && !cErr.KeyRejected()
 	}
-	return false
+}
+
+// chatIsRefusedRequest reports a status that refuses what the request holds.
+func chatIsRefusedRequest(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge
 }
 
 // chatConverse makes one provider call. When the provider rejects the request's attachments
@@ -88,7 +92,7 @@ func chatMediaRejected(provider string, req chatRequest, err error) bool {
 func chatConverse(ctx, root context.Context, call chatCall, provider string, req chatRequest) (chatAnswer, error) {
 	start := time.Now()
 	answer, err := chatRequestProvider(ctx, call, provider, req)
-	if err != nil && root.Err() == nil && len(req.Attachments) > 0 && chatMediaRejected(provider, req, err) {
+	if err != nil && root.Err() == nil && chatMediaRejected(provider, req, err) {
 		log.WithFields(log.Fields{"chat_id": call.ChatID, "lane": call.Lane, "provider": provider}).
 			Debugf("[Chat] the provider rejected the attachments (%s), retrying without them", chatErrorClass(err))
 		req.Attachments = nil

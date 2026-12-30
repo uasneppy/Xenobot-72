@@ -468,10 +468,10 @@ func chatReactWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	}
 }
 
-func chatIsFeatherlessVisionReject(err error) bool {
+func chatIsFeatherlessMediaReject(err error) bool {
 	var fErr *featherless.HTTPError
 	return errors.As(err, &fErr) &&
-		(fErr.Status == http.StatusBadRequest || fErr.Status == http.StatusUnprocessableEntity) &&
+		(chatIsRefusedRequest(fErr.Status) || fErr.Status == http.StatusUnprocessableEntity) &&
 		!fErr.KeyRejected()
 }
 
@@ -535,8 +535,8 @@ func chatReactApplyAnswer(ctx context.Context, job chatReactJob, palette []strin
 
 // chatReactProcessJob runs one background contextual AI reaction job under chatContext().
 // It enforces the lazy fail-closed quiet and lockdown checks, read-only breaker status, dedicated "react:b" budgets,
-// allowed chat palette, same-thread context + photo/sticker vision with Featherless 400/422
-// text-only fallback, and silent non-tripping error shedding (never mutating chatBreakers).
+// allowed chat palette, same-thread context + photo/sticker vision with a
+// text-only fallback (chatMediaRejected), and silent non-tripping error shedding (never mutating chatBreakers).
 func chatReactProcessJob(job chatReactJob) {
 	root := chatContext()
 	ctx, cancel := context.WithTimeout(root, chatReactJobTimeout)

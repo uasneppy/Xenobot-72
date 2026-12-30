@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -165,15 +166,15 @@ func (m chatDownloadedMedia) mediaNotes(audioSeen int) []string {
 }
 
 // noMediaNotes is mediaNotes for the request sent again without any attachment after the provider
-// rejected them: the notes say the pictures and the audio are not available instead of describing
+// rejected them: the notes say the pictures, files and audio are not available instead of describing
 // attachments that are no longer there. audioSeen is as for mediaNotes.
 func (m chatDownloadedMedia) noMediaNotes(audioSeen int) []string {
 	var notes []string
-	for _, a := range m.Attachments {
-		if strings.HasPrefix(a.MIMEType, "image/") {
-			notes = append(notes, chatprompt.UnseenPictureNote)
-			break
-		}
+	if slices.ContainsFunc(m.Attachments, func(a chatAttachment) bool { return strings.HasPrefix(a.MIMEType, "image/") }) {
+		notes = append(notes, chatprompt.UnseenPictureNote)
+	}
+	if slices.ContainsFunc(m.Attachments, func(a chatAttachment) bool { return a.MIMEType == "application/pdf" }) {
+		notes = append(notes, chatprompt.UnseenFileNote)
 	}
 	if max(audioSeen, m.heardAudio()) > 0 {
 		notes = append(notes, chatprompt.UnheardAudioNote)

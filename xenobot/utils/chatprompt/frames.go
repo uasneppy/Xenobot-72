@@ -42,6 +42,9 @@ const UnheardAudioNote = "A voice message or audio file in this turn is not avai
 // (Telegram sent no preview frame). The model may judge the words only.
 const UnseenPictureNote = "The picture itself is not available to you. Judge only the words, and never describe or guess what the picture shows."
 
+// UnseenFileNote says an attached file could not be read, so the model never answers as if it had it.
+const UnseenFileNote = "The attached file is not available to you. Never describe or guess what is in it."
+
 // mediaNotesSection renders the bot's own notes about attached images and audio as one section. It is
 // empty when there are none, so a prompt without frames is byte-identical to what it was.
 func mediaNotesSection(notes []string) string {
