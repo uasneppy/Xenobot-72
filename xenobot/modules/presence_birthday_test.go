@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
@@ -500,5 +501,66 @@ func TestBirthdayCallbackBytes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestBirthdaySetToday: a date saved on its own day after the greeting's moment is congratulated in the answer,
+// once a year; before that moment the daily greeting stays in charge.
+func TestBirthdaySetToday(t *testing.T) {
+	env := newBirthdayEnv(t, true)
+	mreqSwap(t, &chatTimezoneLookup, func(context.Context, int64) (string, error) { return "Europe/Kyiv", nil })
+	loc, err := time.LoadLocation("Europe/Kyiv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var now time.Time
+	chatSwap(t, &showsUpNow, func() time.Time { return now })
+	slot := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, presence.DefaultBirthdayHour, showsUpRitualOffset(env.chatID), 0, 0, loc)
+	}
+	claimedYear := func(userID int64) int {
+		row, found := birthdayStored(t, env.chatID, userID)
+		if !found {
+			t.Fatalf("no row of %d", userID)
+		}
+		return row.LastGreetedYear
+	}
+	set := func(who *gotgbot.User, date, key, shown string) string {
+		t.Helper()
+		got := env.say(who, "/birthday "+date)
+		want := env.canned(key, shown)
+		if len(got) != 1 || want == "" || !strings.HasPrefix(got[0], want) {
+			t.Fatalf("%s: answer = %q, want %s", date, got, key)
+		}
+		return got[0]
+	}
+
+	late := env.member("Alice")
+	now = slot(2026, time.December, 30).Add(5 * time.Hour)
+	set(late, "30 December", "birthday_set_today", "30 грудня")
+	if year := claimedYear(late.Id); year != 2026 {
+		t.Errorf("claimed year = %d, want 2026", year)
+	}
+	set(late, "30 December", "birthday_set_done", "30 грудня")
+
+	early := env.member("Bob")
+	now = slot(2026, time.December, 30).Add(-time.Minute)
+	set(early, "30 December", "birthday_set_done", "30 грудня")
+	if year := claimedYear(early.Id); year != 0 {
+		t.Errorf("before the moment the year was claimed: %d", year)
+	}
+
+	other := env.member("Carol")
+	now = slot(2026, time.December, 30).Add(time.Hour)
+	set(other, "31 December", "birthday_set_done", "31 грудня")
+	if year := claimedYear(other.Id); year != 0 {
+		t.Errorf("another day claimed the year: %d", year)
+	}
+
+	leap := env.member("Dora")
+	now = slot(2027, time.February, 28)
+	got := set(leap, "29 February", "birthday_set_today", "29 лютого")
+	if !strings.Contains(got, env.canned("birthday_set_feb29", "")) {
+		t.Errorf("29 February: answer = %q, want the 28 February note", got)
 	}
 }

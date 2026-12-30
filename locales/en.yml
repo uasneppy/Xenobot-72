@@ -2929,6 +2929,7 @@ birthday_usage: "Write /birthday 14 March or /birthday 2000-03-14. I keep only t
 birthday_view: "Your birthday here: {date}."
 birthday_view_none: "I have no birthday saved for you in this group."
 birthday_set_done: "Saved: {date}. I will greet you on that day."
+birthday_set_today: "🎂 Saved: {date}. That is today, so happy birthday! The date is noted. Wishing you a quietly excellent year."
 birthday_set_feb29: "In years without 29 February I greet you on 28 February."
 birthday_removed: "Done: your birthday is removed from this group."
 birthday_none: "I have no birthday saved for you in this group."

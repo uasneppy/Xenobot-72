@@ -4200,6 +4200,7 @@ birthday_usage: "Escreva /birthday 14 março ou /birthday 2000-03-14. Guardo só
 birthday_view: "Seu aniversário aqui: {date}."
 birthday_view_none: "Não tenho nenhum aniversário salvo para você neste grupo."
 birthday_set_done: "Salvo: {date}. Eu te dou os parabéns nesse dia."
+birthday_set_today: "🎂 Salvo: {date}. É hoje, então parabéns! A data fica registrada. Desejo um ano tranquilamente excelente."
 birthday_set_feb29: "Nos anos sem 29 de fevereiro, dou os parabéns em 28 de fevereiro."
 birthday_removed: "Pronto: seu aniversário foi removido deste grupo."
 birthday_none: "Não tenho nenhum aniversário salvo para você neste grupo."

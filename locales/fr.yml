@@ -4183,6 +4183,7 @@ birthday_usage: "Écrivez /birthday 14 mars ou /birthday 2000-03-14. Je ne garde
 birthday_view: "Votre anniversaire ici : {date}."
 birthday_view_none: "Je n'ai aucun anniversaire enregistré pour vous dans ce groupe."
 birthday_set_done: "Enregistré : {date}. Je vous le souhaiterai ce jour-là."
+birthday_set_today: "🎂 Enregistré : {date}. C'est aujourd'hui, alors joyeux anniversaire ! La date est notée. Je vous souhaite une année discrètement excellente."
 birthday_set_feb29: "Les années sans 29 février, je vous le souhaite le 28 février."
 birthday_removed: "C'est fait : votre anniversaire est supprimé de ce groupe."
 birthday_none: "Je n'ai aucun anniversaire enregistré pour vous dans ce groupe."

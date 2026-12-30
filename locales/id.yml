@@ -4241,6 +4241,7 @@ birthday_usage: "Tulis /birthday 14 Maret atau /birthday 2000-03-14. Saya hanya 
 birthday_view: "Ulang tahun Anda di sini: {date}."
 birthday_view_none: "Saya tidak menyimpan ulang tahun Anda di grup ini."
 birthday_set_done: "Tersimpan: {date}. Saya akan mengucapkan selamat pada hari itu."
+birthday_set_today: "🎂 Tersimpan: {date}. Itu hari ini, jadi selamat ulang tahun! Tanggalnya sudah dicatat. Semoga tahun Anda tenang dan luar biasa."
 birthday_set_feb29: "Pada tahun tanpa 29 Februari, saya mengucapkan selamat pada 28 Februari."
 birthday_removed: "Selesai: ulang tahun Anda dihapus dari grup ini."
 birthday_none: "Saya tidak menyimpan ulang tahun Anda di grup ini."
