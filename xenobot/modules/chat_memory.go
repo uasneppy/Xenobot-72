@@ -435,20 +435,26 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
 	}
 	kept = kept || followups > 0 || err != nil
-	if _, err := chatRemindersDeleteMember(ctx, chatID, userID); err != nil {
+	reminders, err := chatRemindersDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the reminders of a leaving member could not be deleted")
 	}
-	if _, err := chatBirthdaysDeleteMember(ctx, chatID, userID); err != nil {
+	kept = kept || reminders > 0 || err != nil
+	birthday, err := chatBirthdaysDeleteMember(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the birthday of a leaving member could not be deleted")
 	}
+	kept = kept || birthday || err != nil
 	activity, err := chatActivityDeleteMember(ctx, chatID, userID)
 	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the activity of a leaving member could not be deleted")
 	}
 	kept = kept || activity || err != nil
-	if _, err := chatRecallDeleteByUser(ctx, chatID, userID); err != nil {
+	recalled, err := chatRecallDeleteByUser(ctx, chatID, userID)
+	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the recall chunks of a leaving member could not be deleted")
 	}
+	kept = kept || recalled > 0 || err != nil
 	// Last, on its own time, and whatever the switches say: a moved group keeps its days while Daily memory is off.
 	theirs, _, err := chatDaysForget(ctx, chatID, userID, kept, nil)
 	if err != nil {

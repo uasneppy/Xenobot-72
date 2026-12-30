@@ -116,6 +116,7 @@ func TestDayDefiniteRefusalSettles(t *testing.T) {
 		settles bool
 	}{
 		{name: "400", err: &claude.HTTPError{Status: 400, Type: "invalid_request_error"}, settles: true},
+		{name: "an empty balance", err: &claude.HTTPError{Status: 400, Type: "invalid_request_error", Message: "Your credit balance is too low to access the Anthropic API."}},
 		{name: "413", err: &gemini.HTTPError{Status: 413}, settles: true},
 		{name: "a model that is gone", err: &claude.HTTPError{Status: 404, Type: "not_found_error"}},
 		{name: "a rejected key", err: &gemini.HTTPError{Status: 400, Reason: "API_KEY_INVALID"}},

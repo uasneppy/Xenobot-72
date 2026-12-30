@@ -292,7 +292,8 @@ func (j *dayJob) waiting(date string) bool {
 
 // closeFailed follows a close that wrote nothing. A stop waits ten minutes and counts nothing; a try that
 // reached the provider is counted and, after the last one, settles the date: its notes become the day, or an
-// answer that can never work (unreadable, empty, refused, a definite 4xx) leaves a day with no points. The
+// answer that can never work (unreadable, empty, refused, a definite 4xx) leaves a day with no points once
+// that many tries were such answers, so that outages before one of them count for nothing. The
 // operator is told at that try. It reports whether the date is settled.
 func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
 	// Nothing waits after a shutdown, or after a switch or a pause held the write.
@@ -308,6 +309,13 @@ func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
 	pipe := j.client.TxPipeline()
 	tries := pipe.Incr(ctx, key)
 	pipe.Expire(ctx, key, chatDaysDoneTTL)
+	unusable := out == dayUnreadable || j.unusable
+	var bad *redis.IntCmd
+	if unusable {
+		badKey := chatDaysKey(j.chatID, "bad:"+date)
+		bad = pipe.Incr(ctx, badKey)
+		pipe.Expire(ctx, badKey, chatDaysDoneTTL)
+	}
 	wait := chatDaysKey(j.chatID, "wait:"+date)
 	if _, err := pipe.Exec(ctx); err != nil || tries.Val() < chatDaysMaxTries {
 		j.set(wait, chatDaysRetryWait)
@@ -331,7 +339,7 @@ func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
 	switch {
 	case basis.NotesID != 0:
 		settled, err = daymem.KeepNotes(ctx, j.chatID, date, covered)
-	case out == dayUnreadable || j.unusable:
+	case unusable && bad.Val() >= chatDaysMaxTries:
 		_, settled, err = daymem.Close(ctx, j.chatID, date, basis, covered, len(lines), "", nil)
 	default:
 		j.set(wait, chatDaysSlowWait)

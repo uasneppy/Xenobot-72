@@ -899,7 +899,7 @@ func TestDayGuards(t *testing.T) {
 }
 
 // TestDayLongAndFailingClose: more than 300 lines take a run of notes before the close; a provider that only
-// fails leaves a day without notes open and is then asked once an hour; an unreadable answer ends it with no
+// fails leaves a day without notes open and is then asked once an hour; six unreadable answers end it with no
 // points.
 func TestDayLongAndFailingClose(t *testing.T) {
 	env := newChatDaysEnv(t)
@@ -930,9 +930,18 @@ func TestDayLongAndFailingClose(t *testing.T) {
 	env.run(chatDaysClose, env.date(1))
 	env.mr.FastForward(chatDaysSlowWait)
 	env.run(chatDaysClose, env.date(1))
+	// One unreadable answer after outages settles nothing.
+	if got := len(env.provider.calls()) - 2; got != 8 || len(env.stored()) != 1 {
+		t.Fatalf("tries = %d, stored %+v", got, env.stored())
+	}
+	for range chatDaysMaxTries - 1 {
+		env.mr.FastForward(chatDaysSlowWait)
+		env.provider.script(chatAnswerText("no JSON here"))
+		env.run(chatDaysClose, env.date(1))
+	}
 	days := env.stored()
-	if got := len(env.provider.calls()) - 2; got != 8 || len(days) != 2 || days[1].Messages != 12 || len(days[1].Points) != 0 {
-		t.Fatalf("tries = %d, stored %+v", got, days)
+	if len(days) != 2 || days[1].Messages != 12 || len(days[1].Points) != 0 {
+		t.Fatalf("stored %+v", days)
 	}
 }
 

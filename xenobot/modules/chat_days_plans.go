@@ -299,7 +299,7 @@ func (c dayPlanCheck) changed(old groupplan.Plan, a chatprompt.DayPlan) (grouppl
 	moved := a.Date != old.Date || a.Time != old.Time
 	// A move with no line of a member behind it takes nothing away.
 	stands := old.Date < c.today || !c.calledOff(a.Lines)
-	if moved && !c.inRange(a.Date) {
+	if moved && (!c.inRange(a.Date) || !c.calledOff(a.Lines)) {
 		return old, stands
 	}
 	sources, messages, _, ok := c.from(a.Lines)

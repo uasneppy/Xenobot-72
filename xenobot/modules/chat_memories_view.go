@@ -89,6 +89,24 @@ var (
 	memoriesDaysForget = chatDaysForgetMember
 )
 
+// memoriesDaysCountOf and memoriesDaysForgetOf go by name only for a proved member (R67): anybody else could
+// rename themself to search the memory by word or to delete points of others.
+func memoriesDaysCountOf(ctx context.Context, chatID, userID int64, member bool) (int, error) {
+	if !member {
+		return daymem.CountAbout(ctx, chatID, userID)
+	}
+	return memoriesDaysCount(ctx, chatID, userID)
+}
+
+func memoriesDaysForgetOf(ctx context.Context, chatID, userID int64, member bool) error {
+	if !member {
+		_, err := chatDaysForgetLinked(ctx, chatID, userID)
+		return err
+	}
+	_, err := memoriesDaysForget(ctx, chatID, userID)
+	return err
+}
+
 // memoriesHashPattern is the shape of a note hash: exactly 8 lower-case hex characters.
 var memoriesHashPattern = regexp.MustCompile(`^[0-9a-f]{8}$`)
 
@@ -159,9 +177,9 @@ type memoriesDays struct {
 	unread   bool
 }
 
-func memoriesDaysOf(ctx context.Context, chatID, userID int64) memoriesDays {
+func memoriesDaysOf(ctx context.Context, chatID, userID int64, member bool) memoriesDays {
 	var d memoriesDays
-	points, err := memoriesDaysCount(ctx, chatID, userID)
+	points, err := memoriesDaysCountOf(ctx, chatID, userID, member)
 	out, outErr := memoriesOptedOut(ctx, chatID)
 	if err != nil || outErr != nil {
 		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warn("[Chat] /memories could not read the daily memory")
@@ -435,7 +453,7 @@ func memoriesGroupScreen(tr *i18n.Translator, g memoriesGroup, notice string) me
 func memoriesGroupOf(ctx context.Context, tr *i18n.Translator, userID, chatID int64, member bool, notes []string, notice string) memoriesScreen {
 	return memoriesGroupScreen(tr, memoriesGroup{
 		chatID: chatID, title: memoriesTitle(ctx, chatID), notes: notes, member: member,
-		days: memoriesDaysOf(ctx, chatID, userID),
+		days: memoriesDaysOf(ctx, chatID, userID, member),
 	}, notice)
 }
 
@@ -465,7 +483,7 @@ func memoriesHome(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator, user
 		return memoriesEmptyScreen(tr, notice)
 	case len(groups) == 1 && !forceList:
 		g := groups[0]
-		g.days = memoriesDaysOf(ctx, g.chatID, userID)
+		g.days = memoriesDaysOf(ctx, g.chatID, userID, g.member)
 		return memoriesGroupScreen(tr, g, notice)
 	}
 	return memoriesListScreen(tr, groups, page, notice)
@@ -823,7 +841,7 @@ func (p *memoriesPress) optOut(ctx context.Context, target int64, member, on boo
 	key, alert := "memories_optin_done", false
 	if on {
 		key = "memories_optout_done"
-		if _, err := memoriesDaysForget(ctx, target, p.userID); err != nil {
+		if err := memoriesDaysForgetOf(ctx, target, p.userID, member); err != nil {
 			log.WithFields(fields).Warn("[Chat] /memories could not delete everything the daily memory holds about the member")
 			key, alert = "memories_optout_partial", true
 		}

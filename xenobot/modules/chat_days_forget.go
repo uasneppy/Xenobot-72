@@ -199,6 +199,17 @@ func chatDaysForgetMember(ctx context.Context, chatID, userID int64) (removed in
 // them, named what only named them. Without byName (a seen leave of somebody the bot had nothing else of, R66)
 // what names them goes only when something linked to them did, or could not be deleted.
 func chatDaysForget(ctx context.Context, chatID, userID int64, byName bool, known []string) (theirs, named int64, err error) {
+	theirs, err = chatDaysForgetLinked(ctx, chatID, userID)
+	if !byName && theirs == 0 && err == nil {
+		return 0, 0, nil
+	}
+	named, namedErr := chatDaysForgetNamed(ctx, chatID, userID, known)
+	return theirs, named, cmp.Or(err, namedErr)
+}
+
+// chatDaysForgetLinked is the part of a removal that goes by links alone, and all of it for somebody who cannot
+// be proved a member (R67): a name they chose afterwards would take other people's points.
+func chatDaysForgetLinked(ctx context.Context, chatID, userID int64) (int64, error) {
 	points, pointsErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
 		return chatDaysDeleteMember(ctx, chatID, userID)
 	})
@@ -210,13 +221,7 @@ func chatDaysForget(ctx context.Context, chatID, userID int64, byName bool, know
 			return w.AnsweredID == userID || slices.Contains(w.About, userID)
 		})
 	})
-	theirs = points + plans + linked
-	err = cmp.Or(pointsErr, plansErr, linkedErr)
-	if !byName && theirs == 0 && err == nil {
-		return 0, 0, nil
-	}
-	named, namedErr := chatDaysForgetNamed(ctx, chatID, userID, known)
-	return theirs, named, cmp.Or(err, namedErr)
+	return points + plans + linked, cmp.Or(pointsErr, plansErr, linkedErr)
 }
 
 // chatDaysForgetNamed removes the points, moods and kept lines that name the member.
@@ -417,7 +422,7 @@ func chatDaysDeleteKept(ctx context.Context, chatID int64) error {
 		}
 		for i := -1; i <= chatDaysBack+1; i++ {
 			date := dayShift(today, -i)
-			for _, part := range []string{"done:", "try:", "wait:", "month:"} {
+			for _, part := range []string{"done:", "try:", "bad:", "wait:", "month:"} {
 				keys = append(keys, chatDaysKey(chatID, part+date))
 			}
 		}

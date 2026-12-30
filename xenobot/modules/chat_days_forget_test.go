@@ -146,7 +146,7 @@ func (s *daySeed) row(chatID int64, kind, date string, points map[string][]int64
 func (s *daySeed) gateKeys() []string {
 	keys := []string{chatDaysKey(s.chatID, "n"), chatDaysKey(s.chatID, "cd"), chatDaysKey(s.chatID, "last")}
 	for back := range 8 {
-		for _, part := range []string{"done:", "try:", "wait:"} {
+		for _, part := range []string{"done:", "try:", "bad:", "wait:"} {
 			keys = append(keys, chatDaysKey(s.chatID, part+s.date(back)))
 		}
 	}

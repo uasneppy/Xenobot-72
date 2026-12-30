@@ -17,6 +17,10 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/groupplan"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 )
 
 // Ruling R64: removing a member also removes what names them, linked to them or not.
@@ -295,5 +299,73 @@ func TestLeaveByNameNeedsSomething(t *testing.T) {
 	chatForgetMember(context.Background(), env.chatID, olena)
 	if got := dayPointsOf(t, env.chatID); slices.Contains(got, "Then Olena crashed her car") {
 		t.Errorf("after a member left: %q", got)
+	}
+}
+
+// R67: without a proved membership nothing goes by name, so that a kicked member cannot rename themself to
+// search the memory by word or delete points of others.
+func TestMemoriesKickedNotByName(t *testing.T) {
+	env := newMemoriesEnv(t)
+	kicked := env.member("Garden")
+	if err := user.EnsureUserInDb(kicked.Id, "", "Garden"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.DB.Where("user_id = ?", kicked.Id).Delete(&models.User{}).Error })
+	memoriesDaySeed(t, env.chatID, kicked.Id)
+	var day models.ChatDay
+	if err := db.DB.Where("chat_id = ?", env.chatID).First(&day).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DB.Create(&models.ChatDayPoint{ChatID: env.chatID, DayID: day.ID, Pos: 1, Text: "We watered the Garden"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := daymem.SetOptOut(context.Background(), env.chatID, kicked.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	env.tg.set(env.chatID, kicked.Id, "kicked")
+
+	tg := newMemoriesPM(env, kicked)
+	tg.command()
+	tg.wants(chatCannedTextWith(0, "memories_days_count", i18n.TranslationParams{"count": 1}))
+	tg.press(map[string]string{"a": memActOptOut, "c": strconv.FormatInt(env.chatID, 10), "v": "1"})
+	if got := dayPointsOf(t, env.chatID); !slices.Equal(got, []string{"We watered the Garden"}) {
+		t.Errorf("points = %q", got)
+	}
+}
+
+// A leaver of whom only a recall chunk is left is still somebody the bot knew.
+func TestLeaveKnownByRecallOnly(t *testing.T) {
+	env := newChatDaysEnv(t)
+	ctx := context.Background()
+	olena := monthUsers(t, "Olena")[0]
+	t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
+	if _, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{FirstMsgID: 10, LastMsgID: 10, MsgIDs: []int64{10}, UserIDs: []int64{olena}, Text: "Olena: hi"}); err != nil {
+		t.Fatal(err)
+	}
+	env.seed(env.date(2), daymem.Point{Text: "Then Olena crashed her car"})
+	chatForgetMember(ctx, env.chatID, olena)
+	if got := dayPointsOf(t, env.chatID); len(got) != 0 {
+		t.Errorf("points = %q", got)
+	}
+}
+
+// Outages do not count toward settling a day empty.
+func TestDayOutagesThenUnreadable(t *testing.T) {
+	env := newChatDaysEnv(t)
+	env.say(uniqueLinkOwnerID(), "Alice", "hello", env.at(2, 12))
+	env.chatter(12, uniqueLinkOwnerID(), env.at(1, 12))
+	for range chatDaysMaxTries + 1 {
+		env.provider.script(chatAnswerErr(&claude.HTTPError{Status: 529}))
+	}
+	env.provider.script(chatAnswerText("nothing readable"))
+	for range chatDaysMaxTries + 2 {
+		env.run(chatDaysClose, env.date(1))
+		env.mr.FastForward(chatDaysSlowWait + time.Second)
+	}
+	if got := len(env.provider.calls()); got != chatDaysMaxTries+2 {
+		t.Fatalf("calls = %d", got)
+	}
+	if slices.Contains(env.kinds(), "day "+env.date(1)) {
+		t.Errorf("settled empty: %v", env.kinds())
 	}
 }

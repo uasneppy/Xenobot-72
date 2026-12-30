@@ -159,6 +159,11 @@ func TestPlansFromWriter(t *testing.T) {
 		t.Fatalf("an unreadable entry: %+v", got)
 	}
 
+	// A move with no member's line behind it changes nothing, also to an allowed day.
+	if got = env.write("[" + planEntry(1, "game night", later, "09:00", "[]") + "]"); len(got) != 1 || got[0].Date != soon {
+		t.Fatalf("moved with no line = %+v", got)
+	}
+
 	moved := env.write("[" + planEntry(1, "game night", later, "09:00", "[1]") + "]")
 	day, _ = time.ParseInLocation(chatDaysDateShape, later, env.loc)
 	if len(moved) != 1 || moved[0].ID != id || moved[0].Date != later || !moved[0].DueAt.Equal(day.Add(-5*time.Hour)) ||

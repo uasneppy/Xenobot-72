@@ -5085,7 +5085,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   call does not, the answer is paid for. A call holds at most 60,000 characters
   of lines, 24,000 for a Featherless writer (32K context); a month's notes are not split. A close that fails
   is tried 6 times, then hourly; an answer that can never work (unreadable, empty, refused, `chatDaysRefusedForGood`: a 4xx but 401,
-  402, 403, 404, 408, 429 and a rejected key) settles the day, an outage never does, and the sixth try logs one Warn per date. After a write `takeBack` deletes points of anything forgotten, opted out or removed meanwhile;
+  402, 403, 404, 408, 429 and a rejected key, an empty balance or spend limit included) settles the day once six tries were such answers
+  (`days:bad:<date>`), an outage never does, and the sixth try logs one Warn per date. After a write `takeBack` deletes points of anything forgotten, opted out or removed meanwhile;
   one of the owner's four switches definitely off deletes the chat's whole memory (no gone row), self-destruct definitely on only the
   day (gone row), an unreadable check is retried and then deletes just the new points, and a Staff Group answer deletes nothing.
   Opted-out members' lines are never sent, and no point names them or a member forgotten in the last 8 days
@@ -5101,7 +5102,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `takeBack` have 5 seconds and retries of their own. No
   Telegram call, no `chatRecordFailure` (`TestDayGuards`).
   Redis, under `xenobot:presence:{<chat>}:days:`: `n`, `cd`, `last` (the notes gate, 7 days, `cd` 5 minutes), `run` (one claim per chat,
-  7 minutes), `done:<date>` and `try:<date>` (8 days), `wait:<date>` (10 minutes after a close that stopped on a budget, read or write,
+  7 minutes), `done:<date>`, `try:<date>` and `bad:<date>` (tries with an answer that can never work, which alone settle a day empty; 8 days), `wait:<date>` (10 minutes after a close that stopped on a budget, read or write,
   or failed; an hour after the sixth try of a provider that keeps failing), `skip` (1 hour); budgets `xenobot:chat:day:b:c|g:...` (30
   per chat and 600 in all an hour).
 - The morning line and the mood (`showsup_day.go`, Phase 61): a morning or night line takes the mood of the newest closed day
@@ -5158,8 +5159,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/memories` Clear all keeps days. Removing a member (R64) also takes every point, mood and kept line whose text
   names them (`chatDaysForget`: `users.name` and the log's name, `wordrank.Mentioned`; a word that fits somebody else linked to the text by
   the same name word is theirs); `/memories` counts by the same rule.
-  `/forgetme` and "Don't write about me" always remove by name; a seen leave only when the bot had something of the member (R66: a log
-  line, note, follow-up, activity day, linked point, plan or kept line, or an unreadable store), so joining and leaving removes no words. A removal of a member or message clears the mood of the days it takes
+  `/forgetme` and "Don't write about me" from a proved member always remove by name; a seen leave only when the bot had something of the
+  member (R66: a log line, note, follow-up, reminder, birthday, activity day, recall chunk, linked point, plan or kept line, or an
+  unreadable store), so joining and leaving removes no words. Without a proved membership nothing goes by name (R67): the count and
+  the press take links alone, or a kicked member could rename themself to search or delete by word. A removal of a member or message clears the mood of the days it takes
   a point from; an admin's delete does not. A removal that fails on a leave is kept in `days:left` (30 days) and run by the next day task. Daily memory off, and Conversations, Message log or Memory off
   (`chatDaysAfterOff`), delete days, plans, kept lines and day keys with no gone row (in a chat that never had Daily memory on, a Redis
   error there is only logged); `stillOn` instead leaves the last 7
@@ -5178,7 +5181,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   channel carry a date or a count, never a point, mood or name. `/memories` lists groups of `daymem.ChatsAbout` and `OptedOutChats` too, says the count of
   points and has "Don't write about me" (`mem|v1` `a=w`, `c`, `v`; `x` is Close): the wish is stored first, then `chatDaysForgetMember`.
   Without a proved membership the screen and the wish work only where a point is linked to the presser or they opted out
-  (`memoriesHoldsDays`; a name alone never opens a group), and nothing of the notes is shown.
+  (`memoriesHoldsDays`; a name alone never opens a group), nothing of the notes is shown, and the count and the removal go by links
+  alone (`chatDaysForgetLinked`).
 
 ## Migrations
 
