@@ -25,10 +25,11 @@ func Find(text string, today time.Time) []Range {
 	// Each pass leaves alone the words an earlier one took, so the order matters.
 	f.numeric()
 	f.named()
+	// Before ago: "a year ago in summer" is one season, not a month and a season.
+	f.seasons()
 	f.ago()
 	f.weekdays()
 	f.bareDays()
-	f.seasons()
 	f.periods()
 	slices.SortStableFunc(f.found, func(a, b match) int { return a.first - b.first })
 	var out []Range

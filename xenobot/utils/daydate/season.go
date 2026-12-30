@@ -32,8 +32,9 @@ var seasonNames = func() map[string]seasonName {
 
 var (
 	// Indonesian seasons are two words: "musim panas".
-	musim       = map[string]time.Month{"semi": time.March, "panas": time.June, "gugur": time.September, "dingin": time.December}
-	seasonCues  = set("in during over last this за з с в у en em no na au di pada pendant cet este")
+	musim      = map[string]time.Month{"semi": time.March, "panas": time.June, "gugur": time.September, "dingin": time.December}
+	seasonCues = set("in during over last this за з с в у en em no na au di pada pendant cet este " +
+		"цього цієї цією цим этого этим этой esta neste nesta cette इस")
 	seasonSkips = set("the el le")
 	// Words that make a season a day to come.
 	seasonDeadline = set("до к на by until till before antes avant sebelum hasta até")
@@ -57,10 +58,11 @@ func (f *finder) seasonMeant(first, last int, name seasonName, said bool) bool {
 		prev = f.at(j).s
 	}
 	next := f.at(last + 1).s
-	cue := said || seasonCues[prev] || next == "में"
+	// Indonesian puts "this" after the season.
+	cue := said || seasonCues[prev] || next == "में" || next == "ini"
 	// French "été" is also "been".
 	if f.words[first].s == "été" {
-		cue = prev == "en"
+		cue = prev == "en" || prev == "cet"
 	}
 	if name.cued && !cue || seasonDeadline[prev] || f.saidEarlier(first, last) {
 		return false

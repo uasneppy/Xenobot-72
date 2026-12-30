@@ -173,8 +173,8 @@ func (f *finder) near(first, last int, wanted ...period) (period, []int) {
 	return 0, nil
 }
 
-// yearWord reads "last year", "the year before last" or "next year" beside a date: -1, -2, 1 or 0, and the
-// words that said it.
+// yearWord reads "last year", "the year before last", "next year" or "two years ago" beside a date: -1, -2,
+// 1, the number of years back or 0, and the words that said it.
 func (f *finder) yearWord(first, last int) (int, []int) {
 	p, words := f.near(first, last, lastYear, earlierYear, nextYear)
 	switch p {
@@ -185,7 +185,63 @@ func (f *finder) yearWord(first, last int) (int, []int) {
 	case nextYear:
 		return 1, words
 	}
+	return f.yearsAgo(first, last)
+}
+
+// yearsAgo reads "a year ago" just before or just after the words first to last, so that "in May two years
+// ago" is that May and not two ranges.
+func (f *finder) yearsAgo(first, last int) (int, []int) {
+	// gap reports that the words from to to may stand between a date and the words about its year.
+	gap := func(from, to int) bool {
+		if to-from > 1 {
+			return false
+		}
+		for i := from; i <= to; i++ {
+			s := f.at(i).s
+			if !beforeDate[s] && !afterDate[s] && !seasonCues[s] && !seasonSkips[s] {
+				return false
+			}
+		}
+		return true
+	}
+	for i, w := range f.words {
+		n, start := 0, i
+		switch {
+		case f.used[i] || (i >= first && i <= last):
+			continue
+		case joined[w.s] == years:
+			n = 1
+		case units[w.s] == years:
+			n, start = f.amount(i)
+		}
+		if n < 1 || n > maxAgo[years] || !f.isAgo(start, i) || f.notJustThat(start, i) {
+			continue
+		}
+		from, to := f.agoSpan(start, i)
+		if !(to < first && gap(to+1, first-1)) && !(from > last && gap(last+1, from-1)) {
+			continue
+		}
+		var words []int
+		for k := from; k <= to; k++ {
+			words = append(words, k)
+		}
+		return -n, words
+	}
 	return 0, nil
+}
+
+// agoSpan widens the amount at the words start to end by the words that say "ago".
+func (f *finder) agoSpan(start, end int) (int, int) {
+	switch f.at(end + 1).s {
+	case "ago", "тому", "назад", "atrás", "atras", "lalu", "पहले":
+		return start, end + 1
+	case "yang":
+		return start, end + 2
+	}
+	if f.at(start-1).s == "a" {
+		return start - 3, end // "il y a"
+	}
+	return start - 1, end
 }
 
 var (
