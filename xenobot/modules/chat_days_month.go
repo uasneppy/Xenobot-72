@@ -53,7 +53,7 @@ func (j *dayJob) month(today string) {
 	default:
 		out, asked = j.fold(month, days)
 	}
-	if out == dayFailed || out == dayUnreadable {
+	if j.unusable {
 		j.countMonthTry(month)
 	}
 	switch {
@@ -89,7 +89,7 @@ func (j *dayJob) monthDue(before string) (string, []daymem.Day, error) {
 	}
 }
 
-// countMonthTry counts a call that brought nothing to store for the month.
+// countMonthTry counts an answer for the month that could not be used.
 func (j *dayJob) countMonthTry(month string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(j.ctx), chatRedisTimeout)
 	defer cancel()
@@ -165,7 +165,8 @@ func (j *dayJob) fold(month string, days []daymem.Day) (out dayOutcome, asked bo
 	}
 	answer, out := j.ask(provider, model, chatprompt.MonthStatic(), chatprompt.MonthMaxPoints, r)
 	if out != dayWritten {
-		return out, out != dayStopped
+		// A call that went out is the day's call, also when the job's time ended before the answer.
+		return out, j.sent
 	}
 	// Read after the call, so a forget that landed during it is honoured.
 	kept, err := j.keptOut(j.ctx)
@@ -175,6 +176,7 @@ func (j *dayJob) fold(month string, days []daymem.Day) (out dayOutcome, asked bo
 	citeMerged(&answer, r.lines)
 	points, _ := j.accept(r, answer, kept, named)
 	if len(points) < chatDaysMonthLeast {
+		j.unusable = true
 		showsUpCount(&chatDaysFailedCount, "days", "failed")
 		log.WithField("chat_id", j.chatID).Debug("[Chat] a month's answer held too few usable points")
 		return dayUnreadable, true
@@ -193,28 +195,31 @@ func asPoints(lines []dayLine) []daymem.Point {
 	return points
 }
 
-// citeMerged gives every note that no point cites to each point that shares a rare word with it, as if the
-// point had cited it: a model that merged a repeat without citing it would leave nothing to remove it by.
+// citeMerged gives the links of every note that no point cites to each point that shares a rare word with
+// it, else to the point it matches best, as if that point had cited it: a model that merged a repeat without
+// citing it would leave nothing to remove it by. The note is ranked against the points, so that repeats of
+// a topic do not make its words common. A note that shares no word with any point gives its links to nobody:
+// what it said was dropped.
 func citeMerged(answer *chatprompt.DayAnswer, lines []dayLine) {
 	cited := map[int]bool{}
-	for _, p := range answer.Points {
+	texts := make([]string, len(answer.Points))
+	for i, p := range answer.Points {
+		texts[i] = p.Text
 		for _, n := range p.Lines {
 			cited[n] = true
 		}
 	}
-	var numbers []int
-	var notes []string
 	for i, l := range lines {
-		if !cited[i+1] {
-			numbers = append(numbers, i+1)
-			notes = append(notes, l.item.Text)
+		if cited[i+1] {
+			continue
 		}
-	}
-	for i, p := range answer.Points {
-		for _, hit := range wordrank.Rank(p.Text, notes) {
-			if hit.Rare {
-				answer.Points[i].Lines = append(answer.Points[i].Lines, numbers[hit.Index])
-			}
+		hits := wordrank.Rank(l.item.Text, texts)
+		rare := slices.DeleteFunc(slices.Clone(hits), func(h wordrank.Hit) bool { return !h.Rare })
+		if len(rare) == 0 {
+			rare = hits[:min(len(hits), 1)]
+		}
+		for _, h := range rare {
+			answer.Points[h.Index].Lines = append(answer.Points[h.Index].Lines, i+1)
 		}
 	}
 }

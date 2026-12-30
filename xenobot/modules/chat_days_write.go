@@ -433,15 +433,23 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 	return out
 }
 
-// ask sends the request. Only an answer that can be read is dayWritten.
+// ask sends the request. Only an answer that can be read is dayWritten. It notes in j.sent whether the
+// request went out, and in j.unusable whether the provider answered with nothing that can be used: a
+// provider that is down is not that.
 func (j *dayJob) ask(provider, model, static string, most int, r dayRequest) (chatprompt.DayAnswer, dayOutcome) {
 	ctx, cancel := context.WithTimeout(j.ctx, chatDaysCallTimeout)
 	defer cancel()
+	j.sent, j.unusable = ctx.Err() == nil, false
 	answer, err := chatConverse(ctx, j.root, chatCall{Lane: aiusage.LaneDays, ChatID: j.chatID}, provider, chatRequest{
 		Static: static, Dynamic: chatprompt.DayDynamic(r.writer), User: chatprompt.DayWriterUser(r.writer),
 		MaxTokens: chatprompt.DayMaxTokens, Model: model,
 	})
 	fields := log.Fields{"chat_id": j.chatID}
+	j.sent = j.sent && (err == nil || !aiNeverSent(err))
+	if err != nil {
+		outcome := aiOutcomeOf(err, false)
+		j.unusable = outcome == aiRefused || outcome == aiEmpty
+	}
 	switch {
 	case j.root.Err() != nil || j.ctx.Err() != nil || (err != nil && aiNeverSent(err)):
 		return chatprompt.DayAnswer{}, dayStopped
@@ -452,6 +460,7 @@ func (j *dayJob) ask(provider, model, static string, most int, r dayRequest) (ch
 	}
 	parsed, ok := chatprompt.ParseDayJSON(answer.Text, len(r.writer.Items), len(r.writer.People), most, r.openPlanNumbers()...)
 	if answer.Outcome == chatRefused || !ok {
+		j.unusable = true
 		showsUpCount(&chatDaysFailedCount, "days", "failed")
 		log.WithFields(fields).Debug("[Chat] a day's answer was refused or could not be read")
 		return chatprompt.DayAnswer{}, dayUnreadable

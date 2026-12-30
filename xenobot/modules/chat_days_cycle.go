@@ -50,6 +50,8 @@ type dayJob struct {
 	loc       *time.Location
 	today     string
 	ring      []chatLogEntry
+	// What became of the last call, as ask notes it.
+	sent, unusable bool
 }
 
 func chatDaysProcessTask(task dayTask) {

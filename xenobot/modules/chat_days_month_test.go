@@ -182,9 +182,16 @@ func TestMonthFold(t *testing.T) {
 	t.Run("a merged note keeps its links", func(t *testing.T) {
 		env := newChatDaysEnv(t)
 		ids := monthUsers(t, "Olena", "Ivan")
-		env.seedDecember(
-			daymem.Point{Text: "Olena argued about the fence", About: []int64{ids[0]}, Sources: []int64{ids[0]}, Messages: []int64{5}, Fit: true},
-			daymem.Point{Text: "The fence came up again", Sources: []int64{ids[1]}, Messages: []int64{9}})
+		env.seed("2026-12-01", append([]daymem.Point{{
+			Text: "Olena argued about the fence", About: []int64{ids[0]}, Sources: []int64{ids[0]}, Messages: []int64{5}, Fit: true,
+		}}, monthFillers(0, 7)...)...)
+		// Four repeats, none cited: the word is in too many of them to be rare among the notes.
+		env.seed("2026-12-31", append([]daymem.Point{
+			{Text: "The fence came up again", Sources: []int64{ids[1]}, Messages: []int64{9}},
+			{Text: "More about the fence"},
+			{Text: "Fence talk returned"},
+			{Text: "Still the fence"},
+		}, monthFillers(7, 5)...)...)
 		env.provider.script(chatAnswerText(monthReply(monthPoint("The fence was argued about all month", 1))))
 		env.monthDay(2027, time.April, 1)
 		months := env.months()
@@ -203,6 +210,25 @@ func TestMonthFold(t *testing.T) {
 		}
 		if got := dayTexts(env.months()); slices.Contains(got, p.Text) {
 			t.Errorf("after /aiforget: %v", got)
+		}
+	})
+
+	t.Run("a call cut by the job's end is the day's call", func(t *testing.T) {
+		env := newChatDaysEnv(t)
+		env.seedDecember(daymem.Point{Text: "a cat"}, daymem.Point{Text: "a fence"})
+		env.now = time.Date(2027, time.April, 1, 12, 0, 0, 0, env.loc)
+		jobCtx, end := context.WithCancel(ctx)
+		defer end()
+		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+			end()
+			return chatAnswer{}, context.Canceled
+		})
+		job := &dayJob{ctx: jobCtx, root: ctx, client: chatRedisClient(), chatID: env.chatID, loc: env.loc, today: "2027-04-01"}
+		job.month(job.today)
+		env.mr.FastForward(chatDaysRetryWait + time.Second)
+		chatDaysProcessTask(dayTask{chatID: env.chatID, date: job.today, kind: chatDaysMonth})
+		if got := len(env.provider.calls()); got != 1 {
+			t.Fatalf("%d calls", got)
 		}
 	})
 
@@ -275,9 +301,15 @@ func TestMonthFold(t *testing.T) {
 				t.Fatalf("day %d: %d new calls, want %s", day, len(got)-calls, month)
 			}
 		}
+		// A provider that is down is no try of the month's.
 		for day := 1; day <= chatDaysMonthMaxTries; day++ {
-			ask(day, `{"points":[]}`, "December 2026")
+			env.provider.script(chatAnswerErr(context.DeadlineExceeded))
+			env.monthDay(2027, time.April, day)
 		}
+		ask(1, `{"points":[]}`, "December 2026")
+		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) { return chatAnswer{Outcome: chatRefused}, nil })
+		env.monthDay(2027, time.May, 2)
+		ask(3, `not an answer`, "December 2026")
 		ask(4, monthReply(), "January 2027")
 		calls := len(env.provider.calls())
 		env.monthDay(2027, time.May, 5)

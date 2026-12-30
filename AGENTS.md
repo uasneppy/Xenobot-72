@@ -5109,10 +5109,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Months (`chat_days_month.go`). Once every day of the week is settled, the walk offers `month` under `days:month:<date>`: the oldest
   calendar month whose last day is over 90 days old (`daymem.MonthDue`) is folded into one row, at most one a day. A month of 15 notes or
   fewer is stored as it is, without a call. A larger one is one call for up to 15 points; fewer than 5 usable points is a failure. A note
-  no point cites gives its links to every point sharing a rare word with it (`citeMerged`; days do not do this). The People list holds only
+  no point cites gives its links to every point sharing a rare word with it, else to the best match (`citeMerged`; days do not do this). The People list holds only
   whom notes are about, by first name (the log's, else the first word of `users.name`); a name in the answer can link to anybody the
   notes are linked to. The key is set for 48 hours once the provider was asked or nothing is due, so a failed call waits a day; a fold
-  stopped before a call is tried again after 10 minutes. Failed calls are counted per month (`days:month:try:<YYYY-MM>`, 30 days); after
+  stopped before a call is tried again after 10 minutes. Unusable and refused answers (not a provider that is down) are counted per month (`days:month:try:<YYYY-MM>`, 30 days); after
   3 the month is passed over until the count expires. `daymem.StoreMonth` is one transaction that writes only while the month holds
   exactly the rows and point IDs that were read (a removal during the call, or another replica, stores nothing), folds an earlier row of
   the same month in, deletes the month's gone rows and keeps the highest `last_log_id` of what it deletes.
