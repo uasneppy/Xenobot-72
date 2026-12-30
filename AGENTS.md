@@ -8024,6 +8024,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 - Always pass `-tags testtools`; without it, test files and the helpers in production packages that carry that build tag drop out silently.
 - Postgres tests need both `DATABASE_URL` and `XENOBOT_TEST_DATABASE=true`; otherwise they run on SQLite.
 - Use real fixtures: `internal/testdb.Run` (SQLite), miniredis, hand-written `gotgbot.BotClient` fakes. No mock libraries.
+- A test that makes the bot post to the log channel, or unset it, ends with `defer raidPosts.wait()` (`t.Cleanup(raidPosts.wait)` when a
+  cleanup starts the post): those posts run in the background, and one that outlives its test races with the seam or the locale
+  manager the next test swaps. Which tests are neighbours changes with every test added, so the failure shows up elsewhere.
 - A test never calls `t.Skip` to dodge a case: restructure so the case is not registered (a field on the case table and a
   `continue` in the loop). CI's skip gate (`scripts/check_test_results`) fails any unexpected skip; the only allowed ones are the
   PostgreSQL-only migration tests when no database is configured.
