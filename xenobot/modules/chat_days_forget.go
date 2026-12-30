@@ -175,6 +175,7 @@ func chatDaysDeleteKept(ctx context.Context, chatID int64) error {
 		today := dayDateOf(chatDaysNow(), loc)
 		keys := []string{
 			chatDaysKey(chatID, "n"), chatDaysKey(chatID, "cd"), chatDaysKey(chatID, "last"), chatDaysKey(chatID, "skip"),
+			chatDaysKey(chatID, planSendKey),
 		}
 		for i := -1; i <= chatDaysBack+1; i++ {
 			date := dayShift(today, -i)

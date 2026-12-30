@@ -253,6 +253,8 @@ type dayRequest struct {
 	people   []int64
 	numbered map[string]string
 	writer   chatprompt.DayWriter
+	// plans is nil while Group plans are off: then nothing about them is asked or changed.
+	plans *dayPlans
 }
 
 // request numbers the people and lines: earlier notes first, then the messages and the bot's lines in the
@@ -407,6 +409,7 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 	}
 
 	r := j.request(j.ctx, in.date, notes, members, own, botIDs)
+	j.addPlans(&r)
 	answer, out := j.ask(provider, model, in.closing, r)
 	if out != dayWritten {
 		return out
@@ -420,14 +423,18 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 	if !in.closing {
 		mood = ""
 	}
-	return j.store(in, covered, mood, points, start)
+	out = j.store(in, covered, mood, points, start)
+	if out == dayWritten {
+		j.syncPlans(r, answer, kept, start)
+	}
+	return out
 }
 
 // ask sends the request. Only an answer that can be read is dayWritten.
 func (j *dayJob) ask(provider, model string, closing bool, r dayRequest) (chatprompt.DayAnswer, dayOutcome) {
-	static, most := chatprompt.DayNotesStatic(false), chatprompt.DayNotesMaxPoints
+	static, most := chatprompt.DayNotesStatic(r.plans != nil), chatprompt.DayNotesMaxPoints
 	if closing {
-		static, most = chatprompt.DayCloseStatic(false), chatprompt.DayMaxPoints
+		static, most = chatprompt.DayCloseStatic(r.plans != nil), chatprompt.DayMaxPoints
 	}
 	ctx, cancel := context.WithTimeout(j.ctx, chatDaysCallTimeout)
 	defer cancel()
@@ -444,7 +451,7 @@ func (j *dayJob) ask(provider, model string, closing bool, r dayRequest) (chatpr
 		log.WithFields(fields).Debugf("[Chat] a day could not be written: %s", chatErrorClass(err))
 		return chatprompt.DayAnswer{}, dayFailed
 	}
-	parsed, ok := chatprompt.ParseDayJSON(answer.Text, len(r.writer.Items), len(r.writer.People), most)
+	parsed, ok := chatprompt.ParseDayJSON(answer.Text, len(r.writer.Items), len(r.writer.People), most, r.openPlanNumbers()...)
 	if answer.Outcome == chatRefused || !ok {
 		showsUpCount(&chatDaysFailedCount, "days", "failed")
 		log.WithFields(fields).Debug("[Chat] a day's answer was refused or could not be read")

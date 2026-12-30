@@ -5104,6 +5104,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   messages self-destruct (P61-14). The point is checked again before the call and before the send (switches, still stored,
   forgotten, opted out, `/aiforget`); one removed stays offered. Without mood and point the request is byte for byte as before
   (`TestRitualUnchanged`).
+- Group plans (`chat_days_plans.go`, `chat_plan_worker.go`, `db/groupplan`). While `presence.PlansEnabled`, the writer is shown the open
+  plans and its answer is the whole list, synced only after a won write: no list or an unreadable entry changes nothing; a plan left out
+  was called off unless its day has passed; a new one needs 2 members, a date from today to 60 days on and no member's name; 5 at most,
+  open ones first. After `Sync` the members and messages taken back since the call began are removed again. The worker runs on the
+  follow-up loop's tick (the follow-ups' window, day cap, gap and job bounds; budgets `plan:b`): a line before (never over 1 hour late,
+  then skipped) and one the day after (dropped 2 days late), `Take` before the send, no reply target, no sound. `Untake` only after a
+  send Telegram surely did not get, after reading switches and marks again, and only while the Redis `days:plan:send` note this claim
+  set still stands (a wipe of the memory deletes it). Shutdown: counted in `chatJobs`, cut by `chatContext()`, no new drain.
 - Removing from the daily memory (`chat_days_forget.go`): whatever removes something a member said or the AI kept must
   go through `chatDaysForgetMember` (`/forgetme`, a seen leave) or `chatDaysForgetMessages` (`/aiforget`, and
   `chatForgetModerated` for every deletion the bot makes). Each store is tried whatever failed before, on 5 seconds of

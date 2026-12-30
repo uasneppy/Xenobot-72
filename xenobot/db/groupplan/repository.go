@@ -455,3 +455,10 @@ func DeleteChatTx(tx *gorm.DB, chatID int64) error {
 	}
 	return nil
 }
+
+// Delete removes one plan of the chat, in any state.
+func Delete(ctx context.Context, chatID, id int64) error {
+	return write(ctx, "delete a plan", chatID, func(tx *gorm.DB) error {
+		return tx.Where("id = ? AND chat_id = ?", id, chatID).Delete(&models.ChatPlan{}).Error
+	})
+}
