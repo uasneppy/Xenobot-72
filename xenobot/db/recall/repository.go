@@ -149,6 +149,44 @@ func chunkOf(r models.ChatRecallChunk) Chunk {
 	}
 }
 
+// Holding returns the chat's chunks that carry messageID, without their embeddings.
+func Holding(ctx context.Context, chatID, messageID int64) ([]Chunk, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read recall chunks")
+	}
+	var rows []models.ChatRecallChunk
+	err := db.DB.WithContext(ctx).Select("id", "msg_ids", "text").
+		Where("chat_id = ? AND first_msg_id <= ? AND last_msg_id >= ?", chatID, messageID, messageID).
+		Find(&rows).Error
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the recall chunks of chat %d", chatID)
+	}
+	out := make([]Chunk, 0, len(rows))
+	for _, r := range rows {
+		if c := chunkOf(r); slices.Contains(c.MsgIDs, messageID) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// ReplaceText writes a chunk's new text while it still holds old, keeping the embedding. It reports
+// whether it wrote; a chunk that changed or went away meanwhile is left alone.
+func ReplaceText(ctx context.Context, chatID, id int64, old, text string) (bool, error) {
+	if text == "" || utf8.RuneCountInString(text) > MaxTextRunes {
+		return false, ErrInvalidChunk
+	}
+	if db.DB == nil {
+		return false, xenoerrors.Wrap(errNoDatabase, "update recall chunk")
+	}
+	res := db.DB.WithContext(ctx).Model(&models.ChatRecallChunk{}).
+		Where("chat_id = ? AND id = ? AND text = ?", chatID, id, old).Update("text", text)
+	if res.Error != nil {
+		return false, xenoerrors.Wrapf(res.Error, "update the recall chunk %d of chat %d", id, chatID)
+	}
+	return res.RowsAffected == 1, nil
+}
+
 // DeleteByID removes one chunk of the chat.
 func DeleteByID(ctx context.Context, chatID, id int64) error {
 	if db.DB == nil {
