@@ -806,8 +806,9 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	}
 	lore := chatLoreFor(ctx, job.chatID)
 	summary := chatSummaryFor(ctx, job.chatID, job.threadID)
+	days := chatDaysFor(ctx, job.chatID, job.provider, "")
 	wrapUser := func(body string) string {
-		user := chatprompt.ClockLine(now) + chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
+		user := chatprompt.ClockLine(now) + chatprompt.TodayNotesSection(days.Today) + chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
 		if dropNote := chatprompt.ChimeMediaDropNote(job.dropMoods); dropNote != "" {
 			user += "\n\n" + dropNote
 		}
@@ -824,7 +825,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
 		MaxTokens:  chatprompt.ChimeMaxTokens,
-		Background: chatBackgroundOf(summary, lore, job.lorebookAlways),
+		Background: chatBackgroundOf(days.View, summary, lore, job.lorebookAlways),
 	}
 	if job.media != nil {
 		contextLines, sender := chatprompt.ConversationLines(before, trigger.At), cmp.Or(trigger.Label, trigger.Name)

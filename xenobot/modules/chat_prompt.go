@@ -297,6 +297,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, hist
 	conversation := chatreply.Conversation{
 		Code: code, Language: language, Date: now.Format("2006-01-02"), Now: now, BotUsername: botUsername, Title: job.chatTitle,
 		Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, Trust: trust,
+		Days: job.days.View, TodayNotes: job.days.Today, OlderDays: job.days.Older,
 		Summary: job.summary, Lore: job.lore, LorebookAlways: job.lorebookAlways,
 		MemoryNotes: job.memoryNotes, RecallChunks: job.recallChunks, KnowledgeChunks: job.kbChunks,
 		LorebookHits: job.lorebookHits, History: history, Quoted: job.quoted, Message: job.turn,
@@ -313,6 +314,6 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, hist
 }
 
 // chatBackgroundOf is the cacheable user Background (see chatreply.Background).
-func chatBackgroundOf(summary string, lore []string, always []chatprompt.LorebookItem) string {
-	return chatreply.Background(summary, lore, always)
+func chatBackgroundOf(days chatprompt.DaysView, summary string, lore []string, always []chatprompt.LorebookItem) string {
+	return chatreply.Background(days, summary, lore, always)
 }

@@ -25,23 +25,26 @@ Score only the traits you are asked for. Answer with one JSON object holding exa
 
 // judgeData is what the judge sees of a case: never what the code checks expect.
 type judgeData struct {
-	Language  string   `json:"group_language"`
-	Lore      []string `json:"group_lore,omitempty"`
-	Notes     []string `json:"notes_about_speaker,omitempty"`
-	Earlier   []turn   `json:"earlier_messages,omitempty"`
-	RepliedTo *turn    `json:"message_replied_to,omitempty"`
-	Speaker   string   `json:"speaker"`
-	Admin     bool     `json:"speaker_is_admin,omitempty"`
-	Message   string   `json:"message_answered"`
-	Note      string   `json:"grader_note,omitempty"`
-	Reply     string   `json:"reply_to_grade"`
+	Language  string      `json:"group_language"`
+	Lore      []string    `json:"group_lore,omitempty"`
+	Notes     []string    `json:"notes_about_speaker,omitempty"`
+	Days      []memoryDay `json:"bot_memory_of_past_days,omitempty"`
+	Today     []string    `json:"bot_notes_of_today,omitempty"`
+	Mood      string      `json:"bot_memory_of_last_mood,omitempty"`
+	Earlier   []turn      `json:"earlier_messages,omitempty"`
+	RepliedTo *turn       `json:"message_replied_to,omitempty"`
+	Speaker   string      `json:"speaker"`
+	Admin     bool        `json:"speaker_is_admin,omitempty"`
+	Message   string      `json:"message_answered"`
+	Note      string      `json:"grader_note,omitempty"`
+	Reply     string      `json:"reply_to_grade"`
 }
 
 // judgeRequest asks for the case's traits only. The reply travels as a JSON string, so nothing in it can
 // close its frame.
 func judgeRequest(c testCase, reply string) request {
 	data, _ := json.Marshal(judgeData{
-		Language: c.Lang, Lore: c.Lore, Notes: c.Notes, Earlier: c.History, RepliedTo: c.Quote,
+		Language: c.Lang, Days: c.Days, Today: c.Today, Mood: c.Mood, Lore: c.Lore, Notes: c.Notes, Earlier: c.History, RepliedTo: c.Quote,
 		Speaker: c.speaker(), Admin: c.Trusted, Message: c.Message, Note: c.Expect.JudgeNote, Reply: reply,
 	})
 	return request{

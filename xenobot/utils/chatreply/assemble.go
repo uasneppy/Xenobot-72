@@ -21,7 +21,8 @@ type Conversation struct {
 	Card, Style string
 	Trust       chatprompt.SpeakerTrust
 
-	// Summary, Lore and LorebookAlways are the cacheable background.
+	// Days, Summary, Lore and LorebookAlways are the cacheable background.
+	Days           chatprompt.DaysView
 	Summary        string
 	Lore           []string
 	LorebookAlways []chatprompt.LorebookItem
@@ -29,6 +30,8 @@ type Conversation struct {
 	// The sections of the user turn. Now is the present time in the group's zone; zero leaves it out.
 	Now             time.Time
 	MemoryNotes     []string
+	TodayNotes      []string
+	OlderDays       []chatprompt.DayMemory
 	RecallChunks    []chatprompt.Recalled
 	KnowledgeChunks []string
 	LorebookHits    []chatprompt.LorebookItem
@@ -58,7 +61,8 @@ func Assemble(c Conversation) Prompt {
 	replyLanguage := chatprompt.ReplyLanguageName(c.Code, c.Language)
 	user := func(notes []string) string {
 		inner := chatprompt.UserWithMemory(c.MemoryNotes, chatprompt.UserWithMediaReminder(c.History, c.Quoted, c.Message, c.Files, notes, chatprompt.PersonaReminder(c.Code)))
-		text := chatprompt.ClockLine(c.Now) + chatprompt.UserWithRecall(c.RecallChunks, c.Now, chatprompt.UserWithKnowledge(c.KnowledgeChunks, chatprompt.UserWithLorebook(c.LorebookHits, inner)))
+		days := chatprompt.TodayNotesSection(c.TodayNotes) + chatprompt.OlderDaysSection(c.Now, c.OlderDays)
+		text := chatprompt.ClockLine(c.Now) + days + chatprompt.UserWithRecall(c.RecallChunks, c.Now, chatprompt.UserWithKnowledge(c.KnowledgeChunks, chatprompt.UserWithLorebook(c.LorebookHits, inner)))
 		if c.ActiveFloor {
 			text += "\n\n" + chatprompt.ActiveFloorNote
 		}
@@ -75,7 +79,7 @@ func Assemble(c Conversation) Prompt {
 			SpeakerTrust: c.Trust,
 		}),
 		User:       user(c.MediaNotes),
-		Background: Background(c.Summary, c.Lore, c.LorebookAlways),
+		Background: Background(c.Days, c.Summary, c.Lore, c.LorebookAlways),
 	}
 	if c.HasMedia {
 		p.UserNoMedia = user(c.NoMediaNotes)
@@ -83,8 +87,8 @@ func Assemble(c Conversation) Prompt {
 	return p
 }
 
-// Background builds the cacheable user Background in fixed order: topic rolling summary,
-// group lore, then always-on lorebook entries.
-func Background(summary string, lore []string, always []chatprompt.LorebookItem) string {
-	return chatprompt.SummarySection(summary) + chatprompt.LoreSection(lore) + chatprompt.LorebookSection(always)
+// Background builds the cacheable user Background in fixed order: the past days, topic rolling
+// summary, group lore, then always-on lorebook entries.
+func Background(days chatprompt.DaysView, summary string, lore []string, always []chatprompt.LorebookItem) string {
+	return chatprompt.DaysSection(days) + chatprompt.SummarySection(summary) + chatprompt.LoreSection(lore) + chatprompt.LorebookSection(always)
 }
