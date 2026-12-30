@@ -739,3 +739,18 @@ func TestSettingsDaysFailedDelete(t *testing.T) {
 	env.tapKey(m, "settings_btn_days_memory")
 	env.has(m, "settings_days_card", "settings_days_card_back")
 }
+
+// The same after a Conversations switch: that page says what stayed.
+func TestSettingsDaysFailedDeleteFromChat(t *testing.T) {
+	env := newSettingsDaysEnv(t, true)
+	env.daysOn(chatconv.ProviderAnthropic)
+	env.day(env.chat.Id, models.ChatDayDay, "2026-12-27", 1, "one")
+	chatSwap(t, &chatDaysDeleteChat, func(context.Context, int64) error { return errors.New("down") })
+	m := settingsListOpenMenuPage(env.settingsListEnv, env.chat, env.owner, settingsPageChat)
+	m.press("a", settingsActToggle, "p", settingsPageChat, "t", settingsChatControlLog, "v", "0")
+	env.tapKey(m, "settings_btn_yes")
+	env.has(m, "settings_days_delete_failed", "settings_days_off_stored")
+	if env.conv().LogEnabled || len(env.kinds()) != 1 {
+		t.Fatalf("log %v, rows %v", env.conv().LogEnabled, env.kinds())
+	}
+}

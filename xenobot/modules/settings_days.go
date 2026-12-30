@@ -313,16 +313,17 @@ func settingsDaysNeeds(chatID int64, s settingsDaysState) string {
 }
 
 func settingsDaysSetMemory(p *settingsPress) *settingsScreen {
-	s, err := settingsDaysReadState(p.group.Id)
-	if err != nil {
-		return settingsDaysFailed(p, "reading the Days page", err)
-	}
+	// Off reads nothing but what it would delete, so that it always works.
 	if p.fields["v"] == "0" {
 		days, stored, err := settingsDaysHeld(p.group.Id)
 		if err == nil && !stored {
 			return settingsDaysApplyMemory(p, false)
 		}
 		return settingsDaysDeleteCard(p, settingsDaysKindOff, "settings_days_card_off", days)
+	}
+	s, err := settingsDaysReadState(p.group.Id)
+	if err != nil {
+		return settingsDaysFailed(p, "reading the Days page", err)
 	}
 	if key := settingsDaysNeeds(p.group.Id, s); key != "" {
 		return settingsDaysRefuse(p, key)
@@ -448,15 +449,19 @@ func settingsDaysLog(p *settingsPress, key string, value func(logView) string) {
 func settingsDaysSetSwitch(p *settingsPress, isOn func(presence.Settings) bool, needs func(settingsDaysState) string,
 	apply func(context.Context, int64, bool, int64) presenceApplyResult,
 ) *settingsScreen {
-	s, err := settingsDaysReadState(p.group.Id)
+	pres, err := settingsPresenceReadSettings(p.group.Id)
 	if err != nil {
 		return settingsDaysFailed(p, "reading the Days page", err)
 	}
 	on := p.fields["v"] == "1"
-	if isOn(s.pres) == on {
+	if isOn(pres) == on {
 		return settingsDaysRedraw(p, "")
 	}
 	if on {
+		s, err := settingsDaysReadState(p.group.Id)
+		if err != nil {
+			return settingsDaysFailed(p, "reading the Days page", err)
+		}
 		if key := needs(s); key != "" {
 			return settingsDaysRefuse(p, key)
 		}

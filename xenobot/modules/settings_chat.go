@@ -610,7 +610,18 @@ var settingsChatOffApply = map[string]func(ctx context.Context, chatID, by int64
 func settingsChatApplyOff(p *settingsPress, control string) *settingsScreen {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
-	return settingsChatFromResult(p, settingsChatOffApply[control](ctx, p.group.Id, p.query.From.Id))
+	result := settingsChatOffApply[control](ctx, p.group.Id, p.query.From.Id)
+	// A switch that went off while the deletion failed leaves days behind, and the page says so.
+	if result.Outcome != chatApplied {
+		if days, stored, err := settingsDaysHeld(p.group.Id); err == nil && stored {
+			text := settingsText(p.tr, "settings_days_delete_failed")
+			if days > 0 {
+				text += " " + settingsText(p.tr, "settings_days_off_stored", i18n.TranslationParams{"count": days})
+			}
+			return settingsChatRedraw(p, settingsNoticeWarn(text))
+		}
+	}
+	return settingsChatFromResult(p, result)
 }
 
 // settingsChatTurnOff turns a switch off with one tap, or first asks when the daily memory holds something
