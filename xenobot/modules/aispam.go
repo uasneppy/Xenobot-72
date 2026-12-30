@@ -600,11 +600,15 @@ func (t aispamTask) askRaid() {
 // aispamDelete is a deletion of the text filter. verdict is nil for a text marked as spam.
 func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	aispamDeleted.Add(1)
-	removed := aispamRemoveRetrying(aispamContext(), task)
-
-	if verdict != nil && removed.confirmed {
-		aispamMirrorDeletion(task, verdict)
-	}
+	aispamRemoveRetrying(aispamContext(), &aispamInFlight, task, func(removed modRemoval) {
+		if verdict != nil && removed.confirmed {
+			aispamMirrorDeletion(task, verdict)
+		}
+		if !task.markOnly {
+			aispamDeleteRefused(aispamContext(), task, removed.err)
+		}
+		aispamReportRemoval(aispamContext(), task, removed)
+	})
 
 	// D-03, D-19: every delete verdict, from any account, is also one item of the AI burst
 	// counter; a keep verdict never is. This only counts: the deletion above is the only
@@ -612,19 +616,51 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	// there was no verdict.
 	if !task.markOnly {
 		raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
-		aispamDeleteRefused(aispamContext(), task, removed.err)
 	}
-
-	aispamReportRemoval(aispamContext(), task, removed)
 }
 
 // aispamDeleteAttempts is how often the filter asks for one removal, and aispamDeleteBudget how long
-// its pauses between the attempts may keep a worker.
+// its pauses between the attempts may last in all.
 const (
 	aispamDeleteAttempts = 3
 	aispamDeleteMaxLimit = 30 * time.Second
 	aispamDeleteBudget   = 35 * time.Second
 )
+
+// aispamRetryLimit is how many removals may wait for another attempt at once, and aispamRetryChatLimit
+// how many of them of one group, so that one group cannot take them all. Variables only so a test can
+// make them small.
+var (
+	aispamRetryLimit     = 64
+	aispamRetryChatLimit = 16
+)
+
+// aispamRetrying counts the removals waiting for another attempt.
+var aispamRetrying = struct {
+	mu    sync.Mutex
+	total int
+	chats map[int64]int
+}{chats: map[int64]int{}}
+
+func aispamRetryTake(chatID int64) bool {
+	aispamRetrying.mu.Lock()
+	defer aispamRetrying.mu.Unlock()
+	if aispamRetrying.total >= aispamRetryLimit || aispamRetrying.chats[chatID] >= aispamRetryChatLimit {
+		return false
+	}
+	aispamRetrying.total++
+	aispamRetrying.chats[chatID]++
+	return true
+}
+
+func aispamRetryGiveBack(chatID int64) {
+	aispamRetrying.mu.Lock()
+	defer aispamRetrying.mu.Unlock()
+	aispamRetrying.total--
+	if aispamRetrying.chats[chatID]--; aispamRetrying.chats[chatID] == 0 {
+		delete(aispamRetrying.chats, chatID)
+	}
+}
 
 // aispamRetryWait pauses between two attempts and reports false when ctx ended first. A variable only
 // so a test can record the pauses.
@@ -643,60 +679,122 @@ var aispamRetryWait = func(ctx context.Context, d time.Duration) bool {
 type aispamDeletion struct {
 	// ctx ends the pauses at shutdown; without one every call is made once.
 	ctx      context.Context
+	chatID   int64
 	started  time.Time
 	waited   time.Duration
 	attempts int
 	// lost says an attempt got no usable answer, so Telegram may have deleted the message all the same.
 	lost bool
+	// pending is the pause before the next pass when a call failed in a way that may pass, else 0.
+	// slot says this removal holds one of the places of aispamRetrying, and err is that failure.
+	pending time.Duration
+	slot    bool
+	err     error
 }
 
-// try makes the call, and again after a rate limit, a server error or a lost answer: after Telegram's
-// retry_after for a limit of at most 30 seconds, after 1 and 3 seconds otherwise. A refusal is final.
+// try makes the call once. After a rate limit, a server error or a lost answer it sets the pause
+// before another pass: Telegram's retry_after for a limit of at most 30 seconds, 1 and then 3 seconds
+// otherwise. A refusal is final. It never waits itself.
 func (d *aispamDeletion) try(call func() error) error {
 	if d.started.IsZero() {
 		d.started = time.Now()
 	}
-	for {
-		err := call()
-		d.attempts++
-		if err == nil || isTelegramClientError(err) {
-			return err
-		}
-		if !followupIsTooManyRequests(err) {
-			d.lost = true
-		}
-		if d.ctx == nil || d.attempts >= aispamDeleteAttempts || d.ctx.Err() != nil {
-			return err
-		}
-		wait := time.Second
-		if d.attempts > 1 {
-			wait = 3 * time.Second
-		}
-		var tgErr *gotgbot.TelegramError
-		if errors.As(err, &tgErr) && tgErr.ResponseParams != nil && tgErr.ResponseParams.RetryAfter > 0 {
-			wait = time.Duration(tgErr.ResponseParams.RetryAfter) * time.Second
-		}
-		if wait > aispamDeleteMaxLimit || max(time.Since(d.started), d.waited)+wait > aispamDeleteBudget ||
-			!aispamRetryWait(d.ctx, wait) {
-			return err
-		}
-		d.waited += wait
+	err := call()
+	d.attempts++
+	if err == nil || isTelegramClientError(err) {
+		return err
 	}
+	if !followupIsTooManyRequests(err) {
+		d.lost = true
+	}
+	if d.ctx == nil || d.attempts >= aispamDeleteAttempts || d.ctx.Err() != nil {
+		return err
+	}
+	wait := time.Second
+	if d.attempts > 1 {
+		wait = 3 * time.Second
+	}
+	var tgErr *gotgbot.TelegramError
+	if errors.As(err, &tgErr) && tgErr.ResponseParams != nil && tgErr.ResponseParams.RetryAfter > 0 {
+		wait = time.Duration(tgErr.ResponseParams.RetryAfter) * time.Second
+	}
+	if wait > aispamDeleteMaxLimit || max(time.Since(d.started), d.waited)+wait > aispamDeleteBudget {
+		return err
+	}
+	if !d.slot {
+		if d.slot = aispamRetryTake(d.chatID); !d.slot {
+			return err
+		}
+	}
+	d.pending, d.err = wait, err
+	return err
 }
 
 // aispamRemove deletes a message an AI verdict judged as spam, with its album, and keeps it out of
 // the conversation's stores. It is the one removal of the text check and the picture check, and it
 // reads task's bot, chatID, messageID, userID and itemKey. It asks once: an admin is waiting for the
 // answer. A worker uses aispamRemoveRetrying.
-func aispamRemove(task aispamTask) modRemoval { return aispamRemoveWith(task, &aispamDeletion{}) }
-
-// aispamRemoveRetrying is aispamRemove for the filter's own deletions, which are tried again after a
-// failure that may pass (aispamDeletion). ctx is the worker's pool context.
-func aispamRemoveRetrying(ctx context.Context, task aispamTask) modRemoval {
-	return aispamRemoveWith(task, &aispamDeletion{ctx: ctx})
+func aispamRemove(task aispamTask) modRemoval {
+	removed := aispamRemovePass(task, &aispamDeletion{})
+	aispamRemoveEnd(task, removed)
+	return removed
 }
 
-func aispamRemoveWith(task aispamTask, deletion *aispamDeletion) modRemoval {
+// aispamRemoveRetrying is aispamRemove for the filter's own deletions, which are tried again after a
+// failure that may pass. ctx is the worker's pool context and tracker what its drain waits for. done
+// gets the final result: on this goroutine when the first attempt settles it, else on one of its own,
+// so that one group's rate limit does not keep a worker from the other groups' messages.
+func aispamRemoveRetrying(
+	ctx context.Context, tracker *raidPostTracker, task aispamTask, done func(modRemoval),
+) {
+	deletion := &aispamDeletion{ctx: ctx, chatID: task.chatID}
+	removed := aispamRemovePass(task, deletion)
+	if deletion.pending == 0 {
+		aispamRemoveEnd(task, removed)
+		done(removed)
+		return
+	}
+	tracker.start()
+	go aispamRetryProcess(tracker, task, deletion, removed, done)
+}
+
+// aispamRetryProcess is what the goroutine of a pending removal runs. It is a variable, as the pools'
+// jobs are, so that a reply behind it is not one a command handler's goroutine could send.
+var aispamRetryProcess = aispamRetryRemoval
+
+// aispamRetryRemoval makes the remaining attempts of a removal and then does what depends on it. A
+// shutdown ends the pause, and the removal with it.
+func aispamRetryRemoval(
+	tracker *raidPostTracker, task aispamTask, deletion *aispamDeletion, removed modRemoval, done func(modRemoval),
+) {
+	defer tracker.finish()
+	defer error_handling.RecoverFromPanic("aispamRetryRemoval", "aispam")
+	defer aispamRetryGiveBack(task.chatID)
+
+	for deletion.pending > 0 && aispamRetryWait(deletion.ctx, deletion.pending) {
+		deletion.waited += deletion.pending
+		removed = aispamRemovePass(task, deletion)
+	}
+	aispamRemoveEnd(task, removed)
+	done(removed)
+}
+
+// aispamRemoveEnd says that a removal failed for good, and has the next edit judged again.
+func aispamRemoveEnd(task aispamTask, removed modRemoval) {
+	if removed.gone {
+		return
+	}
+	log.WithFields(log.Fields{
+		"chat_id":    task.chatID,
+		"user_id":    task.userID,
+		"message_id": task.messageID,
+	}).Warnf("[AISpam] failed to delete a message flagged as spam: %s", forwardBlockErrClass(removed.err))
+	modViewForget(task.chatID, task.messageID)
+}
+
+// aispamRemovePass is one attempt at the removal.
+func aispamRemovePass(task aispamTask, deletion *aispamDeletion) modRemoval {
+	deletion.pending = 0
 	// Tolerates an already-deleted message, so racing another watcher is fine.
 	group, album := strings.CutPrefix(task.itemKey, "g:")
 	if !album {
@@ -705,6 +803,10 @@ func aispamRemoveWith(task aispamTask, deletion *aispamDeletion) modRemoval {
 	removed := modRemoveModerated(task.bot,
 		modItem{chatID: task.chatID, msgID: task.messageID, senderID: task.userID, group: group, try: deletion.try},
 		func() (bool, bool, error) {
+			// The album's call is to be made again: the one message waits for it.
+			if deletion.pending > 0 {
+				return false, false, deletion.err
+			}
 			// The error stays: it may say that the right to delete is missing (aispamDeleteRefused).
 			err := deletion.try(func() error {
 				_, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
@@ -719,15 +821,6 @@ func aispamRemoveWith(task aispamTask, deletion *aispamDeletion) modRemoval {
 	// Gone because the repeat rule took it first: the verdict still gets its record.
 	if removed.gone && !removed.confirmed && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
 		removed.confirmed, removed.first = true, true
-	}
-	if !removed.gone {
-		log.WithFields(log.Fields{
-			"chat_id":    task.chatID,
-			"user_id":    task.userID,
-			"message_id": task.messageID,
-		}).Warnf("[AISpam] failed to delete a message flagged as spam: %s", forwardBlockErrClass(removed.err))
-		// The next edit is judged again.
-		modViewForget(task.chatID, task.messageID)
 	}
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
 	if removed.gone {

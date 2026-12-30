@@ -289,8 +289,8 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 // raidAIApplyImageVerdict acts on one image verdict: it deletes the picture when the picture switch
 // asked and the verdict reaches the higher of the group's image bar and aispamPictureBar (in practice
 // it records that instead), and counts a spam verdict toward the lockdown when the raid trigger asked.
-// It reports whether it removed, and whether the album needs no further look: its deletion is
-// confirmed, practice posted it, or it was spam for the only trigger that asked.
+// It reports whether it removes, and whether the album needs no further look: practice posted it, or
+// it was spam for the only trigger that asked. A confirmed deletion settles the album itself.
 func raidAIApplyImageVerdict(
 	ctx context.Context, job raidAIJob, result raidAIImageResult, fields log.Fields,
 ) (remove, settled bool) {
@@ -322,10 +322,15 @@ func raidAIApplyImageVerdict(
 		view: job.view, fingerprint: spamFingerprint(job.view), repeatOn: job.repeatOn,
 		category: modrecords.CategoryPicture, certainty: aispamCertainty(result.probability, max(bar, aispamPictureBar)),
 	}
-	var removed modRemoval
 	if remove {
-		removed = aispamRemoveRetrying(ctx, task)
-		aispamDeleteRefused(ctx, task, removed.err)
+		// What depends on the deletion happens when it is settled, which may be after this job.
+		aispamRemoveRetrying(ctx, &raidAIJobs, task, func(removed modRemoval) {
+			aispamDeleteRefused(ctx, task, removed.err)
+			if removed.confirmed {
+				raidAIAlbumSettle(raidRedis(), job)
+			}
+			aispamReportRemoval(ctx, task, removed)
+		})
 	}
 	if mode == aispam.ModePractice {
 		// Judged and recorded: an edit that keeps this picture needs no second look.
@@ -341,10 +346,7 @@ func raidAIApplyImageVerdict(
 	if !job.noRaid {
 		raidAIRecordVerdict(job.bot, job.chat, job.userID, job.itemKey)
 	}
-	if remove {
-		aispamReportRemoval(ctx, task, removed)
-	}
-	return remove, removed.confirmed || mode == aispam.ModePractice || !job.deletePicture
+	return remove, mode == aispam.ModePractice || !job.deletePicture
 }
 
 // raidAIPictureStillDue is asked right before a picture is deleted, because the check took a while:
