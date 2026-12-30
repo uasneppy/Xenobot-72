@@ -157,8 +157,10 @@ func (r *racerClient) RequestWithContext(ctx context.Context, token, method stri
 // outcomeRace joins iterations fresh members and, for each, starts the timeout of the
 // attempt on timer and the member's verify on checker at the same moment. Whatever the
 // interleaving, exactly one of two things must have happened to each member: they passed and
-// were unmuted once with nobody kicked, or they were kicked once and the check answered
-// expired with the action (CAPT-07, D-16).
+// were unmuted once with nobody kicked, or they were kicked once and never unmuted
+// (CAPT-07, D-16). The check then answers expired with the action, or, when it read the member
+// after the timeout claimed the attempt and before the kick landed, invalid with no action:
+// nobody still in the group is told that they were removed (C5).
 func outcomeRace(t *testing.T, env *captchaWebEnv, timer, checker *outcomeReplica, iterations int) {
 	t.Helper()
 	clients := []*moduleBotClient{env.client}
@@ -181,7 +183,7 @@ func outcomeRace(t *testing.T, env *captchaWebEnv, timer, checker *outcomeReplic
 		}
 	}
 
-	var passed, expired int
+	var passed, expired, spared int
 	for i := 0; i < iterations; i++ {
 		member := gotgbot.User{Id: int64(6000 + i), FirstName: "Racer"}
 		token := env.join(member)
@@ -238,14 +240,20 @@ func outcomeRace(t *testing.T, env *captchaWebEnv, timer, checker *outcomeReplic
 				t.Fatalf("iteration %d: expired, but status %d, action %q, kicks %d, unmutes %d, timeout claimed %v; want 200, kick, 1, 0, true",
 					i, status, answer.Action, kicks, unmutes, timerWon)
 			}
+		case answer.Result == captchaweb.ResultInvalid:
+			spared++
+			if status != http.StatusOK || answer.Action != "" || kicks != 1 || unmutes != 0 || !timerWon {
+				t.Fatalf("iteration %d: invalid, but status %d, action %q, kicks %d, unmutes %d, timeout claimed %v; want 200, none, 1, 0, true",
+					i, status, answer.Action, kicks, unmutes, timerWon)
+			}
 		default:
-			t.Fatalf("iteration %d: verify = %d %+v, want passed or expired", i, status, answer)
+			t.Fatalf("iteration %d: verify = %d %+v, want passed, expired or invalid", i, status, answer)
 		}
 		if env.attemptRow(member.Id) != nil {
 			t.Fatalf("iteration %d: the attempt row survived", i)
 		}
 	}
-	t.Logf("%d passed, %d expired out of %d", passed, expired, iterations)
+	t.Logf("%d passed, %d expired, %d invalid out of %d", passed, expired, spared, iterations)
 }
 
 // withCaptchaLifecycleForTest runs the captcha lifecycle's task bookkeeping for the test and
