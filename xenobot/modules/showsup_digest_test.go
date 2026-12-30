@@ -387,6 +387,11 @@ func TestShowsUpDigestRetries(t *testing.T) {
 				calls := arrange(env)
 				env.cycle()
 				wantWaiting(t, env, calls)
+				// A pause and a spent budget cost no try; a failed call does.
+				tries, _ := env.mr.Get(showsUpRitualTryKey(env.chatID, chatDigestKind, "2026-W49"))
+				if want := map[int]string{0: "", 1: "1"}[calls]; tries != want {
+					t.Fatalf("tries = %q, want %q", tries, want)
+				}
 			})
 		}
 	})

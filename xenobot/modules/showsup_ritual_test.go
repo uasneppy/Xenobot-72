@@ -327,25 +327,38 @@ func TestShowsUpRitual(t *testing.T) {
 		}
 	})
 
-	t.Run("a failure gives the claim back, up to three tries a day", func(t *testing.T) {
-		env := newShowsUpRitualEnv(t)
-		chatSwap(t, &chatRitualChatHourlyBudget, 10)
-		env.heard()
-		failedBefore := showsUpRitualFailedCount.Load()
-		boom := errors.New("provider down")
-		env.provider.script(chatAnswerErr(boom), chatAnswerErr(boom), chatAnswerErr(boom), chatAnswerErr(boom))
-		for i := 1; i <= 3; i++ {
+	// minutes runs the loop once a minute for n minutes, Redis keys ageing with the clock, and returns the minutes
+	// in which the provider was called.
+	minutes := func(env *showsUpRitualEnv, n int) []int {
+		var at []int
+		for m := range n {
+			before := len(env.provider.calls())
 			env.cycle()
-			if env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) || env.tries(chatprompt.RitualMorning) != strconv.Itoa(i) {
-				t.Fatalf("try %d: claim held %v, tries %q; want the claim given back and %d tries", i, env.mr.Exists(env.claimKey(chatprompt.RitualMorning)), env.tries(chatprompt.RitualMorning), i)
+			if len(env.provider.calls()) > before {
+				at = append(at, m)
 			}
+			env.mr.FastForward(time.Minute)
 			env.at(env.clock().Add(time.Minute))
 		}
-		env.cycle()
-		env.at(env.clock().Add(time.Minute))
-		env.cycle()
-		if got := len(env.provider.calls()); got != 3 || len(env.lines()) != 0 {
-			t.Fatalf("provider calls %d, lines %d; want 3 tries and nothing sent", got, len(env.lines()))
+		return at
+	}
+	// slot puts the clock, the breaker's one too, at the start of the group's window.
+	slot := func(t *testing.T) *showsUpRitualEnv {
+		env := newShowsUpRitualEnv(t)
+		env.at(showsUpRitualMorningAt(t, env.chatID, "Europe/Kyiv", 2026, time.December, 2, 0))
+		chatSwap(t, &raidNow, env.clock)
+		env.heard()
+		return env
+	}
+
+	t.Run("three failed tries, four minutes apart, then the day is given up", func(t *testing.T) {
+		env := slot(t)
+		failedBefore := showsUpRitualFailedCount.Load()
+		boom := errors.New("provider down")
+		env.provider.script(chatAnswerErr(boom), chatAnswerText(" "), chatAnswerErr(boom), chatAnswerText("Too late."))
+		at := minutes(env, 15)
+		if len(at) != 3 || at[1]-at[0] < 4 || at[2]-at[1] < 4 || len(env.lines()) != 0 {
+			t.Fatalf("calls in minutes %v, lines %d; want 3 tries at least 4 minutes apart", at, len(env.lines()))
 		}
 		if !env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) {
 			t.Fatal("the day's claim is not kept once the tries are used up")
@@ -355,20 +368,43 @@ func TestShowsUpRitual(t *testing.T) {
 		}
 	})
 
-	t.Run("the hourly budget refuses the third call of an hour, which costs a try but no call", func(t *testing.T) {
-		env := newShowsUpRitualEnv(t)
-		env.heard()
-		boom := errors.New("provider down")
-		env.provider.script(chatAnswerErr(boom), chatAnswerErr(boom), chatAnswerText("Good morning."))
-		for range 3 {
-			env.cycle()
-			env.at(env.clock().Add(time.Minute))
+	t.Run("a five minute pause at the slot costs no try, the line goes in the same window", func(t *testing.T) {
+		env := slot(t)
+		chatBreaker(chatconv.ProviderAnthropic).pauseProvider(env.clock(), 5*time.Minute)
+		env.provider.script(chatAnswerText("Good morning."))
+		at := minutes(env, 15)
+		if len(at) != 1 || at[0] < 5 || len(env.lines()) != 1 || env.tries(chatprompt.RitualMorning) != "1" {
+			t.Fatalf("calls in minutes %v, lines %d, tries %q", at, len(env.lines()), env.tries(chatprompt.RitualMorning))
 		}
-		if got := len(env.provider.calls()); got != int(chatRitualChatHourlyBudget) || len(env.lines()) != 0 {
-			t.Fatalf("provider calls %d, lines %d; want %d calls and nothing sent", got, len(env.lines()), chatRitualChatHourlyBudget)
+	})
+
+	t.Run("a spent budget costs no try and gives the claim back", func(t *testing.T) {
+		env := slot(t)
+		prev := chatRitualChatHourlyBudget
+		chatSwap(t, &chatRitualChatHourlyBudget, 0)
+		minutes(env, 5)
+		if env.tries(chatprompt.RitualMorning) != "" || env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) || len(env.provider.calls()) != 0 {
+			t.Fatalf("tries %q, claim held %v", env.tries(chatprompt.RitualMorning), env.mr.Exists(env.claimKey(chatprompt.RitualMorning)))
 		}
-		if env.tries(chatprompt.RitualMorning) != "3" || env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) {
-			t.Fatalf("tries %q, claim held %v; want 3 tries and the claim given back", env.tries(chatprompt.RitualMorning), env.mr.Exists(env.claimKey(chatprompt.RitualMorning)))
+		chatRitualChatHourlyBudget = prev
+		for _, key := range env.mr.Keys() { // The next hour: the refused looks are counted too.
+			if strings.HasPrefix(key, chatKeyPrefix+chatRitualBudgetFamily) {
+				env.mr.Del(key)
+			}
+		}
+		env.cycle()
+		showsUpRitualMu.Lock()
+		showsUpRitualQueued = map[string]struct{}{} // A second replica.
+		showsUpRitualMu.Unlock()
+		env.cycle()
+		if len(env.lines()) != 1 {
+			t.Fatalf("lines = %d, want one", len(env.lines()))
+		}
+	})
+
+	t.Run("an hour's budget holds all three tries", func(t *testing.T) {
+		if chatRitualChatHourlyBudget < int64(showsUpRitualMaxTries)+1 {
+			t.Fatalf("budget %d, tries %d: a digest and a line of one hour need more", chatRitualChatHourlyBudget, showsUpRitualMaxTries)
 		}
 	})
 

@@ -53,6 +53,9 @@ var (
 	// showsUpRitualMaxTries how many times a day a ritual is tried before the day is given up.
 	showsUpRitualClaimTTL = 36 * time.Hour
 	showsUpRitualMaxTries = 3
+	// showsUpRitualRetryWait is how long a failed morning or night try waits for the next one, so that the tries
+	// spread over the window.
+	showsUpRitualRetryWait = 4 * time.Minute
 	// showsUpRitualSeenWithin is how recent a member's message must be, showsUpRitualSeenTTL how long the note of the
 	// newest one lives and showsUpRitualLastTTL how long the time of the last ritual line is kept.
 	showsUpRitualSeenWithin = 24 * time.Hour
@@ -64,7 +67,7 @@ var (
 	showsUpRitualPage = 500
 	// chatRitualChatHourlyBudget is the ritual calls one group may cost in one UTC hour
 	// and chatRitualGlobalHourlyBudget those of the whole bot.
-	chatRitualChatHourlyBudget   int64 = 2
+	chatRitualChatHourlyBudget   int64 = 4
 	chatRitualGlobalHourlyBudget int64 = 300
 	// showsUpRitualOwner, showsUpRitualSwitch, and showsUpRitualClearThread read/heal settings fresh;
 	// variables so tests can inject errors or observe self-healing.
@@ -484,8 +487,8 @@ const (
 	showsUpRitualGiveBack
 	// showsUpRitualKeep: the claim stays (a line sent, an unknown send outcome, the day's tries used up).
 	showsUpRitualKeep
-	// showsUpRitualRetry: a digest try failed; the claim stays for showsUpDigestRetryWait and then the ritual may be
-	// tried again.
+	// showsUpRitualRetry: a try failed; the claim stays for a short wait (showsUpRitualRetryWait, a digest's
+	// showsUpDigestRetryWait) and then the ritual may be tried again.
 	showsUpRitualRetry
 )
 
@@ -519,8 +522,12 @@ func chatRitualProcessTask(task chatRitualTask) {
 	if end == showsUpRitualRetry {
 		record, cancelRecord := showsUpRecordContext(ctx)
 		defer cancelRecord()
-		if err := client.Expire(record, showsUpRitualClaimKey(task.chatID, task.kind, task.day), showsUpDigestRetryWait).Err(); err != nil {
-			log.WithFields(fields).Debugf("[Chat] the digest retry could not be set: %s", chatRedisErrClass(err))
+		wait := showsUpRitualRetryWait
+		if task.isDigest {
+			wait = showsUpDigestRetryWait
+		}
+		if err := client.Expire(record, showsUpRitualClaimKey(task.chatID, task.kind, task.day), wait).Err(); err != nil {
+			log.WithFields(fields).Debugf("[Chat] the ritual retry could not be set: %s", chatRedisErrClass(err))
 		}
 	}
 	if end == showsUpRitualGiveBack {
@@ -586,7 +593,7 @@ func chatRitualWrite(ctx, root context.Context, client *redis.Client, task chatR
 		}
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		chatRitualWarnProvider(task, err)
-		return showsUpRitualGiveBack, "provider error " + chatErrorClass(err)
+		return showsUpRitualRetry, "provider error " + chatErrorClass(err)
 	}
 	text := ""
 	if answer.Outcome != chatRefused {
@@ -594,7 +601,7 @@ func chatRitualWrite(ctx, root context.Context, client *redis.Client, task chatR
 	}
 	if text == "" {
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
-		return showsUpRitualGiveBack, "no line"
+		return showsUpRitualRetry, "no line"
 	}
 	guarded, end, why := chatRitualGuardLine(ctx, root, chatRitualLane, task, conv.Provider, req, text, chatprompt.RitualMaxRunes, nil)
 	if why != "" {
@@ -610,14 +617,9 @@ func chatRitualWrite(ctx, root context.Context, client *redis.Client, task chatR
 	return chatRitualSend(ctx, root, client, task, guarded, day)
 }
 
+// chatRitualPreflight counts a try of the day when a call can be made: a paused breaker or a spent budget costs
+// none, so the next look may still send within the window.
 func chatRitualPreflight(ctx context.Context, client *redis.Client, task chatRitualTask, provider string) (showsUpRitualEnd, string) {
-	if tries, err := showsUpRitualCountTry(ctx, client, task); err != nil {
-		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
-		return showsUpRitualGiveBack, showsUpRitualCountWhy
-	} else if tries > int64(showsUpRitualMaxTries) {
-		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
-		return showsUpRitualKeep, "the day's tries are used up"
-	}
 	if chatBreaker(provider).isPaused(task.chatID, raidNow()) {
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "provider paused"
@@ -626,6 +628,13 @@ func chatRitualPreflight(ctx context.Context, client *redis.Client, task chatRit
 		chatRitualChatHourlyBudget, chatRitualGlobalHourlyBudget) != chatBudgetReserved {
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "budget"
+	}
+	if tries, err := showsUpRitualCountTry(ctx, client, task); err != nil {
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return showsUpRitualGiveBack, showsUpRitualCountWhy
+	} else if tries > int64(showsUpRitualMaxTries) {
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		return showsUpRitualKeep, "the day's tries are used up"
 	}
 	return showsUpRitualKeep, ""
 }
