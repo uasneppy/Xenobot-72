@@ -123,10 +123,11 @@ func (c *dayPlanCheck) addMembers() {
 	}
 }
 
-// doubles reports whether a new plan is one of the open ones again.
-func (c dayPlanCheck) doubles(p groupplan.Plan) bool {
-	return slices.ContainsFunc(c.r.plans.open, func(old groupplan.Plan) bool {
-		return old.Date == p.Date && old.Time == p.Time && strings.EqualFold(old.What, p.What)
+// doubles is the open plan a new entry repeats, or -1.
+func (c dayPlanCheck) doubles(a chatprompt.DayPlan) int {
+	what := chatPlainNames(a.What, c.r.numbered)
+	return slices.IndexFunc(c.r.plans.open, func(old groupplan.Plan) bool {
+		return old.Date == a.Date && old.Time == a.Time && strings.EqualFold(old.What, what)
 	})
 }
 
@@ -137,10 +138,22 @@ func (c dayPlanCheck) list(answer chatprompt.DayAnswer) []groupplan.Plan {
 	open := c.r.plans.open
 	var stay, fresh []groupplan.Plan
 	seen := make([]bool, len(open))
+	named := make([]bool, len(open))
+	for _, a := range answer.Plans {
+		if a.N > 0 {
+			named[a.N-1] = true
+		}
+	}
 	for _, a := range answer.Plans {
 		switch {
 		case a.N == 0:
-			if p, ok := c.added(a); ok && !c.doubles(p) {
+			// An open plan given back without its number stays as it is, unless its number is there too.
+			if i := c.doubles(a); i >= 0 {
+				if !named[i] && !seen[i] {
+					seen[i] = true
+					stay = append(stay, open[i])
+				}
+			} else if p, ok := c.added(a); ok {
 				fresh = append(fresh, p)
 			}
 		case !seen[a.N-1]:

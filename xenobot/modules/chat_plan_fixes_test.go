@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
+
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
@@ -69,6 +71,48 @@ func TestPlanWriterFixes(t *testing.T) {
 	if got = env.open(); len(got) != 1 || !slices.Equal(got[0].Sources, []int64{env.taras}) {
 		t.Fatalf("after an opt-out during the call: %+v", got)
 	}
+}
+
+// An open plan returned without its number stays as it is; with its number too, the numbered entry decides.
+func TestPlanWriterDoubles(t *testing.T) {
+	env := newPlanWriter(t)
+	soon := env.date(-3)
+	entry := func(n int, what string) string { return planEntry(n, what, soon, "20:00", "[1,2]") }
+	env.write("[" + entry(0, "game night") + "]")
+	want := func(why, what string) {
+		t.Helper()
+		if got := planWhats(env.open()); !slices.Equal(got, []string{what}) {
+			t.Errorf("%s: plans = %v, want %q", why, got, what)
+		}
+	}
+
+	env.write("[" + entry(0, "Game Night") + "]")
+	want("without a number only", "game night")
+	env.write("[" + entry(1, "board night") + "," + entry(0, "game night") + "]")
+	want("numbered first", "board night")
+	env.write("[" + entry(0, "board night") + "," + entry(1, "film night") + "]")
+	want("unnumbered first", "film night")
+}
+
+func TestPlanUntakeStaffUnknown(t *testing.T) {
+	env := newPlanLines(t)
+	line := chatAnswerText("<reply>Game night is coming.</reply>")
+	var staffRow *models.StaffGroup
+	chatSwap(t, &presenceStaffLookup, func(int64) *models.StaffGroup { return staffRow })
+	limited := &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests", ResponseParams: &gotgbot.ResponseParameters{RetryAfter: 100}}
+	send := func(during *models.StaffGroup) {
+		staffRow = nil
+		env.seed()
+		env.wrap.mu.Lock()
+		env.wrap.err, env.wrap.hook = limited, func() { staffRow = during }
+		env.wrap.mu.Unlock()
+		env.provider.script(line)
+		env.cycle()
+	}
+	send(presenceUnknownStaffGroup)
+	env.wantRow("429 with an unreadable Staff Group", models.ChatPlanBefore)
+	send(&models.StaffGroup{})
+	env.wantRow("429 in a Staff Group", "")
 }
 
 func TestPlanUserDefangs(t *testing.T) {

@@ -275,13 +275,14 @@ func (r *planRun) checkSelfDestruct() followupVerdict {
 	return followupVerdict{}
 }
 
-// checkSwitches drops the plan of a group whose switches are off, all read fresh.
+// checkSwitches drops the plan of a group whose switches are off, all read fresh. Staff Groups are checkStaff's
+// business: an answer that cannot be read must not delete a plan here.
 func (r *planRun) checkSwitches() followupVerdict {
 	conv, err := chatDaysConvFresh(r.ctx, r.plan.ChatID)
 	if err != nil {
 		return r.later(followupBusyWait, "switches unreadable")
 	}
-	if !chatDaysSwitched(r.plan.ChatID, conv) || !chatProviderConfigured(conv.Provider) {
+	if !chatDaysOwnerOn(conv) || !chatProviderConfigured(conv.Provider) {
 		return followupDropped("daily memory off")
 	}
 	on, err := dayPlansOn(r.ctx, r.plan.ChatID)
