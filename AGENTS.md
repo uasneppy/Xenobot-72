@@ -2316,7 +2316,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `birthday_ambiguous` or `birthday_invalid` (each plus `birthday_usage`) for a date `birthdayParse` refuses. The parser accepts English
     month names and abbreviations always, plus the group language's `birthday_month_<n>` spellings, the connector words `de`, `del` and `of` (dropped before the tokens are counted, so the bot's own `{day} de {month}` and `14 de marzo de 1990` parse, WR-02), `YYYY-MM-DD`, a trailing year (discarded),
     and a numeric day and month only when unambiguous (one part above 12, or both equal); 29 February is accepted and noted
-    (`birthday_set_feb29`). Only month and day are stored (`birthdays.Set`), the reply echoes only the rendered date, never the typed text,
+    (`birthday_set_feb29`). A date saved on its own day once the greeting's moment has come claims the member's year and is answered with
+    `birthday_set_today`, the congratulation itself (`TestBirthdaySetToday`). Only month and day are stored (`birthdays.Set`), the reply echoes only the rendered date, never the typed text,
     the year, a name or an ID, and the reply carries the `bdy|v1` button (Callbacks). The seams are `birthdaySet`, `birthdayGet`,
     `birthdayDelete` and `birthdaySwitch` (`TestBirthdayParse`, `TestBirthdayCommand`).
   - **The greeting (MIL-01, P47-03, P47-04, P47-08):** `showsUpBirthdayOffer` hands a `chatRitualTask` of kind `birthday` to
@@ -3576,7 +3577,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   stall the others. A held chat's calls take no slot. A worker that serves many chats in turn runs under
   `ratelimit.ShortChatWait` (a chat's limit over 1 s fails at once as `ErrChatRateLimited`, which is also an
   `ErrRateLimited`), goes on with the next chat and leaves the held chats out of its next query (`HeldChats`): the
-  lockdown, deletion, follow-up and Shows Up workers, and the federation fan-out, which does the held groups last.
+  lockdown and deletion workers, and the federation fan-out, which does the held groups last. The follow-up, plan and reminder
+  workers run under it too and put it on each row's own context, or it has no effect (`TestWorkersDoNotWaitOutOneChatLimit`).
 - `xenobot:lockdown:recent:<chat>` is the best-effort 10-minute join tracker (`lockdown_recent.go`): a sorted set scored by
   join time in unix milliseconds, written by both group `-7` join handlers (`lockdownOnJoinMember`,
   `lockdownOnJoinMessage`) for every supergroup join before they read the lockdown, whether or not one is active. Join
@@ -5138,8 +5140,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   plans and answers only with new, changed and called-off ones, synced only after a won write: leaving a plan out changes nothing;
   only an entry with `"off": true` and a member's line of that run (no note, no own line) calls one off; a new one needs 2 members, a date from today to 60 days on and no member's name; 5 at most,
   open ones first. After `Sync` the members and messages taken back since the call began are removed again. The worker runs on the
-  follow-up loop's tick (the follow-ups' window, day cap, gap and job bounds; budgets `plan:b`): a line before (never over 1 hour late,
-  then skipped) and one the day after (dropped 2 days late), `Take` before the send, no reply target, no sound. `Untake` only after a
+  follow-up loop's tick (the follow-ups' window, day cap, gap and job bounds; budgets `plan:b`), lines before ahead of lines after
+  (`claimOrder`): a line before (never over `planLate` 2 hours late, under its 3 hour lead, then skipped) and one the day after (dropped 2 days late), `Take` before the send, no reply target, no sound. `Untake` only after a
   send Telegram surely did not get, after reading switches and marks again, and only while the Redis `days:plan:send` note this claim
   set still stands. Delete all of a chat's plans only through `chatDaysDeletePlans` (note first, then rows); a reset or import that
   deletes them in its own transaction calls `chatDaysDropPlanSendNote` before it. Shutdown: counted in `chatJobs`, cut by `chatContext()`, no new drain.
@@ -5151,7 +5153,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a chime-in looks nothing up. It reads while `chatDaysOn`, whether writing is paused or not, once per job, on a context that
   leaves the send its time; a failed read is no days, and only the older lookup may fail alone. An ended date in view with no
   row is "not written down yet" only after the newest closed or deleted date; before it the date is never written (days are
-  written oldest first) and reads "no memory", as do a `daymem.Closed` date and a named older day with no row. It reads the newest 2,000 points and, by date (`daymem.NamedTexts`), what each named
+  written oldest first) and reads "no memory", as do a `daymem.Closed` date and a named older day with no row (not a `ComesSoon` one). It reads the newest 2,000 points and, by date (`daymem.NamedTexts`), what each named
   range holds behind them. The lookup adds up to 7 days within 9,000 characters by `daydate` ranges, taken in turns (each: days sharing
   a word, then nearest to `Near` or spread), and by words (`wordrank.Hit.Recurring`); `lexguard` judges only what is picked;
   only 1,500 characters of the question are searched. A Featherless job sees 2 past days, 8 of today's notes
@@ -7893,6 +7895,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   Xenobot-72 identity is present with no legacy project names; `TestXenopersonaFactSheetMatchesRegistry` in `xenobot/modules` keeps the fact sheet synchronized with `DefaultHelpRegistry()` and `helpers.IsBotCommand`.
 - `xenobot/utils/daydate` (Phase 61, standard library only) finds what a message names of the past (dates, months, weekdays, weeks, years and "N … ago"), 8 languages, at most 3,
   as whole days at 00:00 UTC. It misses a date rather than invent one (`TestFindDates` lists the words that are none).
+  A date with no year is no past date in a sentence about the future, nor after a deadline word when it last came over 300 days ago;
+  found otherwise that long ago it is `ComesSoon`, and the lookup never says that such a day is missing (`TestComingDates`).
 - `chatprompt.DaysSection`, `TodayNotesSection` and `OlderDaysSection` word past days (Phase 61): every point and the mood are cleaned
   as member text, ages count from the running day (04:00), and `DaysSection` is at most 24,000 characters (`TestDaysSection`).
 - The persona says the bot remembers days only when their memories are shown to it; `persona_uk.md` has about 30 characters to spare.
