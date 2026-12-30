@@ -32,6 +32,16 @@ type chatOwnWord struct {
 	Text       string  `json:"x"`
 }
 
+// chatOwnMarks are the messages a forget or a removal of would take the line back: itself, under whom it
+// answered, and what it replied to.
+func chatOwnMarks(w chatOwnWord) []chatLogEntry {
+	marks := []chatLogEntry{{MessageID: w.MessageID, UserID: w.AnsweredID, At: w.At}}
+	for _, id := range w.ReplyTo {
+		marks = append(marks, chatLogEntry{MessageID: id})
+	}
+	return marks
+}
+
 // chatOwnKey is a sorted set of chatOwnWord by message ID (the chat ID is a hash tag).
 func chatOwnKey(chatID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:own"

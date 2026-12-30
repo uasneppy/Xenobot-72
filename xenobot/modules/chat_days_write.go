@@ -204,16 +204,9 @@ func (j *dayJob) ownLines(ctx context.Context, in dayInput, opted map[int64]bool
 	if err != nil {
 		return nil, nil, 0, false
 	}
-	marksOf := func(w chatOwnWord) []chatLogEntry {
-		marks := []chatLogEntry{{MessageID: w.MessageID, UserID: w.AnsweredID, At: w.At}}
-		for _, id := range w.ReplyTo {
-			marks = append(marks, chatLogEntry{MessageID: id})
-		}
-		return marks
-	}
 	var all []chatLogEntry
 	for _, w := range words {
-		all = append(all, marksOf(w)...)
+		all = append(all, chatOwnMarks(w)...)
 	}
 	// One check of every line's markers together.
 	clean, readable := chatSummaryCheckInputMarkers(ctx, j.client, j.chatID, all, true)
@@ -226,7 +219,7 @@ func (j *dayJob) ownLines(ctx context.Context, in dayInput, opted map[int64]bool
 	}
 	for _, w := range words {
 		keep := !opted[w.AnsweredID] && !lexguard.Check(w.Text).Blocked &&
-			!slices.ContainsFunc(marksOf(w), func(e chatLogEntry) bool { return !stands[e] })
+			!slices.ContainsFunc(chatOwnMarks(w), func(e chatLogEntry) bool { return !stands[e] })
 		if keep {
 			known = append(known, w.MessageID)
 		}
@@ -637,8 +630,9 @@ func (j *dayJob) delete(ctx context.Context, failed string, del func(context.Con
 	}
 }
 
-// dropTakenBack deletes the points of anybody forgotten or opted out, or of a message removed, since start.
-func (j *dayJob) dropTakenBack(ctx context.Context, points []daymem.Point, ids []int64, start int64) error {
+// takenBack reads which of the points are of anybody forgotten or opted out since start, or of a message
+// removed.
+func (j *dayJob) takenBack(ctx context.Context, points []daymem.Point, start int64) (func(daymem.Point) bool, error) {
 	var messages []chatLogEntry
 	for _, p := range points {
 		for _, id := range p.Messages {
@@ -649,15 +643,25 @@ func (j *dayJob) dropTakenBack(ctx context.Context, points []daymem.Point, ids [
 	opted, optedErr := daymem.OptedOut(ctx, j.chatID)
 	removed, removedErr := chatSummaryAIForgottenSet(ctx, j.client, j.chatID, messages)
 	if err := errors.Join(forgotErr, optedErr, removedErr); err != nil {
+		return nil, err
+	}
+	return func(p daymem.Point) bool {
+		return slices.ContainsFunc(slices.Concat(p.About, p.Sources), func(id int64) bool {
+			_, left := forgotten[id]
+			return left || opted[id]
+		}) || slices.ContainsFunc(p.Messages, func(id int64) bool { return removed[id] })
+	}, nil
+}
+
+// dropTakenBack deletes the points takenBack names.
+func (j *dayJob) dropTakenBack(ctx context.Context, points []daymem.Point, ids []int64, start int64) error {
+	gone, err := j.takenBack(ctx, points, start)
+	if err != nil {
 		return err
 	}
 	var errs []error
 	for i, p := range points {
-		gone := slices.ContainsFunc(slices.Concat(p.About, p.Sources), func(id int64) bool {
-			_, left := forgotten[id]
-			return left || opted[id]
-		}) || slices.ContainsFunc(p.Messages, func(id int64) bool { return removed[id] })
-		if gone {
+		if gone(p) {
 			_, err := daymem.DeletePoint(ctx, j.chatID, ids[i])
 			errs = append(errs, err)
 		}

@@ -495,6 +495,12 @@ const (
 	showsUpRitualKeep
 )
 
+// The two reasons of a send after which the line is, or may be, in the group.
+const (
+	showsUpRitualSentWhy    = "sent"
+	showsUpRitualUnknownWhy = "send outcome unknown"
+)
+
 // chatRitualProcessTask runs one ritual (P39-17) or Weekly Facility Digest (RIT-02).
 func chatRitualProcessTask(task chatRitualTask) {
 	root := chatContext()
@@ -545,7 +551,16 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 	if end, failWhy := chatRitualPreflight(ctx, client, task, conv.Provider); failWhy != "" {
 		return end, failWhy
 	}
-	req := chatRitualRequest(ctx, task, conv, settings)
+	memory := showsUpDayOf(ctx, client, task, conv, settings)
+	end, why := chatRitualWrite(ctx, root, client, task, conv, chatRitualRequest(ctx, task, conv, settings, memory), &memory)
+	memory.settle(ctx, why)
+	return end, why
+}
+
+// chatRitualWrite asks the provider for the line and sends it.
+func chatRitualWrite(ctx, root context.Context, client *redis.Client, task chatRitualTask, conv chatconv.Settings,
+	req chatRequest, day *showsUpDay,
+) (showsUpRitualEnd, string) {
 	answer, err := chatConverse(ctx, root, chatCall{Lane: chatRitualLane, ChatID: task.chatID}, conv.Provider, req)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
@@ -566,6 +581,13 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 	guarded, end, why := chatRitualGuardLine(ctx, root, chatRitualLane, task, conv.Provider, req, text, chatprompt.RitualMaxRunes)
 	if why != "" {
 		return end, why
+	}
+	// A removal between the offer and the send still counts.
+	if day.point.ID != 0 {
+		if stands, _ := day.stands(ctx); !stands {
+			showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+			return showsUpRitualGiveBack, "point taken back"
+		}
 	}
 	return chatRitualSend(ctx, root, client, task, guarded)
 }
@@ -832,8 +854,8 @@ func showsUpRitualLore(ctx context.Context, chatID int64, conv chatconv.Settings
 
 // chatRitualRequest builds the ritual's request (P39-13, extended RIT-01): persona as static, dynamic
 // block with date/weekday/tone/card, and RitualUserWithContext with lore (only when LogEnabled &&
-// LoreEnabled) and chime topics.
-func chatRitualRequest(ctx context.Context, task chatRitualTask, conv chatconv.Settings, settings presence.Settings) chatRequest {
+// LoreEnabled) and chime topics, then what the daily memory adds (day).
+func chatRitualRequest(ctx context.Context, task chatRitualTask, conv chatconv.Settings, settings presence.Settings, day showsUpDay) chatRequest {
 	code, language := chatLanguageName(ctx, task.chatID)
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	local := showsUpNow().In(chatClock(ctx, task.chatID))
@@ -845,6 +867,7 @@ func chatRitualRequest(ctx context.Context, task chatRitualTask, conv chatconv.S
 	loreLines := showsUpRitualLore(ctx, task.chatID, conv, settings)
 	topics := chatFilterLexClean(settings.ChimeTopicList())
 	user := chatprompt.RitualUserWithContext(task.kind, title, replyLanguage, local.Format("15:04"), loreLines, topics)
+	user = chatprompt.RitualUserWithDay(user, day.mood, day.point.Text, day.said)
 	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 		user += "\n\n" + reminder
 	}
@@ -945,7 +968,7 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 	default:
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		log.WithField("chat_id", task.chatID).Warnf("[Chat] the ritual line could not be sent: %s", chatSendErrClass(err))
-		return showsUpRitualKeep, "send outcome unknown"
+		return showsUpRitualKeep, showsUpRitualUnknownWhy
 	}
 	showsUpCount(&showsUpRitualSentCount, "ritual", "sent")
 	record, cancel := showsUpRecordContext(ctx)
@@ -971,5 +994,5 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 		}
 		chatRememberLine(client, task.chatID, sent, chatOwnLine{})
 	}
-	return showsUpRitualKeep, "sent"
+	return showsUpRitualKeep, showsUpRitualSentWhy
 }

@@ -5098,6 +5098,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   7 minutes), `done:<date>` and `try:<date>` (8 days), `wait:<date>` (10 minutes after a close that stopped on a budget, read or write,
   or failed; an hour after the sixth try of a provider that keeps failing), `skip` (1 hour); budgets `xenobot:chat:day:b:c|g:...` (30
   per chat and 600 in all an hour).
+- The morning line and the mood (`showsup_day.go`, Phase 61): a morning or night line takes the mood of the newest closed day
+  no older than two dates; a morning line, with `ritual_memory`, one fit point of a closed day of the last 3 that was never
+  offered (`daymem.OfferMorning`, one winner; `ReturnMorning` unless the line was or may have been sent). No point while
+  messages self-destruct (P61-14). The point is checked again before the call and before the send (switches, still stored,
+  forgotten, opted out, `/aiforget`); one removed stays offered. Without mood and point the request is byte for byte as before
+  (`TestRitualUnchanged`).
 - Removing from the daily memory (`chat_days_forget.go`): whatever removes something a member said or the AI kept must
   go through `chatDaysForgetMember` (`/forgetme`, a seen leave) or `chatDaysForgetMessages` (`/aiforget`, and
   `chatForgetModerated` for every deletion the bot makes). Each store is tried whatever failed before, on 5 seconds of
