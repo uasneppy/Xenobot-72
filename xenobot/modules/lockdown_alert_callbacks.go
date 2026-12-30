@@ -207,7 +207,7 @@ func (m moduleStruct) lockdownStalePress(
 // never authorizes, and a failed lookup refuses. When it refuses, refusalKey is the
 // locale key of the reason. anonymous says the presser is hidden as an admin of the chat.
 func lockdownButtonAuthority(b *gotgbot.Bot, chatID, userID int64) (ok, anonymous bool, refusalKey string) {
-	member, err := lockdownLiveMember(b, chatID, userID)
+	member, err := lockdownLivePresser(b, chatID, userID)
 	if err != nil {
 		log.Warnf("[Lockdown] live check of user %d in chat %d for an alert button failed: %v", userID, chatID, err)
 		return false, false, "lockdown_alert_check_failed"
@@ -564,7 +564,7 @@ func (m moduleStruct) lockdownBanConfirm(
 // restrict right of the Lift and Ban buttons. The admin cache never authorizes, and a
 // failed lookup refuses. When it refuses, refusalKey is the locale key of the reason.
 func lockdownInviteAuthority(b *gotgbot.Bot, chatID, userID int64) (ok, anonymous bool, refusalKey string) {
-	member, err := lockdownLiveMember(b, chatID, userID)
+	member, err := lockdownLivePresser(b, chatID, userID)
 	if err != nil {
 		log.Warnf("[Lockdown] live check of user %d in chat %d for Revoke link failed: %v", userID, chatID, err)
 		return false, false, "lockdown_alert_check_failed"

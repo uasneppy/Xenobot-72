@@ -24,7 +24,7 @@ var (
 	errAIForgetNoRedis = errors.New("redis client unavailable")
 
 	// chatAIForgetLiveMember asks Telegram live for a non-author caller's role; fails closed.
-	chatAIForgetLiveMember = lockdownLiveMember
+	chatAIForgetLiveMember = lockdownLivePresser
 
 	// chatSummaryDeleteThreadRemoved clears one topic summary row and reports whether one was deleted.
 	chatSummaryDeleteThreadRemoved = topicsummary.DeleteThreadRemoved

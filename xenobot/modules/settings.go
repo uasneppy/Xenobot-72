@@ -194,7 +194,7 @@ func settingsStartScreen(
 		return refuse("settings_start_invalid")
 	}
 
-	member, err := lockdownLiveMember(b, chatID, user.Id)
+	member, err := lockdownLivePresser(b, chatID, user.Id)
 	if err != nil {
 		if isTelegramClientError(err) {
 			// The same words as a plain member gets: any user can send any chat ID, so a

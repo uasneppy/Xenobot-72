@@ -491,7 +491,7 @@ func (p *settingsPress) verify() *settingsPress {
 	if p.private {
 		groupID = privateGroupID
 	}
-	member, err := lockdownLiveMember(b, groupID, query.From.Id)
+	member, err := lockdownLivePresser(b, groupID, query.From.Id)
 	if err != nil {
 		log.Warnf("[Settings] live check of user %d in chat %d failed: %v", query.From.Id, groupID, err)
 		if p.action == settingsActPick {

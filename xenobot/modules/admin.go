@@ -125,6 +125,9 @@ func requireRightsOfTarget(c *helpers.CommandContext, targetID int64) bool {
 		}
 		return false
 	}
+	if chat_status.IsPaused(c.Chat.Id, c.User.Id) {
+		return refuse("chat_status_user_admin_cmd_error")
+	}
 	sender, err := c.Chat.GetMember(c.Bot, c.User.Id, nil)
 	if err != nil || sender == nil {
 		log.Warnf("[Admin] live check of user %d in chat %d failed: %v", c.User.Id, c.Chat.Id, err)

@@ -360,7 +360,7 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 	if err != nil || rec == nil || !spamTakes(*rec, what) || !spamPlace(press.ctx, query, rec.ChatID) {
 		return ""
 	}
-	presser, err := lockdownLiveMemberContext(press.ctx, b, rec.ChatID, query.From.Id)
+	presser, err := lockdownLivePresserContext(press.ctx, b, rec.ChatID, query.From.Id)
 	if err != nil || staffIssuerSkipReason(presser) != "" {
 		return ""
 	}

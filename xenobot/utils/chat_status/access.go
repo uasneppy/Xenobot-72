@@ -40,7 +40,7 @@ func hasUserPermission(
 	case "creator":
 		return true
 	case "administrator":
-		return requiredField(&userMember)
+		return requiredField(&userMember) && !IsPaused(chat.Id, userId)
 	default:
 		return false
 	}
@@ -190,7 +190,7 @@ func RequireUserAdmin(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, user
 	if chat == nil {
 		return false
 	}
-	return IsUserAdmin(b, chat.Id, userId)
+	return IsUserAdmin(b, chat.Id, userId) && !IsPaused(chat.Id, userId)
 }
 
 func RequireUserOwner(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userId int64) bool {

@@ -57,12 +57,18 @@ type modEntry struct {
 	actorUnchecked bool
 	// targetUsername is what the log post links the target to.
 	targetUsername string
+	// guardID is the account the admin guard counts a removal against, when Actor does not name
+	// it (an anonymous admin). It is never stored, logged or posted.
+	guardID int64
 }
 
 // byAdmin fills in who took an action from the update that asked for it: the acting admin, or for an
 // anonymous admin no account at all. A post that needs a name the site does not have takes the
 // stored one.
 func byAdmin(ctx *ext.Context, user *gotgbot.User, e modEntry) modEntry {
+	if user != nil {
+		e.guardID = user.Id
+	}
 	if actorIsAnonymous(ctx) {
 		e.ActorKind = modrecords.ActorAnonAdmin
 	} else {
@@ -219,5 +225,6 @@ func recordModeration(b *gotgbot.Bot, e modEntry) int64 {
 	if !e.SkipLog && b != nil {
 		modPostLog(b, e, id)
 	}
+	guardCountEntry(b, e)
 	return id
 }

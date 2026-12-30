@@ -127,7 +127,7 @@ func (moduleStruct) wipeCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 // apply judges the presser and the bot live, takes the messages, deletes them and says what happened.
 func (p *wipePress) apply() (answer string, done bool) {
 	refuse := func(key string) (string, bool) { return settingsText(p.tr, key), false }
-	member, err := lockdownLiveMemberContext(p.ctx, p.b, p.chatID, p.query.From.Id)
+	member, err := lockdownLivePresserContext(p.ctx, p.b, p.chatID, p.query.From.Id)
 	if err != nil {
 		return refuse("common_member_check_failed")
 	}

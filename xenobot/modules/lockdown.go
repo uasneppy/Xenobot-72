@@ -130,6 +130,22 @@ func lockdownLiveMemberContext(parent context.Context, b *gotgbot.Bot, chatID, u
 	return member.MergeChatMember(), nil
 }
 
+// lockdownLivePresser is lockdownLiveMember for the person who asks to act: an admin the admin
+// guard has paused reads as a plain member, so every door refuses them as it refuses one. Never
+// use it for the target of an action.
+func lockdownLivePresser(b *gotgbot.Bot, chatID, userID int64) (gotgbot.MergedChatMember, error) {
+	return lockdownLivePresserContext(context.Background(), b, chatID, userID)
+}
+
+// lockdownLivePresserContext is lockdownLivePresser bounded by the caller's context as well.
+func lockdownLivePresserContext(parent context.Context, b *gotgbot.Bot, chatID, userID int64) (gotgbot.MergedChatMember, error) {
+	member, err := lockdownLiveMemberContext(parent, b, chatID, userID)
+	if err == nil && member.Status == gotgbot.ChatMemberStatusAdministrator && chat_status.IsPaused(chatID, userID) {
+		return gotgbot.MergedChatMember{Status: gotgbot.ChatMemberStatusMember, User: member.User}, nil
+	}
+	return member, err
+}
+
 // requireLockdownAuthority admits only the group's creator, or an administrator
 // holding can_restrict_members when needRestrict is set, judged by a live
 // getChatMember of the sender. The admin cache, the Telegram service IDs and the
@@ -171,7 +187,7 @@ func lockdownAuthorityMember(c *helpers.CommandContext, needRestrict bool) (gotg
 		return refuse("chat_status_user_admin_cmd_error")
 	}
 
-	member, err := lockdownLiveMember(c.Bot, c.Chat.Id, c.User.Id)
+	member, err := lockdownLivePresser(c.Bot, c.Chat.Id, c.User.Id)
 	if err != nil {
 		log.Warnf("[Lockdown] live check of user %d in chat %d failed: %v", c.User.Id, c.Chat.Id, err)
 		return refuse("lockdown_check_failed")

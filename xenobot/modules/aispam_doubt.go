@@ -129,6 +129,7 @@ func spamPresserEntry(press *correctionPress, rec *modrecords.Record, action str
 	entry := modEntry{
 		Chat: modRecordChat(rec.ChatID), TargetID: rec.TargetID, TargetName: name,
 		ActorKind: modrecords.ActorAdmin, Actor: &press.query.From, Action: action, Source: modrecords.SourceCommand,
+		guardID: press.query.From.Id,
 	}
 	if anonymous {
 		entry.ActorKind, entry.Actor = modrecords.ActorAnonAdmin, nil

@@ -74,7 +74,7 @@ func checkAnonAdmin(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, msg *g
 		return false, false
 	}
 	if admin.GetAdminSettings(chat.Id).AnonAdmin {
-		return true, true
+		return !IsPaused(chat.Id, groupAnonymousBot), true
 	}
 	if msg == nil {
 		return false, true
@@ -541,7 +541,7 @@ func IsUserConnected(b *gotgbot.Bot, ctx *ext.Context, chatAdmin, botAdmin bool)
 		}
 	}
 	if chatAdmin {
-		if !userAdminVerified && !IsUserAdmin(b, chat.Id, user.Id) {
+		if !userAdminVerified && !IsUserAdmin(b, chat.Id, user.Id) || IsPaused(chat.Id, user.Id) {
 			text, _ := tr.GetString("connections_is_user_connected_user_not_admin")
 			_, err := msg.Reply(b, text, formatting.Shtml())
 			if err != nil {
