@@ -400,7 +400,8 @@ var chatBirthdaysDeleteMember = birthdays.Delete
 var chatActivityDeleteMember = memberactivity.DeleteMember
 
 // chatForgetMemberAt is chatForgetMember with the leave's Telegram date (0 when unknown). In a group whose
-// memories are on, whose Remind switch is on (P39-19), whose owner's recall switch is on (Phase 50), or whose log
+// memories are on, whose Remind switch is on (P39-19), whose owner's recall switch is on (Phase 50), whose Message
+// log is on (the daily memory reads it later, when it is turned on), or whose log
 // keeps names or texts, it first writes the member's forget marker, so a message handled late stores nothing in the
 // log, a notes writer queued or running across the leave writes nothing back and
 // the follow-up, reminder and embed workers drop what the deletes below could not remove. The member's reminders
@@ -409,7 +410,8 @@ var chatActivityDeleteMember = memberactivity.DeleteMember
 // leave; with greetings off a surviving row is caught only by the greeting's live member lookup, which deletes the row of
 // a member who is gone.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
-	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
+	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) ||
+		chatMessageLogOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	if chatBirthdaysOn(ctx, chatID) {
@@ -441,6 +443,13 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	if _, err := chatDaysForgetMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the daily memory of a leaving member could not be deleted")
 	}
+}
+
+// chatMessageLogOn reports whether the group's owner keeps the Message log, which widens the forget marker of a
+// seen leave: a day written later is made from that log. A setting that cannot be read counts as on.
+func chatMessageLogOn(ctx context.Context, chatID int64) bool {
+	conv, err := chatSettingsLookup(ctx, chatID)
+	return err != nil || conv.LogEnabled
 }
 
 // chatRemindOn reports whether the group's admins turned Remind on, which widens the forget marker of a seen leave

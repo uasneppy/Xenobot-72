@@ -47,16 +47,25 @@ func chatDaysDo(ctx context.Context, step func(context.Context) error) error {
 	return step(ctx)
 }
 
+// chatDaysRedisDo is chatDaysDo for a Redis step, which gets far less time than the database.
+func chatDaysRedisDo(ctx context.Context, step func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
+	defer cancel()
+	return step(ctx)
+}
+
 // chatDaysDropOwn removes the bot's kept lines drop picks; without Redis there are none.
-func chatDaysDropOwn(ctx context.Context, chatID int64, drop func(chatOwnWord) bool) (int64, error) {
+func chatDaysDropOwn(ctx context.Context, chatID int64, drop func(chatOwnWord) bool) (removed int64, err error) {
 	client := chatRedisClient()
 	if client == nil {
 		return 0, nil
 	}
-	return chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
-		n, err := chatDropOwnWords(ctx, client, chatID, drop)
-		return int64(n), err
+	err = chatDaysRedisDo(ctx, func(ctx context.Context) error {
+		n, dropErr := chatDropOwnWords(ctx, client, chatID, drop)
+		removed = int64(n)
+		return dropErr
 	})
+	return removed, err
 }
 
 // chatDaysForgetMember deletes every point about the member or made from their messages, takes them out of
@@ -72,8 +81,8 @@ func chatDaysForgetMember(ctx context.Context, chatID, userID int64) (removed in
 	return points + plans + lines, cmp.Or(pointsErr, plansErr, linesErr)
 }
 
-// chatDaysForgetMessages deletes every point and plan made from one of the messages and the bot's lines that
-// replied to one.
+// chatDaysForgetMessages deletes every point and plan made from one of the messages, and the bot's kept lines
+// that are one of them or replied to one.
 func chatDaysForgetMessages(ctx context.Context, chatID int64, ids ...int64) (removed int64, err error) {
 	points, pointsErr := chatDaysStep(ctx, func(ctx context.Context) (int64, error) {
 		return chatDaysDeleteMessages(ctx, chatID, ids...)
@@ -82,7 +91,8 @@ func chatDaysForgetMessages(ctx context.Context, chatID int64, ids ...int64) (re
 		return chatPlansDeleteMessage(ctx, chatID, ids...)
 	})
 	lines, linesErr := chatDaysDropOwn(ctx, chatID, func(w chatOwnWord) bool {
-		return slices.ContainsFunc(w.ReplyTo, func(id int64) bool { return slices.Contains(ids, id) })
+		return slices.Contains(ids, w.MessageID) ||
+			slices.ContainsFunc(w.ReplyTo, func(id int64) bool { return slices.Contains(ids, id) })
 	})
 	return points + plans + lines, cmp.Or(pointsErr, plansErr, linesErr)
 }
@@ -129,7 +139,11 @@ func chatDaysWipePoint(ctx context.Context, chatID int64) (dates []string, cover
 	if err != nil {
 		return nil, 0, err
 	}
-	own, err := chatOwnWords(ctx, client, chatID, 0)
+	var own []chatOwnWord
+	err = chatDaysRedisDo(ctx, func(ctx context.Context) (readErr error) {
+		own, readErr = chatOwnWords(ctx, client, chatID, 0)
+		return readErr
+	})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -149,15 +163,19 @@ func chatDaysDeleteKept(ctx context.Context, chatID int64) error {
 	if client == nil {
 		return nil
 	}
-	ownErr := chatDaysDo(ctx, func(ctx context.Context) error { return chatWipeOwnWords(ctx, client, chatID) })
-	return cmp.Or(ownErr, chatDaysDo(ctx, func(ctx context.Context) error {
-		// A zone that cannot be read only moves the dates by a day, which the extra one covers.
-		loc, err := chatDaysClock(ctx, chatID)
-		if err != nil {
-			loc = defaultChatLocation()
-		}
+	ownErr := chatDaysRedisDo(ctx, func(ctx context.Context) error { return chatWipeOwnWords(ctx, client, chatID) })
+	// A zone that cannot be read only moves the dates by a day, which the extra one covers.
+	zoneCtx, cancel := chatDaysRemovalContext(ctx)
+	defer cancel()
+	loc, err := chatDaysClock(zoneCtx, chatID)
+	if err != nil {
+		loc = defaultChatLocation()
+	}
+	return cmp.Or(ownErr, chatDaysRedisDo(ctx, func(ctx context.Context) error {
 		today := dayDateOf(chatDaysNow(), loc)
-		keys := []string{chatDaysKey(chatID, "n"), chatDaysKey(chatID, "cd"), chatDaysKey(chatID, "last")}
+		keys := []string{
+			chatDaysKey(chatID, "n"), chatDaysKey(chatID, "cd"), chatDaysKey(chatID, "last"), chatDaysKey(chatID, "skip"),
+		}
 		for i := -1; i <= chatDaysBack+1; i++ {
 			date := dayShift(today, -i)
 			for _, part := range []string{"done:", "try:", "wait:"} {
@@ -178,18 +196,26 @@ func chatDaysStoreOff(ctx context.Context, chatID, by int64) error {
 // never had it on gets nothing written about it.
 func chatDaysSwitchedOff(ctx context.Context, chatID, by int64) error {
 	conv, err := chatDaysStep(ctx, func(ctx context.Context) (chatconv.Settings, error) { return chatConvRead(ctx, chatID) })
-	var storeErr error
 	if err != nil || conv.DaysEnabled || conv.DaysWriter != "" {
-		storeErr = chatDaysStoreOff(ctx, chatID, by)
+		storeErr := chatDaysStoreOff(ctx, chatID, by)
+		return cmp.Or(storeErr, chatDaysDeleteEverything(ctx, chatID, false))
 	}
-	return cmp.Or(storeErr, chatDaysDeleteEverything(ctx, chatID, false))
+	// Never on here: the switch the owner pressed is saved whatever Redis does, and what Redis holds expires.
+	storedErr := cmp.Or(
+		chatDaysDo(ctx, func(ctx context.Context) error { return chatDaysDeleteChat(ctx, chatID) }),
+		chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, chatID) }),
+	)
+	if err := chatDaysDeleteKept(ctx, chatID); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the day keys could not be deleted: %s", chatRedisErrClass(err))
+	}
+	return storedErr
 }
 
 // chatDaysAfterOff is chatDaysSwitchedOff for a switch's apply function, run last, so that nothing before it
 // can skip it and it takes none of the other deletes' time.
 func chatDaysAfterOff(ctx context.Context, chatID, by int64, res *chatApplyResult) {
 	if err := chatDaysSwitchedOff(ctx, chatID, by); err != nil {
-		log.WithField("chat_id", chatID).Warnf("[Chat] deleting the daily memory failed: %v", err)
+		log.WithField("chat_id", chatID).Warnf("[Chat] deleting the daily memory failed: %s", escalationErrClass(err))
 		*res = chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		return
 	}
@@ -203,7 +229,7 @@ func chatDaysAfterOff(ctx context.Context, chatID, by int64, res *chatApplyResul
 // and a failed delete is a failed save.
 func applyChatDays(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
 	failed := func(err error) chatApplyResult {
-		log.WithField("chat_id", chatID).Warnf("[Chat] saving the daily memory switch failed: %v", err)
+		log.WithField("chat_id", chatID).Warnf("[Chat] saving the daily memory switch failed: %s", escalationErrClass(err))
 		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 	}
 	if !on {

@@ -1,9 +1,14 @@
+//go:build testtools
+
 package modules
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/groupplan"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 
@@ -816,4 +822,207 @@ func TestDaySwitchedOffUnread(t *testing.T) {
 		t.Errorf("Daily memory is still on: %+v (%v)", conv, err)
 	}
 	s.wantNothingLeft()
+}
+
+// TestDayLeaveWithOnlyTheLog: somebody who left while only the Message log was on is not written about when
+// Daily memory is turned on afterwards.
+func TestDayLeaveWithOnlyTheLog(t *testing.T) {
+	env := newChatDaysEnv(t)
+	ctx := context.Background()
+	alice, bob := uniqueLinkOwnerID(), uniqueLinkOwnerID()
+	for _, err := range []error{
+		chatconv.SetDays(ctx, env.chatID, false, "", 1),
+		chatconv.SetMemoriesEnabled(ctx, env.chatID, false, 1),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.chatter2(12, bob, env.at(2, 12)) // the oldest date of a log is never a whole day
+	env.say(alice, "Alice", "my secret allergy", env.at(1, 12))
+	chatForgetMemberAt(ctx, env.chatID, alice, env.at(1, 13))
+	env.chatter2(12, bob, env.at(1, 14))
+	for _, err := range []error{
+		chatconv.SetMemoriesEnabled(ctx, env.chatID, true, 1),
+		chatconv.SetDays(ctx, env.chatID, true, chatconv.ProviderAnthropic, 1),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.provider.script(chatAnswerText(dayReply("Alice has an allergy")))
+	env.run(chatDaysCatchup, "")
+	calls := env.provider.calls()
+	if len(calls) == 0 {
+		t.Fatal("nothing was asked")
+	}
+	for _, req := range calls {
+		if text := fmt.Sprintf("%+v", req); strings.Contains(text, "secret allergy") {
+			t.Errorf("a request holds the line of somebody who left: %s", text)
+		}
+	}
+	if got := dayTexts(env.stored()); len(got) != 0 {
+		t.Errorf("points = %q", got)
+	}
+}
+
+func (e *chatDaysEnv) chatter2(n int, userID int64, at int64) {
+	e.t.Helper()
+	for i := range n {
+		e.say(userID, "Bob", "chatter "+strconv.Itoa(i), at)
+	}
+}
+
+// TestDayLockedEdit: a logged message edited into locked content leaves the days and the log with it.
+func TestDayLockedEdit(t *testing.T) {
+	for _, kind := range []string{"url", "previews"} {
+		t.Run(kind, func(t *testing.T) {
+			s := newDaySeed(t)
+			ctx := context.Background()
+			lockGoldenCleanup(t, s.chatID)
+			if err := locks.UpdateLock(s.chatID, kind, true); err != nil {
+				t.Fatal(err)
+			}
+			LoadLocks(s.dispatcher)
+			if err := chatLogRecord(s.rc, s.chatID, chatLogEntry{
+				MessageID: dayAliceMsg, UserID: s.alice.Id, Name: "Alice", Text: "hello", At: time.Now().Unix(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			msg := s.message(s.alice, "https://example.com")
+			msg.MessageId, msg.EditDate = dayAliceMsg, msg.Date+60
+			msg.Entities = []gotgbot.MessageEntity{{Type: "url", Offset: 0, Length: 19}}
+			if err := s.dispatcher.ProcessUpdate(s.bot, &gotgbot.Update{UpdateId: time.Now().UnixNano(), EditedMessage: msg}, nil); err != nil {
+				t.Fatal(err)
+			}
+			chatJobs.wait()
+			s.wantPoints(dayBobPoints...)
+			ring, err := chatLogSince(ctx, s.rc, s.chatID, dayAliceMsg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if slices.ContainsFunc(ring, func(e chatLogEntry) bool { return e.MessageID == dayAliceMsg }) {
+				t.Error("the log still holds the line")
+			}
+		})
+	}
+}
+
+// TestThumbsDownLeavesTheDays: a line taken back leaves the memory, with what was already made from it.
+func TestThumbsDownLeavesTheDays(t *testing.T) {
+	s := newDaySeed(t)
+	presenceCleanup(t, s.chatID)
+	LoadPresence(s.dispatcher)
+	s.row(s.chatID, models.ChatDayDay, s.date(3), map[string][]int64{"from the bot line": nil})
+	var point models.ChatDayPoint
+	if err := db.DB.Where("chat_id = ? AND text = ?", s.chatID, "from the bot line").First(&point).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DB.Create(&models.ChatDayLink{
+		ChatID: s.chatID, PointID: point.ID, Kind: models.ChatDayLinkMessage, Ref: dayOwnToA,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	chatRememberLine(s.rc, s.chatID, &gotgbot.Message{MessageId: dayOwnToA}, chatOwnLine{UserID: s.alice.Id})
+	marked := false
+	real := chatDaysDeleteMessages
+	chatSwap(t, &chatDaysDeleteMessages, func(ctx context.Context, chatID int64, ids ...int64) (int64, error) {
+		n, err := s.rc.Exists(ctx, chatAIForgetKey(chatID, dayOwnToA)).Result()
+		marked = err == nil && n == 1
+		return real(ctx, chatID, ids...)
+	})
+	thumbsDownBy(t, s.dispatcher, s.bot, s.chatID, dayOwnToA, s.alice)
+	s.wantPoints(daySeedPoints...)
+	s.wantOwn(dayOwnToB)
+	if !marked {
+		t.Error("no tombstone before the points were deleted")
+	}
+}
+
+// TestDayDeletedBotLine: a kept line of the bot that is itself deleted goes, and so does one that replied to a
+// deleted message among several.
+func TestDayDeletedBotLine(t *testing.T) {
+	for name, gone := range map[string]int64{"the line itself": dayOwnToA, "a later reply target": 4999} {
+		t.Run(name, func(t *testing.T) {
+			s := newDaySeed(t)
+			chatKeepOwnWord(context.Background(), s.rc, s.chatID, chatOwnWord{
+				MessageID: 9003, ReplyTo: []int64{4998, 4999}, Text: "to two", At: time.Now().Unix(),
+			})
+			chatForgetModerated(s.chatID, gone)
+			want := []int64{dayOwnToB, 9003}
+			if gone == 4999 {
+				want = []int64{dayOwnToA, dayOwnToB}
+			}
+			s.wantOwn(want...)
+		})
+	}
+}
+
+// TestDayOffWithoutRedis: a chat that never had Daily memory on turns a switch off although Redis fails;
+// one that had it on says the save failed.
+func TestDayOffWithoutRedis(t *testing.T) {
+	down := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1})
+	t.Cleanup(func() { _ = down.Close() })
+	for name, apply := range map[string]func(context.Context, int64, bool, int64) chatApplyResult{
+		"conversations": applyChatEnabled, "log": applyChatLog, "memory": applyChatMemories,
+	} {
+		t.Run(name, func(t *testing.T) {
+			chatID := uniqueModuleChatID()
+			chatConvCleanup(t, chatID)
+			withChatRuntime(t)
+			chatSwap(t, &chatRedisClient, func() *redis.Client { return down })
+			if res := apply(context.Background(), chatID, false, 1); res.Outcome != chatApplied {
+				t.Errorf("Off in a chat that never had Daily memory = %+v", res)
+			}
+			ownDaysOn(t, chatID)
+			if res := apply(context.Background(), chatID, false, 1); res.Outcome != chatSaveFailed {
+				t.Errorf("Off with Daily memory on = %+v", res)
+			}
+		})
+	}
+}
+
+// TestDayMarkerBeforeDeletes: the forget marker is there before anything of a member is deleted.
+func TestDayMarkerBeforeDeletes(t *testing.T) {
+	for name, act := range map[string]func(*daySeed){
+		"/forgetme": func(s *daySeed) { s.forgetMeCommand() },
+		"a seen leave": func(s *daySeed) {
+			chatForgetMemberAt(context.Background(), s.chatID, s.alice.Id, time.Now().Unix())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newDaySeed(t)
+			marked, ran := false, false
+			real := chatFollowupsDeleteMember
+			chatSwap(t, &chatFollowupsDeleteMember, func(ctx context.Context, chatID, userID int64) (int64, error) {
+				n, err := s.rc.Exists(ctx, chatForgetKey(chatID, userID)).Result()
+				marked, ran = err == nil && n == 1, true
+				return real(ctx, chatID, userID)
+			})
+			act(s)
+			if !ran || !marked {
+				t.Errorf("deleted = %v, marked first = %v", ran, marked)
+			}
+		})
+	}
+}
+
+// TestDayNewWriterAndOffResult: On with another writer than the stored one stores the new one, and an Off says
+// that Daily memory is off.
+func TestDayNewWriterAndOffResult(t *testing.T) {
+	ctx := context.Background()
+	env := newChatDaysEnv(t)
+	t.Cleanup(func() { _ = db.DB.Where("chat_id = ?", env.chatID).Delete(&models.ChatPresence{}).Error })
+	chatDaysOffer = func(dayTask) bool { return true }
+	if err := chatconv.SetDays(ctx, env.chatID, true, chatconv.ProviderGoogle, 1); err != nil {
+		t.Fatal(err)
+	}
+	res := applyChatDays(ctx, env.chatID, true, 1)
+	if res.Outcome != chatApplied || res.Settings == nil || res.Settings.DaysWriter != chatconv.ProviderAnthropic {
+		t.Fatalf("On with a new writer = %+v", res)
+	}
+	res = applyChatLog(ctx, env.chatID, false, 1)
+	if res.Outcome != chatApplied || res.Settings == nil || res.Settings.DaysEnabled || res.Settings.DaysWriter != "" {
+		t.Errorf("Off = %+v, settings %+v", res, res.Settings)
+	}
 }

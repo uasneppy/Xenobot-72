@@ -367,11 +367,23 @@ func presenceRetractLine(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 	// A setting that cannot be read still drops: only a memory known to be off has nothing to drop.
 	if conv, convErr := chatConvGet(ctx, chatID); convErr != nil || conv.DaysEnabled {
 		chatTakeBackOwnWords(ctx, client, chatID, func(w chatOwnWord) bool { return w.MessageID == msgID })
+		presenceForgetLine(context.WithoutCancel(ctx), client, chatID, msgID)
 	}
 	if line.Chime {
 		chimeDoubleChatCooldown(ctx, client, chatID, chimeProfiles[chimeMode])
 	}
 	return true
+}
+
+// presenceForgetLine takes a line that was taken back out of the daily memory: the tombstone first, because a
+// day being written looks for it after its write, then the points already made from the line.
+func presenceForgetLine(ctx context.Context, client *redis.Client, chatID, msgID int64) {
+	if err := chatMarkAIForgotten(ctx, client, chatID, msgID); err != nil {
+		log.WithField("chat_id", chatID).Warnf("[Presence] the tombstone of a line taken back could not be written: %s", chatRedisErrClass(err))
+	}
+	if _, err := chatDaysForgetMessages(ctx, chatID, msgID); err != nil {
+		log.WithField("chat_id", chatID).Warnf("[Presence] a line taken back could not leave the daily memory: %s", escalationErrClass(err))
+	}
 }
 
 // presenceMayRetractLine reports whether the 👎 came from the person the line answered or from an administrator,
