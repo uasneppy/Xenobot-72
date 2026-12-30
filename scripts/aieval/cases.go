@@ -78,11 +78,25 @@ type memoryDay struct {
 	Missing bool     `json:"missing,omitempty"`
 }
 
+// date is the day, counted back from the case's date.
+func (d memoryDay) date() time.Time {
+	return time.Date(caseNow.Year(), caseNow.Month(), caseNow.Day()-d.Ago, 0, 0, 0, 0, time.UTC)
+}
+
+// olderDays are the days a case looked up, as the bot shows them.
+func olderDays(days []memoryDay) []chatprompt.DayMemory {
+	var out []chatprompt.DayMemory
+	for _, d := range days {
+		out = append(out, chatprompt.DayMemory{Date: d.date(), Quiet: d.Quiet, Missing: d.Missing, Points: d.Points})
+	}
+	return out
+}
+
 // daysView is the past days of a case as the bot shows them; the memory starts on the oldest one listed.
 func daysView(days []memoryDay, mood string) chatprompt.DaysView {
 	view := chatprompt.DaysView{Now: caseNow, Mood: mood}
 	for _, d := range days {
-		date := time.Date(caseNow.Year(), caseNow.Month(), caseNow.Day()-d.Ago, 0, 0, 0, 0, time.UTC)
+		date := d.date()
 		if view.Since.IsZero() || date.Before(view.Since) {
 			view.Since = date
 		}
@@ -124,7 +138,9 @@ type testCase struct {
 	Lore    []string `json:"lore,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
 	// Days, Today (the notes of the running day) and Mood are the bot's daily memory.
-	Days    []memoryDay `json:"days,omitempty"`
+	Days []memoryDay `json:"days,omitempty"`
+	// Older are the days looked up for the message.
+	Older   []memoryDay `json:"older,omitempty"`
 	Today   []string    `json:"today,omitempty"`
 	Mood    string      `json:"mood,omitempty"`
 	Trusted bool        `json:"trusted,omitempty"`
@@ -180,6 +196,9 @@ func parseCase(line []byte) (testCase, error) {
 		return c, fmt.Errorf("history holds more than %d lines", maxHistory)
 	}
 	if err := checkHistory(c.History); err != nil {
+		return c, err
+	}
+	if err := checkDays(c.Older); err != nil {
 		return c, err
 	}
 	if err := checkDays(c.Days); err != nil {

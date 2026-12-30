@@ -115,8 +115,16 @@ func TestChatDaysFor(t *testing.T) {
 	for _, date := range got.View.Missing {
 		missing = append(missing, date.Format(chatDaysDateShape))
 	}
-	if want := []string{env.date(7), env.date(5), env.date(4), env.date(3)}; !slices.Equal(missing, want) {
+	if want := []string{env.date(4)}; !slices.Equal(missing, want) {
 		t.Errorf("missing = %q, want %q", missing, want)
+	}
+
+	var unwritten []string
+	for _, date := range got.View.Unwritten {
+		unwritten = append(unwritten, date.Format(chatDaysDateShape))
+	}
+	if want := []string{env.date(7), env.date(5), env.date(3)}; !slices.Equal(unwritten, want) {
+		t.Errorf("unwritten = %q, want %q", unwritten, want)
 	}
 
 	// A blocked word never reaches a request.
@@ -343,11 +351,11 @@ func TestChatDaysEdges(t *testing.T) {
 	daysSeed(t, env, 3, 50, "", "Olena showed a new bicycle.")
 	got := chatDaysFor(ctx, env.chatID, chatconv.ProviderAnthropic, "")
 	var missing []string
-	for _, date := range got.View.Missing {
+	for _, date := range got.View.Unwritten {
 		missing = append(missing, date.Format(chatDaysDateShape))
 	}
 	if want := []string{env.date(2), env.date(1)}; !slices.Equal(missing, want) {
-		t.Errorf("missing = %q, want %q", missing, want)
+		t.Errorf("unwritten = %q, want %q", missing, want)
 	}
 	for back := 20; back < 24; back++ {
 		daysSeed(t, env, back, 50, "", "Another evening of chess.")
@@ -368,8 +376,8 @@ func TestChatDaysFeatherlessAndMood(t *testing.T) {
 	if len(got.View.Days) != 1 || !got.View.Days[0].Date.Equal(daysDate(t, env, 2)) || got.View.Mood != "a loud evening" {
 		t.Errorf("Featherless view = %+v, want the day 2 back alone and its mood", got.View)
 	}
-	if len(got.View.Missing) != 1 || !got.View.Missing[0].Equal(daysDate(t, env, 1)) {
-		t.Errorf("Featherless missing = %v, want yesterday alone", got.View.Missing)
+	if len(got.View.Unwritten) != 1 || !got.View.Unwritten[0].Equal(daysDate(t, env, 1)) {
+		t.Errorf("Featherless unwritten = %v, want yesterday alone", got.View.Unwritten)
 	}
 	if older := chatDaysFor(ctx, env.chatID, chatconv.ProviderFeatherless, "who baked a pie?").Older; len(older) != 1 {
 		t.Errorf("Featherless older = %+v, want the day 3 back", older)

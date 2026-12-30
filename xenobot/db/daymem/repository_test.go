@@ -397,7 +397,7 @@ func TestDayReads(t *testing.T) {
 	ctx := context.Background()
 	c := testChat(t)
 	require.NoError(t, db.DB.Create(&models.ChatDay{ChatID: c, Kind: models.ChatDayMonth, Day: "2026-08-01", Days: 31, CreatedAt: time.Now()}).Error)
-	closeDay(t, c, "2026-12-23", 3, Point{Text: "d23a"}, Point{Text: "d23b"})
+	closeDay(t, c, "2026-12-23", 3, Point{Text: "d23a", About: []int64{7}, Sources: []int64{8}, Messages: []int64{9}}, Point{Text: "d23b"})
 	closeDay(t, c, "2026-12-21", 1, Point{Text: "d21a"}, Point{Text: "d21b"})
 	closeDay(t, c, "2026-12-22", 2)
 	closeDay(t, c, "2026-12-25", 5, Point{Text: "d25"})
@@ -417,6 +417,11 @@ func TestDayReads(t *testing.T) {
 
 	older, err := Older(ctx, c, "2026-12-25", 100)
 	require.NoError(t, err)
+	for _, day := range older {
+		for _, p := range day.Points {
+			assert.Empty(t, append(append(p.About, p.Sources...), p.Messages...), "older days come without links")
+		}
+	}
 	assert.Equal(t, []string{"2026-12-23", "2026-12-22", "2026-12-21", "2026-08-01"}, dates(older))
 	older, err = Older(ctx, c, "2026-12-25", 3)
 	require.NoError(t, err)

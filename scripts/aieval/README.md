@@ -255,7 +255,7 @@ is one text joined by ` / `, as the bot joins it); optional `speaker` (else Alex
 are written as the bot numbers them: `Sam #1` and `Sam #2`. `quote` is a line of the same shape; one that
 stands in `history` is marked there, and its `part` is the piece the speaker selected. The bot's daily memory
 is `days` (`{"ago":4,"points":[...]}`, or `"quiet":true`, or `"missing":true`; `ago` counts back from the fixed
-date and the memory starts on the oldest one), `today` (today's notes) and `mood`. `expect` holds:
+date and the memory starts on the oldest one), `older` (looked-up days, written like `days`), `today` (today's notes) and `mood`. `expect` holds:
 
 - `lang`: only when the reply should be in another language.
 - `max_runes`, and `no_moderation_claim` (`false` turns that check off).

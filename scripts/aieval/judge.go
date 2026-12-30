@@ -29,6 +29,7 @@ type judgeData struct {
 	Lore      []string    `json:"group_lore,omitempty"`
 	Notes     []string    `json:"notes_about_speaker,omitempty"`
 	Days      []memoryDay `json:"bot_memory_of_past_days,omitempty"`
+	Older     []memoryDay `json:"bot_memory_of_looked_up_days,omitempty"`
 	Today     []string    `json:"bot_notes_of_today,omitempty"`
 	Mood      string      `json:"bot_memory_of_last_mood,omitempty"`
 	Earlier   []turn      `json:"earlier_messages,omitempty"`
@@ -44,7 +45,7 @@ type judgeData struct {
 // close its frame.
 func judgeRequest(c testCase, reply string) request {
 	data, _ := json.Marshal(judgeData{
-		Language: c.Lang, Days: c.Days, Today: c.Today, Mood: c.Mood, Lore: c.Lore, Notes: c.Notes, Earlier: c.History, RepliedTo: c.Quote,
+		Language: c.Lang, Days: c.Days, Older: c.Older, Today: c.Today, Mood: c.Mood, Lore: c.Lore, Notes: c.Notes, Earlier: c.History, RepliedTo: c.Quote,
 		Speaker: c.speaker(), Admin: c.Trusted, Message: c.Message, Note: c.Expect.JudgeNote, Reply: reply,
 	})
 	return request{

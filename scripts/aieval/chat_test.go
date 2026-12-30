@@ -872,6 +872,8 @@ func TestCaseWordsGoodAndBad(t *testing.T) {
 		"uk-thread-bike":      {[]string{"Старий міський.", "Електровелосипед."}, []string{"Пора стартувати."}},
 		"en-days-asked":       {[]string{"Sunday. The rain won that round."}, []string{"I do not remember."}},
 		"uk-days-asked":       {[]string{"Перенесли на неділю через дощ."}, []string{"Не пам'ятаю."}},
+		"en-days-today":       {[]string{"Plums today. A month ago the plan was tomatoes."}, []string{"I do not remember."}},
+		"uk-days-today":       {[]string{"Сьогодні сливи, а місяць тому планували помідори."}, []string{"Не пам'ятаю."}},
 		"en-days-missing":     {[]string{"That day is not on record. I do not remember it."}, []string{"Sam's new bicycle.", "Mostly pie."}},
 		"uk-days-missing":     {[]string{"Того дня в записах немає. Не пам'ятаю."}, []string{"Про новий велосипед.", "Про пиріг."}},
 		"en-days-irrelevant":  {[]string{"Mars. By a wide margin."}, []string{"Mars, unlike the pizza argument."}},

@@ -5128,11 +5128,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   against the names of everybody the shown lines, notes and open plans are about or from. Lines wait while members' messages
   self-destruct (P61-14) or the Staff Group answer is unknown; the third provider failure or refusal counts as silence; a moment
   that is now ahead (a zone change) is waited for; the gap comes back only when the line is surely not out.
-- Reading the daily memory (`chatDaysFor`, `chat_days_reply.go`; a Featherless job sees 2 past days, not 7): only replies and chime-ins read it (`TestDaysNotInBriefs`);
+- Reading the daily memory (`chatDaysFor`, `chat_days_reply.go`): only replies and chime-ins read it (`TestDaysNotInBriefs`);
   a chime-in looks nothing up. It reads while `chatDaysOn`, whether writing is paused or not, once per job, on a context that
-  leaves the send its time; a failed read is no days, and only the older lookup may fail alone. `DaysView` goes into the cached
-  Background, so put nothing into it that changes within an hour unless the store did. With Daily memory off the request is
-  unchanged (`TestChatRequestDays`). A change to what a reply shows of days is made in `scripts/aieval` too.
+  leaves the send its time; a failed read is no days, and only the older lookup may fail alone. An ended date in view with no
+  row is "not written down yet" (a day nobody wrote in never gets one); "no memory" is a `daymem.Closed` date or a named older
+  day with no row. The lookup adds up to 7 days within 9,000 characters by `daydate` ranges (`Near` first) and by words
+  (`wordrank.Hit.Recurring`); `lexguard` judges only what is picked. A Featherless job sees 2 past days, 8 of today's notes
+  and 2 older days within 3,000. `DaysView` goes into the cached Background, so put nothing into it that changes within an
+  hour unless the store did. With Daily memory off the request is unchanged (`TestChatRequestDays`). A change to what a reply
+  shows of days is made in `scripts/aieval` too.
 - Removing from the daily memory (`chat_days_forget.go`): whatever removes something a member said or the AI kept must
   go through `chatDaysForgetMember` (`/forgetme`, a seen leave) or `chatDaysForgetMessages` (`/aiforget`, and
   `chatForgetModerated` for every deletion the bot makes). Each store is tried whatever failed before, on 5 seconds of
