@@ -365,20 +365,22 @@ func chatReactBuildJob(
 	if msg.IsTopicMessage {
 		job.threadID = msg.MessageThreadId
 	}
-	if reply := extraction.ReplyTarget(msg); reply != nil {
+	reply := extraction.ReplyTarget(msg)
+	var quotedName string
+	quotable := true
+	if reply != nil {
+		quotedName, quotable = chatQuotedSender(b, tgChat.Id, reply)
+	}
+	if reply != nil && quotable {
 		quotedText := strings.TrimSpace(chatMessageText(reply))
 		if quotedText == "" {
 			quotedText = chatMediaLabel(reply)
 		}
 		if quotedText != "" {
-			quoted := chatprompt.Turn{Text: quotedText}
-			if reply.From != nil {
-				quoted.Name = reply.From.FirstName
-			}
-			job.quoted = &quoted
+			job.quoted = &chatprompt.Turn{Name: quotedName, Text: quotedText}
 		}
 	}
-	if msg.Quote != nil {
+	if msg.Quote != nil && quotable {
 		job.quoteText = strings.TrimSpace(msg.Quote.Text)
 	}
 	if hasMedia {

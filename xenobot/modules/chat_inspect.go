@@ -167,6 +167,10 @@ func chatInspectQuotedTurn(b *gotgbot.Bot, reply *gotgbot.Message) *chatprompt.T
 }
 
 func chatInspectJobFromReply(b *gotgbot.Bot, msg, reply *gotgbot.Message, userID int64, gate chatToyGate) (chatInspectJob, bool) {
+	targetName, quotable := chatQuotedSender(b, msg.Chat.Id, reply)
+	if !quotable {
+		return chatInspectJob{}, false
+	}
 	targetText := strings.TrimSpace(chatMessageText(reply))
 	mediaLabel := chatMediaLabel(reply)
 	mediaRef, hasMedia := chatInspectReplyMedia(reply)
@@ -191,13 +195,9 @@ func chatInspectJobFromReply(b *gotgbot.Bot, msg, reply *gotgbot.Message, userID
 	if turnText == "" {
 		turnText = mediaLabel
 	}
-	var targetName string
 	var targetAuthorID int64
-	if reply.From != nil {
-		targetName = reply.From.FirstName
-		if reply.SenderChat == nil {
-			targetAuthorID = reply.From.Id
-		}
+	if reply.From != nil && reply.SenderChat == nil {
+		targetAuthorID = reply.From.Id
 	}
 
 	job := chatInspectJob{
@@ -217,7 +217,10 @@ func chatInspectJobFromReply(b *gotgbot.Bot, msg, reply *gotgbot.Message, userID
 		mediaDesc: chatInspectMediaDesc(mediaLabel, mediaRef, hasMedia, unseen, unheard),
 		quoted:    chatInspectQuotedTurn(b, reply),
 	}
-	if reply.Quote != nil {
+	// The quote is of the message the target replies to; a part of the bot's own message is left out, as that
+	// message is (chatInspectQuotedTurn).
+	nested := extraction.ReplyTarget(reply)
+	if reply.Quote != nil && (nested == nil || nested.From == nil || b == nil || nested.From.Id != b.Id) {
 		job.quoteText = strings.TrimSpace(reply.Quote.Text)
 	}
 	if hasMedia {
