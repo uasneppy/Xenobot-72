@@ -127,9 +127,11 @@ func TestLogOverflowCountsAJoinOnce(t *testing.T) {
 
 // A passive ban and the /fban fan-out tell one group of one ban once; a new ban is told again.
 func TestLogOneFedBanIsOnePost(t *testing.T) {
+	defer raidPosts.wait()
 	withRealLocales(t)
 	for name, passiveFirst := range map[string]bool{"passive first": true, "fan-out first": false} {
 		t.Run(name, func(t *testing.T) {
+			defer raidPosts.wait()
 			withChatRedis(t)
 			target := uniquePositiveUserID()
 			group, channel, fedID := rulesFedGroup(t, target)

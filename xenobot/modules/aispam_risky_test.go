@@ -140,6 +140,7 @@ func TestAISpamOnlyRisky(t *testing.T) {
 
 // Practice predicts what the filter would do when on, so it skips the same messages.
 func TestAISpamOnlyRiskyPractice(t *testing.T) {
+	defer raidPosts.wait()
 	e := newCorrectEnv(t)
 	aiOnlyRisky(t, e.chat.Id, true)
 	practiceMode(t, e.chat.Id)
@@ -155,6 +156,7 @@ func TestAISpamOnlyRiskyPractice(t *testing.T) {
 
 // The raid text check still judges what the filter skips, and no message is paid for twice.
 func TestAISpamOnlyRiskyRaid(t *testing.T) {
+	defer raidPosts.wait()
 	for _, mode := range []aispam.Mode{aispam.ModeOn, aispam.ModePractice} {
 		e := newCorrectEnv(t)
 		aiOnlyRisky(t, e.chat.Id, true)

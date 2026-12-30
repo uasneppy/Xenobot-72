@@ -414,6 +414,7 @@ func TestEventPMPacerIndependent(t *testing.T) {
 }
 
 func TestEventPMLogsCarryIDsOnly(t *testing.T) {
+	defer raidPosts.wait()
 	withModerationGoldenLocales(t)
 	const (
 		storedText  = "SentinelStoredText"
@@ -579,6 +580,7 @@ func TestEventPMLogsCarryIDsOnly(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			s := site(t)
 			s.chat.Title = "Bot Site Chat"
 			hook := mreqLogCapture(t)

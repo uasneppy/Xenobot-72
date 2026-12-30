@@ -223,6 +223,7 @@ func TestSpamLabellingSwitchOff(t *testing.T) {
 
 // /spam keeps the text only for a group that helps improve the filter, and then labelled bad.
 func TestSpamCommandKeepsText(t *testing.T) {
+	defer raidPosts.wait()
 	e := newCorrectEnv(t)
 	send := func(text string) int64 {
 		t.Helper()

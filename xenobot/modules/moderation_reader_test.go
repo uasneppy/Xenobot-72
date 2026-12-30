@@ -226,6 +226,7 @@ func TestLocksReadEveryForm(t *testing.T) {
 // TestAISpamReadsEveryForm reads the request the TypeSafe stand-in receives for the forms the filter
 // used to miss.
 func TestAISpamReadsEveryForm(t *testing.T) {
+	defer raidPosts.wait()
 	e := newCorrectEnv(t)
 	var body struct {
 		State struct {

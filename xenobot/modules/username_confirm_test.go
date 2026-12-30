@@ -14,6 +14,7 @@ import (
 
 // The stored holder of a username can be a previous one. A command that grants a role asks Telegram.
 func TestRoleCommandsConfirmUsername(t *testing.T) {
+	defer raidPosts.wait()
 	const name = "handed_over_name"
 	target := uniqueLinkOwnerID()
 	if err := user.UpdateUser(target, name, "Previous holder"); err != nil {
@@ -31,6 +32,7 @@ func TestRoleCommandsConfirmUsername(t *testing.T) {
 		"Telegram did not reply": {fail: true},
 	} {
 		t.Run(label, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newChatMemberClient()
 			id := fmt.Sprint(target)
 			client.chats[id] = fmt.Sprintf(`{"id":%s,"type":"private","first_name":"P","username":%q}`, id, tc.live)

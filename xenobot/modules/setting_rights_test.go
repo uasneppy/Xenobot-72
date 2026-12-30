@@ -82,6 +82,7 @@ func (e *rightsEnv) check(holder gotgbot.User, others []gotgbot.User, cases []ri
 	e.t.Helper()
 	for _, c := range cases {
 		e.t.Run(c.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			for _, other := range others {
 				c.act(other)
 				if c.done() {
@@ -97,6 +98,7 @@ func (e *rightsEnv) check(holder gotgbot.User, others []gotgbot.User, cases []ri
 }
 
 func TestSettingCommandsNeedRestrictRight(t *testing.T) {
+	defer raidPosts.wait()
 	env := newRightsEnv(t)
 	withAISpamConfigured(t)
 	chatID, ctx := env.chat.Id, context.Background()
@@ -180,6 +182,7 @@ func TestSettingCommandsNeedRestrictRight(t *testing.T) {
 }
 
 func TestSettingCommandsNeedChangeInfoRight(t *testing.T) {
+	defer raidPosts.wait()
 	env := newRightsEnv(t)
 	chatID, ctx := env.chat.Id, context.Background()
 	command := func(text string) func(gotgbot.User) {
@@ -270,10 +273,12 @@ func TestSettingCommandsAnonymousAdminNeedsRight(t *testing.T) {
 
 // The buttons and forwards that write what a command writes ask for the same right.
 func TestSettingDoorsBesideCommandsNeedRight(t *testing.T) {
+	defer raidPosts.wait()
 	env := newRightsEnv(t)
 	chatID, ctx := env.chat.Id, context.Background()
 
 	t.Run("note overwrite card", func(t *testing.T) {
+		defer raidPosts.wait()
 		env.send(env.informer, "/save greet old words")
 		env.send(env.informer, "/save greet new words")
 		var data string
@@ -299,6 +304,7 @@ func TestSettingDoorsBesideCommandsNeedRight(t *testing.T) {
 	})
 
 	t.Run("setlog forward", func(t *testing.T) {
+		defer raidPosts.wait()
 		const channelID, postID = int64(-1009999000002), int64(41)
 		if err := storePendingMarker(setlogPendingKey(channelID, postID), []byte("1")); err != nil {
 			t.Fatal(err)

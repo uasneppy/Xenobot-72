@@ -438,6 +438,7 @@ func TestCaptchaWebUnmuteFailureSchedulesRetry(t *testing.T) {
 }
 
 func TestCaptchaWebBotWithoutRightsIsRetry(t *testing.T) {
+	defer raidPosts.wait()
 	env := newCaptchaWebEnv(t)
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 	token := env.join(member)
@@ -607,6 +608,7 @@ func TestCaptchaWebFailedSolveAppliesAction(t *testing.T) {
 }
 
 func TestCaptchaWebCloudflareErrorIsNotAFailure(t *testing.T) {
+	defer raidPosts.wait()
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 
 	cases := []struct {
@@ -633,6 +635,7 @@ func TestCaptchaWebCloudflareErrorIsNotAFailure(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			env := newCaptchaWebEnv(t)
 			token := env.join(member)
 			before := env.attempt(member.Id)
@@ -799,6 +802,7 @@ func (b *beforeCallBotClient) FileURL(token, path string, opts *gotgbot.RequestO
 // in that window loses the claim while the attempt is still live; the member must be told to
 // try again, not that their time ran out, and the challenge must be given back.
 func TestCaptchaWebLostClaimOfLiveAttemptIsRetry(t *testing.T) {
+	defer raidPosts.wait()
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 	env := newCaptchaWebEnv(t)
 	token := env.join(member)

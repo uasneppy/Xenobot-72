@@ -24,7 +24,10 @@ func setStaffLogChannel(t *testing.T, groupID, channelID int64) {
 	if err := logchannels.Set(groupID, "Group", channelID); err != nil {
 		t.Fatalf("set log channel %d for group %d: %v", channelID, groupID, err)
 	}
-	t.Cleanup(func() { _ = logchannels.Unset(groupID) })
+	t.Cleanup(func() {
+		_ = logchannels.Unset(groupID)
+		raidPosts.wait() // Unset drops what the log no longer takes, in the background
+	})
 }
 
 // logGroupLine is the line of a log post that names the group it was made in.
@@ -57,6 +60,7 @@ func (e *staffActionEnv) callIndex(method string, chatID int64) int {
 }
 
 func TestStaffActionLogPosts(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 3)
 	channel0, channel1 := uniqueModuleChatID(), uniqueModuleChatID()
 	setStaffLogChannel(t, env.groups[0], channel0)
@@ -117,6 +121,7 @@ func TestStaffActionLogPosts(t *testing.T) {
 
 // An issuer who is anonymous in a linked group is not named in that group's log.
 func TestStaffActionLogAnonymousIssuer(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 1)
 	channel := uniqueModuleChatID()
 	setStaffLogChannel(t, env.groups[0], channel)
@@ -136,6 +141,7 @@ func TestStaffActionLogAnonymousIssuer(t *testing.T) {
 }
 
 func TestStaffActionLogSharedChannel(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 2)
 	shared := uniqueModuleChatID()
 	setStaffLogChannel(t, env.groups[0], shared)
@@ -163,7 +169,9 @@ func TestStaffActionLogSharedChannel(t *testing.T) {
 }
 
 func TestStaffActionLogNoneWhenNothingApplied(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("nothing applied", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newStaffActionEnv(t, 2)
 		channels := []int64{uniqueModuleChatID(), uniqueModuleChatID()}
 		for i, group := range env.groups {
@@ -182,6 +190,7 @@ func TestStaffActionLogNoneWhenNothingApplied(t *testing.T) {
 	})
 
 	t.Run("no reason", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newStaffActionEnv(t, 1)
 		channel := uniqueModuleChatID()
 		setStaffLogChannel(t, env.groups[0], channel)
@@ -217,6 +226,7 @@ func wantSingleGroupDone(t *testing.T, env *staffActionEnv, msgID int64) {
 }
 
 func TestStaffActionLogFailureKeepsDone(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 1)
 	channel := uniqueModuleChatID()
 	setStaffLogChannel(t, env.groups[0], channel)
@@ -232,6 +242,7 @@ func TestStaffActionLogFailureKeepsDone(t *testing.T) {
 }
 
 func TestStaffActionLogPaced(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 1)
 	channel := uniqueModuleChatID()
 	setStaffLogChannel(t, env.groups[0], channel)
@@ -250,6 +261,7 @@ func TestStaffActionLogPaced(t *testing.T) {
 }
 
 func TestStaffActionLogRateLimitedKeepsDone(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 1)
 	channel := uniqueModuleChatID()
 	setStaffLogChannel(t, env.groups[0], channel)
@@ -270,6 +282,7 @@ func TestStaffActionLogRateLimitedKeepsDone(t *testing.T) {
 }
 
 func TestStaffActionLogCategoryOff(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 1)
 	channel := uniqueModuleChatID()
 	setStaffLogChannel(t, env.groups[0], channel)
@@ -287,6 +300,7 @@ func TestStaffActionLogCategoryOff(t *testing.T) {
 }
 
 func TestStaffActionLogReasonCapped(t *testing.T) {
+	defer raidPosts.wait()
 	withStaffLocale(t)
 	tr := i18n.MustNewTranslator("en")
 	reason := `<b>&"x` + strings.Repeat("y", 400-utf8.RuneCountInString(`<b>&"x`))
@@ -327,6 +341,7 @@ func logTestAdminPost(b *gotgbot.Bot, chat *gotgbot.Chat) {
 }
 
 func TestLogTargetOf(t *testing.T) {
+	defer raidPosts.wait()
 	withMiniredis(t)
 	chatID, channelID := uniqueModuleChatID(), uniqueModuleChatID()
 	setStaffLogChannel(t, chatID, channelID)

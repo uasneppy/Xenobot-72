@@ -151,13 +151,16 @@ func (e *archiveCommandEnv) settings(chatID int64) presence.Settings {
 }
 
 func TestPresenceArchiveSetAndUnset(t *testing.T) {
+	defer raidPosts.wait()
 	for _, store := range []string{"memory", "miniredis"} {
 		t.Run(store, func(t *testing.T) {
+			defer raidPosts.wait()
 			if store == "miniredis" {
 				withMiniredis(t)
 			}
 
 			t.Run("2-step channel proof binds, preserves non-admin token, rejects replay and unmarked", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newArchiveCommandEnv(t)
 
 				post := channelPostUpdate(env.channel, "/setarchive")
@@ -209,6 +212,7 @@ func TestPresenceArchiveSetAndUnset(t *testing.T) {
 			})
 
 			t.Run("plain forward without command text binds via group-11 capture", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newArchiveCommandEnv(t)
 				post := channelPostUpdate(env.channel, "/setarchive")
 				env.process(post)
@@ -232,6 +236,7 @@ func TestPresenceArchiveSetAndUnset(t *testing.T) {
 			})
 
 			t.Run("Staff Group refused as both source and destination without burning token", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newArchiveCommandEnv(t)
 				post := channelPostUpdate(env.channel, "/setarchive")
 				env.process(post)
@@ -278,6 +283,7 @@ func TestPresenceArchiveSetAndUnset(t *testing.T) {
 			})
 
 			t.Run("same-group forum topic and bot post permission checks", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newArchiveCommandEnv(t)
 				const topicID int64 = 77
 
@@ -322,6 +328,7 @@ func TestPresenceArchiveSetAndUnset(t *testing.T) {
 			})
 
 			t.Run("save failure restores marker and unsetarchive on unlinked returns not_set", func(t *testing.T) {
+				defer raidPosts.wait()
 				env := newArchiveCommandEnv(t)
 
 				env.process(textUpdate(env.group, env.admin, "/unsetarchive"))

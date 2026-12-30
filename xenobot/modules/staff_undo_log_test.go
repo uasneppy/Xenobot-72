@@ -27,6 +27,7 @@ func postsWith(texts []string, needle string) []string {
 }
 
 func TestStaffUndoLogPosts(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 3)
 	bob := env.undoPresser("Bob")
 	channels := []int64{uniqueModuleChatID(), uniqueModuleChatID(), uniqueModuleChatID()}
@@ -99,6 +100,7 @@ func TestStaffUndoLogPosts(t *testing.T) {
 }
 
 func TestStaffUndoLogFailureKeepsDone(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 1)
 	bob := env.undoPresser("Bob")
 	channel := uniqueModuleChatID()
@@ -123,6 +125,7 @@ func TestStaffUndoLogFailureKeepsDone(t *testing.T) {
 }
 
 func TestStaffUndoLogCategoryOff(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 1)
 	bob := env.undoPresser("Bob")
 	channel := uniqueModuleChatID()
@@ -144,6 +147,7 @@ func TestStaffUndoLogCategoryOff(t *testing.T) {
 }
 
 func TestStaffReverseKind(t *testing.T) {
+	defer raidPosts.wait()
 	cases := map[staffActionKind]staffActionKind{
 		staffKindBan:    staffKindUnban,
 		staffKindMute:   staffKindUnmute,
@@ -159,6 +163,7 @@ func TestStaffReverseKind(t *testing.T) {
 
 // The undo post does not name an original issuer who is an anonymous admin of that group.
 func TestStaffUndoLogAnonymousOriginalIssuer(t *testing.T) {
+	defer raidPosts.wait()
 	env := newStaffActionEnv(t, 2)
 	bob := env.undoPresser("Bob")
 	channels := []int64{uniqueModuleChatID(), uniqueModuleChatID()}

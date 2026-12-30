@@ -11,6 +11,7 @@ import (
 )
 
 func TestApplyPresenceAvoidPhrases(t *testing.T) {
+	defer raidPosts.wait()
 	ctx := context.Background()
 	chatID := uniqueModuleChatID()
 	presenceCleanup(t, chatID)

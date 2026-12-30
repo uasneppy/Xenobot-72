@@ -17,6 +17,7 @@ import (
 // restriction still lets them change the group's info (gotgbot merges that member
 // permission into the same field an administrator's right uses, MMZ-02, UTL-01).
 func TestReactionCommandsRefuseRestrictedMember(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Reaction Chat"}
@@ -43,6 +44,7 @@ func TestReactionCommandsRefuseRestrictedMember(t *testing.T) {
 		{name: "reset", text: "/resetreactions", run: reactionsModule.resetReactions},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			ctx := newModuleMessageContext(bot, chat, member, tt.text)
 			if err := tt.run(bot, ctx); err != ext.EndGroups {
 				t.Fatalf("%s error = %v, want EndGroups", tt.name, err)

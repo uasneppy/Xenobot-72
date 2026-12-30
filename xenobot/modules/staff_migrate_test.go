@@ -123,6 +123,7 @@ func migrateRowState(t *testing.T, ids []int64, groupIDs []int64) string {
 }
 
 func TestStaffMigrateEitherOrder(t *testing.T) {
+	defer raidPosts.wait()
 	client := newStaffBotClient()
 	bot := newModuleTestBot(client.moduleBotClient)
 	bot.BotClient = client
@@ -146,6 +147,7 @@ func TestStaffMigrateEitherOrder(t *testing.T) {
 	var want string
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			oldID, newID := uniqueModuleChatID(), uniqueModuleChatID()
 			groupA, groupB := uniqueModuleChatID(), uniqueModuleChatID()
 			migrateSeed(t, oldID, groupA, groupB)
@@ -216,11 +218,13 @@ func TestStaffMigrateUnrelatedChat(t *testing.T) {
 }
 
 func TestStaffMigrateFromTelegramError(t *testing.T) {
+	defer raidPosts.wait()
 	oldID, newID, groupID := uniqueModuleChatID(), uniqueModuleChatID(), uniqueModuleChatID()
 	migrateSeed(t, oldID, groupID)
 	staffCleanup(t, newID)
 
 	t.Run("not a re-key", func(t *testing.T) {
+		defer raidPosts.wait()
 		for name, err := range map[string]error{
 			"nil error":          nil,
 			"plain error":        errors.New("boom"),
@@ -241,6 +245,7 @@ func TestStaffMigrateFromTelegramError(t *testing.T) {
 	})
 
 	t.Run("migrate parameter", func(t *testing.T) {
+		defer raidPosts.wait()
 		tgErr := &gotgbot.TelegramError{
 			Method:         "sendMessage",
 			Code:           400,

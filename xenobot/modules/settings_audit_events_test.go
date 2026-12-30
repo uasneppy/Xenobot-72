@@ -20,6 +20,7 @@ import (
 )
 
 func TestSettingsAuditBackupPosts(t *testing.T) {
+	defer raidPosts.wait()
 	ctx := context.Background()
 	e := newAuditEnv(t)
 	LoadBackup(e.dispatcher)
@@ -36,11 +37,13 @@ func TestSettingsAuditBackupPosts(t *testing.T) {
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", e.chat.Id).Delete(&models.WarnSettings{}) })
 
 	t.Run("export on the page", func(t *testing.T) {
+		defer raidPosts.wait()
 		e.t = t
 		post := e.onePost(t, func() { e.press("a", "be", "m", allMask) })
 		wantIn(t, post, "💾 Backup\n", "Backup exported", "<b>• Modules:</b> all\n")
 	})
 	t.Run("import on the page", func(t *testing.T) {
+		defer raidPosts.wait()
 		e.t = t
 		bkp, err := backup.ExportChatData(e.chat.Id, e.chat.Title, e.owner.Id, modules)
 		if err != nil {
@@ -61,6 +64,7 @@ func TestSettingsAuditBackupPosts(t *testing.T) {
 		e.noPost(t, func() { e.press("a", "bj", "k", token) })
 	})
 	t.Run("export and confirmed reset by command", func(t *testing.T) {
+		defer raidPosts.wait()
 		e.t = t
 		ratelimit.GetBackupRateLimiter().ReleaseExport(e.chat.Id)
 		post := e.onePost(t, func() { e.send(e.owner, "/export") })
@@ -83,6 +87,7 @@ func TestSettingsAuditBackupPosts(t *testing.T) {
 		}
 	})
 	t.Run("import confirmed by command, then a reset on the page", func(t *testing.T) {
+		defer raidPosts.wait()
 		e.t = t
 		if err := warns.SetWarnLimit(e.chat.Id, 4); err != nil {
 			t.Fatal(err)

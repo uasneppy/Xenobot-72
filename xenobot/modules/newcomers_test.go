@@ -294,6 +294,7 @@ func TestNewcomerJoinsAndLeaves(t *testing.T) {
 }
 
 func TestNewcomerApproveUpkeepAndMigration(t *testing.T) {
+	defer raidPosts.wait()
 	env := newNewcomerEnv(t)
 	env.rule(true)
 	approved, silent, young := env.member(0), env.member(31*24*time.Hour), env.member(time.Hour)

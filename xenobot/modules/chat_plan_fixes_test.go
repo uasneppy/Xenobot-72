@@ -75,6 +75,7 @@ func TestPlanWriterFixes(t *testing.T) {
 
 // An open plan returned without its number stays as it is; with its number too, the numbered entry decides.
 func TestPlanWriterDoubles(t *testing.T) {
+	defer raidPosts.wait()
 	env := newPlanWriter(t)
 	soon := env.date(-3)
 	entry := func(n int, what string) string { return planEntry(n, what, soon, "20:00", "[1,2]") }

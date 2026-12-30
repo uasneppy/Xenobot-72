@@ -24,6 +24,7 @@ import (
 )
 
 func TestLongMemoryLogsCarryIDsOnly(t *testing.T) {
+	defer raidPosts.wait()
 	hook := mreqLogCapture(t)
 
 	const (
@@ -42,6 +43,7 @@ func TestLongMemoryLogsCarryIDsOnly(t *testing.T) {
 	}
 
 	t.Run("summary lane", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatSummaryEnv(t)
 		alice := env.member(sentinelName)
 		chatSummarySeed(t, env, 101, 3, alice.Id, sentinelName, sentinelMsg+" one", 100)
@@ -92,6 +94,7 @@ func TestLongMemoryLogsCarryIDsOnly(t *testing.T) {
 	})
 
 	t.Run("aiforget and forgetme", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatMemoryEnv(t)
 		alice := env.member(sentinelName)
 		target := env.message(alice, sentinelMsg)
@@ -135,6 +138,7 @@ func TestLongMemoryLogsCarryIDsOnly(t *testing.T) {
 	})
 
 	t.Run("lorebook read and timing", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		ctx := context.Background()
 		t.Cleanup(func() { _ = lorebook.DeleteChat(ctx, env.chatID) })
@@ -167,6 +171,7 @@ func TestLongMemoryLogsCarryIDsOnly(t *testing.T) {
 	})
 
 	t.Run("lorebook settings page", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newSettingsLorebookEnv(t)
 		owner := settingsFiltersOwner(env, env.chat)
 		t.Cleanup(func() { settingsLorebookClearWait(t, env, owner.Id) })

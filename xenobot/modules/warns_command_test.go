@@ -509,11 +509,13 @@ func TestRmWarnButtonRejectsMalformedAndInvalidUserCallbacks(t *testing.T) {
 }
 
 func TestWarnCallbackHandlersPropagateGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 	target := gotgbot.User{Id: 42, FirstName: "Member"}
 
 	t.Run("remove warn edit failure", func(t *testing.T) {
+		defer raidPosts.wait()
 		client := newModuleBotClient()
 		bot := newModuleTestBot(client)
 		client.errors["editMessageText"] = requestErr
@@ -532,6 +534,7 @@ func TestWarnCallbackHandlersPropagateGotgbotRequestErrors(t *testing.T) {
 	})
 
 	t.Run("remove warn answer failure", func(t *testing.T) {
+		defer raidPosts.wait()
 		client := newModuleBotClient()
 		bot := newModuleTestBot(client)
 		client.errors["answerCallbackQuery"] = requestErr
@@ -547,6 +550,7 @@ func TestWarnCallbackHandlersPropagateGotgbotRequestErrors(t *testing.T) {
 	})
 
 	t.Run("reset all missing callback", func(t *testing.T) {
+		defer raidPosts.wait()
 		client := newModuleBotClient()
 		bot := newModuleTestBot(client)
 		chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Warn Chat"}
@@ -568,6 +572,7 @@ func TestWarnCallbackHandlersPropagateGotgbotRequestErrors(t *testing.T) {
 		{name: "reset all answer failure", method: "answerCallbackQuery"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr
@@ -585,6 +590,7 @@ func TestWarnCallbackHandlersPropagateGotgbotRequestErrors(t *testing.T) {
 }
 
 func TestResetAllWarnsConfirmationAndCallback(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Warn Chat"}

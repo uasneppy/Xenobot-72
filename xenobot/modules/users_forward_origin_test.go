@@ -13,6 +13,7 @@ import (
 // origin chat in the channels table only when it is a channel, never a supergroup or a
 // group (MMZ-13).
 func TestUsersRecordsOnlyChannelForwardOrigins(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Users Chat"}

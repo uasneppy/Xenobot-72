@@ -881,6 +881,7 @@ func TestPendingJoinRequestAndCallbacks(t *testing.T) {
 }
 
 func TestJoinRequestDeclineClearsPendingSuppression(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	client.responses["getChat"] = []byte(`{"id":5151,"type":"private","first_name":"Applicant"}`)
 	bot := newModuleTestBot(client)
@@ -1095,6 +1096,7 @@ func TestAutoApproveJoinRequestSkipsAdminNotice(t *testing.T) {
 }
 
 func TestGreetingCommandsPropagateGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 
@@ -1117,6 +1119,7 @@ func TestGreetingCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 		{name: "auto approve", text: "/autoapprove", run: greetingsModule.autoApprove},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors["sendMessage"] = requestErr
@@ -1132,6 +1135,7 @@ func TestGreetingCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 }
 
 func TestJoinRequestFlowPropagatesGotgbotRequestErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 	applicant := gotgbot.User{Id: 5151, FirstName: "Applicant"}
@@ -1218,6 +1222,7 @@ func TestJoinRequestFlowPropagatesGotgbotRequestErrors(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			client.responses["getChat"] = []byte(`{"id":5151,"type":"private","first_name":"Applicant"}`)
 			bot := newModuleTestBot(client)

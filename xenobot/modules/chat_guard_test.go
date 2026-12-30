@@ -524,7 +524,9 @@ func TestChatGuardZeroPIIAndNoBreakerPollution(t *testing.T) {
 }
 
 func TestChatGuardBudgetAndShutdown(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("UserNoMedia preserves lexical guard reminder on Featherless vision fallback", func(t *testing.T) {
+		defer raidPosts.wait()
 		withChatRuntime(t)
 		withChatProviders(t, false, false, true)
 		fake := &chatFakeProvider{}
@@ -563,6 +565,7 @@ func TestChatGuardBudgetAndShutdown(t *testing.T) {
 	})
 
 	t.Run("tight deadline inside chat_run skips retry and says the canned line", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		alice := env.member("Alice")
 		chatSwap(t, &chatGuardMinRetryRemaining, 2*time.Minute)
@@ -588,6 +591,7 @@ func TestChatGuardBudgetAndShutdown(t *testing.T) {
 	})
 
 	t.Run("StopChat cancels in-flight guard retry as shutdown without failed or drop count", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		restoreChatPool(t)
 		alice := env.member("Alice")
@@ -631,6 +635,7 @@ func TestChatGuardBudgetAndShutdown(t *testing.T) {
 	})
 
 	t.Run("StopChat cancels in-flight language retry as shutdown without failed or drop count", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		restoreChatPool(t)
 		chatSwap(t, &chatLanguageGuard, true)

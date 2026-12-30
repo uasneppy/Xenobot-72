@@ -228,6 +228,7 @@ func TestAISpamDoubt(t *testing.T) {
 // TestAISpamDoubtOnlyWhereAsked: an ordinary message of a member the group knows, a verdict under 0.60, a
 // group with nowhere to post and a bot without Redis are left alone.
 func TestAISpamDoubtOnlyWhereAsked(t *testing.T) {
+	defer raidPosts.wait()
 	e := newReviewEnv(t)
 	n := 0
 	step := func(name string, asked bool, msg gotgbot.Message) {
@@ -286,6 +287,7 @@ func TestAISpamDoubtOnlyWhereAsked(t *testing.T) {
 
 // TestAISpamDoubtDailyCap: ten a day of the group's own clock, and a day's cap does not hold a deletion back.
 func TestAISpamDoubtDailyCap(t *testing.T) {
+	defer raidPosts.wait()
 	e := newReviewEnv(t)
 	advance := movableClock(t)
 	e.judge(0.7, "scam")
@@ -464,6 +466,7 @@ func TestSpamNothingWasDeleted(t *testing.T) {
 
 // Every answer about a message left in the group fits Telegram's 200 characters in every language.
 func TestAISpamDoubtAnswersFit(t *testing.T) {
+	defer raidPosts.wait()
 	withRealLocales(t)
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
 		tr := i18n.MustNewTranslator(code)

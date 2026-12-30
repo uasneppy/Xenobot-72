@@ -218,11 +218,13 @@ func expireAttemptNow(t *testing.T, attemptID uint) {
 }
 
 func TestCaptchaWebStatsSection(t *testing.T) {
+	defer raidPosts.wait()
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
 	other := gotgbot.User{Id: 43, FirstName: "Other"}
 	upstream500 := captchaweb.SiteverifyAnswerForTest(http.StatusInternalServerError, `{"error":"upstream"}`)
 
 	t.Run("a join and a pass", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		before := captchaweb.StatsSnapshot()
 		token := env.join(member)
@@ -243,6 +245,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("a failed solve", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		env.setSiteverify(captchaweb.SiteverifyAnswerForTest(http.StatusOK, `{"success":false,"error-codes":["invalid-input-response"]}`))
@@ -254,6 +257,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("a Cloudflare 500 is a retry and no error", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		env.setSiteverify(upstream500)
@@ -265,6 +269,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("a wrong user is invalid", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		before := captchaweb.StatsSnapshot()
@@ -275,6 +280,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("a hostname mismatch is an error and a retry", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		env.setSiteverify(captchaweb.SiteverifyPassForTest("not-our-host.example.net"))
@@ -286,6 +292,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("a spent budget is limited and no retry", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		env.setSiteverify(upstream500)
@@ -303,6 +310,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("an expired Turnstile attempt counts once, a math attempt not at all", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		attempt := env.attempt(member.Id)
@@ -348,6 +356,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("the owner's stats text carries the section after the AI checks", func(t *testing.T) {
+		defer raidPosts.wait()
 		text := ownerStatsText(t)
 		ai := strings.Index(text, "AI checks (this replica")
 		web := strings.Index(text, "Web captcha (this replica, since its last restart)")
@@ -357,6 +366,7 @@ func TestCaptchaWebStatsSection(t *testing.T) {
 	})
 
 	t.Run("the section prints eight numbers and nothing else", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newCaptchaWebEnv(t)
 		token := env.join(member)
 		if status, answer := env.verify(member, token); status != http.StatusOK || answer.Result != captchaweb.ResultPassed {

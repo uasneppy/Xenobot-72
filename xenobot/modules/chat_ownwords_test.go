@@ -305,6 +305,7 @@ func TestOwnWordsWriters(t *testing.T) {
 
 // TestOwnWordsTakenBack: a 👎 that takes a line back drops it, and /reboot drops its topic's lines up to itself.
 func TestOwnWordsTakenBack(t *testing.T) {
+	defer raidPosts.wait()
 	for name, tc := range map[string]struct {
 		deleteErr error
 		stranger  bool
@@ -316,6 +317,7 @@ func TestOwnWordsTakenBack(t *testing.T) {
 		"another member":           {stranger: true, kept: true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			defer raidPosts.wait()
 			env := newThumbsDownEnv(t)
 			ownDaysOn(t, env.chatID)
 			ownSendDate(env)
@@ -342,6 +344,7 @@ func TestOwnWordsTakenBack(t *testing.T) {
 		})
 	}
 	t.Run("/reboot before the line is recorded", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		ownDaysOn(t, env.chatID)
 		cmd := rebootCommand(env, rebootAdmin(env), 7)
@@ -355,6 +358,7 @@ func TestOwnWordsTakenBack(t *testing.T) {
 		}
 	})
 	t.Run("a thumbs down with Daily memory off", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newThumbsDownEnv(t)
 		ownDaysOn(t, env.chatID)
 		ownSendDate(env)
@@ -370,6 +374,7 @@ func TestOwnWordsTakenBack(t *testing.T) {
 		}
 	})
 	t.Run("/reboot with Daily memory off", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		ownDaysOn(t, env.chatID)
 		admin := rebootAdmin(env)
@@ -384,6 +389,7 @@ func TestOwnWordsTakenBack(t *testing.T) {
 		}
 	})
 	t.Run("/reboot in one topic", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		ownDaysOn(t, env.chatID)
 		admin := rebootAdmin(env)

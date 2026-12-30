@@ -46,6 +46,7 @@ func (c deleteAnswer) RequestWithContext(
 // TestDeletedByAnAdmin: whatever deletes a message for an admin marks it as taken, so that nobody is asked
 // about it, and has the AI and the clean-up button forget it only once it is gone from the group.
 func TestDeletedByAnAdmin(t *testing.T) {
+	defer raidPosts.wait()
 	const messageID = 303
 	telegram := func(code int, text string) error { return &gotgbot.TelegramError{Code: code, Description: text} }
 	answers := []struct {
@@ -110,6 +111,7 @@ func TestDeletedByAnAdmin(t *testing.T) {
 	} {
 		for _, answer := range answers {
 			t.Run(name+", "+answer.name, func(t *testing.T) {
+				defer raidPosts.wait()
 				s := open(t)
 				withForgetting(t, s.chatID)
 				sender := s.senderID
@@ -283,9 +285,11 @@ func TestAISpamNoticeOfATakenAlbum(t *testing.T) {
 // TestRuleKeepsWhatItCouldNotDelete: a message a rule meant to delete and Telegram left in the group stays in
 // what the AI keeps, like every message people can still read.
 func TestRuleKeepsWhatItCouldNotDelete(t *testing.T) {
+	defer raidPosts.wait()
 	refused := &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests: retry after 30"}
 
 	t.Run("a flood", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newAlbumEnv(t, "none", "mute")
 		withForgetting(t, env.group)
 		withFloodDeletion(t, env.group)
@@ -303,6 +307,7 @@ func TestRuleKeepsWhatItCouldNotDelete(t *testing.T) {
 	})
 
 	t.Run("a late album item", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newAlbumEnv(t, "none", "none")
 		member := env.member()
 		modAlbumAdd(env.group, "late", 1, member.Id)
@@ -317,6 +322,7 @@ func TestRuleKeepsWhatItCouldNotDelete(t *testing.T) {
 	})
 
 	t.Run("an AI verdict", func(t *testing.T) {
+		defer raidPosts.wait()
 		e := newReviewEnv(t)
 		withForgetting(t, e.chat.Id)
 		e.bot.BotClient = deleteAnswer{e.bot.BotClient, e.nextID + 1, refused}
@@ -326,6 +332,7 @@ func TestRuleKeepsWhatItCouldNotDelete(t *testing.T) {
 	})
 
 	t.Run("a requirement", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatRecallEnv(t)
 		env.bot.BotClient = deleteAnswer{env.bot.BotClient, 701, &gotgbot.TelegramError{Code: 502, Description: "Bad Gateway"}}
 		for _, id := range []int64{701, 702} {

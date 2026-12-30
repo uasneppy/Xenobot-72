@@ -19,9 +19,11 @@ import (
 // bot's own lines from the next request, a follow-up stays silent after reading the room, and a word the lore
 // run proposed is added by an admin's presses and used in the next reply.
 func TestPhase56EndToEnd(t *testing.T) {
+	defer raidPosts.wait()
 	ctx := context.Background()
 
 	t.Run("word recall without an embedding", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatRecallEnv(t)
 		t.Cleanup(func() {
 			_ = recall.DeleteChat(ctx, env.chatID)
@@ -89,6 +91,7 @@ func TestPhase56EndToEnd(t *testing.T) {
 	})
 
 	t.Run("reboot", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatEnv(t)
 		admin := rebootAdmin(env)
 		member := env.member("Ben")
@@ -115,6 +118,7 @@ func TestPhase56EndToEnd(t *testing.T) {
 	})
 
 	t.Run("a silent follow-up", func(t *testing.T) {
+		defer raidPosts.wait()
 		e := newRemembersE2E(t, true, false, true)
 		alice, _ := e.tellPlan(t)
 		const cancelled = "the driving test was called off, forget about it"
@@ -138,6 +142,7 @@ func TestPhase56EndToEnd(t *testing.T) {
 	})
 
 	t.Run("a proposed word is added and used", func(t *testing.T) {
+		defer raidPosts.wait()
 		e := newRemembersE2E(t, false, true, false)
 		e.controlTap(t, settingsActToggle, settingsPresenceControlSlang, "group slang toggle")
 		if !settingsPresenceStored(t, e.chatID).SlangEnabled {

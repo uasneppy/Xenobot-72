@@ -78,6 +78,7 @@ func autoRefused() error {
 }
 
 func TestAutomaticActionsAreRecorded(t *testing.T) {
+	defer raidPosts.wait()
 	withModerationGoldenLocales(t)
 	user := noticeGoldenTarget.Id
 	site := func(t *testing.T) *botSite {
@@ -87,6 +88,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 	}
 
 	t.Run("flood", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := site(t)
 		posts := autoLog(t, s)
 		noticeGoldenFlood(t, s, "mute", false)
@@ -97,6 +99,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		}
 	})
 	t.Run("flood ban of a channel", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := site(t)
 		noticeGoldenFlood(t, s, "ban", true)
 		if rows := autoRows(t, s.chat.Id, noticeGoldenChannel.Id, "ban flood rule 0"); !rows[0].TargetIsChat {
@@ -104,6 +107,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		}
 	})
 	t.Run("flood timed ban", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := site(t)
 		if err := autoFlood(t, s, "tban", 3600); err != ext.ContinueGroups {
 			t.Fatalf("checkFlood error = %v", err)
@@ -111,11 +115,13 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		autoEndsIn(t, autoRows(t, s.chat.Id, user, "ban flood rule 0")[0], time.Hour)
 	})
 	t.Run("flood inert", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := site(t)
 		noticeGoldenFlood(t, s, "warn", false)
 		autoRows(t, s.chat.Id, user)
 	})
 	t.Run("flood refused", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := site(t)
 		posts := autoLog(t, s)
 		s.client.errors["restrictChatMember"] = autoRefused()
@@ -141,6 +147,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		{name: "warn", action: "warn", want: []string{"warn blacklist rule 0"}},
 	} {
 		t.Run("blacklist "+tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			s := site(t)
 			want := ext.ContinueGroups
 			if tc.action == "warn" {
@@ -181,6 +188,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		}, want: []string{"mute blacklist rule 0"}},
 	} {
 		t.Run("blacklist "+tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			s := site(t)
 			if tc.setup != nil {
 				tc.setup(t, s)
@@ -208,6 +216,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 
 	// A hit that warns and reaches the limit is two decisions, not three.
 	t.Run("blacklist warn at the limit", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := site(t)
 		if err := warns.SetWarnLimit(s.chat.Id, 1); err != nil {
 			t.Fatalf("SetWarnLimit: %v", err)
@@ -225,6 +234,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 	})
 
 	t.Run("forward blocklist", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newFwdWatchEnv(t, "mute")
 		manualRecordsCleanup(t, env.group)
 		album := func(action string) gotgbot.User {
@@ -285,6 +295,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		}},
 	} {
 		t.Run("forward blocklist "+tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			env := newFwdWatchEnv(t, tc.action)
 			manualRecordsCleanup(t, env.group)
 			member := env.member()
@@ -299,6 +310,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 	}
 
 	t.Run("requirement", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newScreenGoldenMreqEnv(t)
 		manualRecordsCleanup(t, env.chat.Id)
 		if err := warns.SetWarnLimit(env.chat.Id, 1); err != nil {
@@ -325,6 +337,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 
 	for _, action := range []string{"kick", "ban", "mute"} {
 		t.Run("captcha "+action, func(t *testing.T) {
+			defer raidPosts.wait()
 			s := newScreenGoldenSite(t)
 			manualRecordsCleanup(t, s.chat.Id)
 			screenGoldenCaptcha(t, s, action, false)
@@ -338,6 +351,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 	}
 
 	t.Run("captcha refused", func(t *testing.T) {
+		defer raidPosts.wait()
 		s := newScreenGoldenSite(t)
 		manualRecordsCleanup(t, s.chat.Id)
 		s.client.errors["banChatMember"] = autoRefused()
@@ -353,6 +367,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 
 	for _, refused := range []bool{false, true} {
 		t.Run(fmt.Sprintf("AI spam, delete refused %t", refused), func(t *testing.T) {
+			defer raidPosts.wait()
 			e := newAISpamNoticeEnv(t)
 			manualRecordsCleanup(t, e.chat.Id)
 			posts := autoLog(t, e.botSite)
@@ -383,6 +398,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 	}
 
 	t.Run("staff action and undo", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newStaffActionEnv(t, 2)
 		done, refused := env.groups[0], env.groups[1]
 		manualRecordsCleanup(t, done)
@@ -430,6 +446,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 				Perms: &gotgbot.ChatPermissions{}}},
 	} {
 		t.Run("undo restores a timed "+tc.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			env := newStaffActionEnv(t, 1)
 			group := env.groups[0]
 			manualRecordsCleanup(t, group)
@@ -449,6 +466,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 	}
 
 	t.Run("requirement mute lifted as undeliverable", func(t *testing.T) {
+		defer raidPosts.wait()
 		env, member, _ := mreqUndeliverable(t)
 		manualRecordsCleanup(t, env.chat.Id)
 		env.mreqEnforce(env.mreqCase(member))
@@ -459,6 +477,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 	})
 
 	t.Run("lockdown ban is not recorded", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newLockdownEnv(t)
 		manualRecordsCleanup(t, env.chat.Id)
 		env.lockAsAdmin("raid")

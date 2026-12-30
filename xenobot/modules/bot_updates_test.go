@@ -14,8 +14,10 @@ import (
 )
 
 func TestAdminPermissionUpdatesRefreshAuthorization(t *testing.T) {
+	defer raidPosts.wait()
 	for _, botUpdate := range []bool{false, true} {
 		t.Run(fmt.Sprintf("bot=%t", botUpdate), func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup"}

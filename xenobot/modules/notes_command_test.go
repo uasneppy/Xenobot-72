@@ -51,6 +51,7 @@ func TestAddGetListAndRemoveTextNote(t *testing.T) {
 }
 
 func TestPrivNoteTogglesNewChatSetting(t *testing.T) {
+	defer raidPosts.wait()
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Notes Chat"}
@@ -140,6 +141,7 @@ func TestAddNoteValidationAndPrivateFlagConflict(t *testing.T) {
 }
 
 func TestNoteCommandsPropagateGotgbotReplyErrors(t *testing.T) {
+	defer raidPosts.wait()
 	requestErr := errors.New("telegram request failed")
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Notes Chat"}
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
@@ -220,6 +222,7 @@ func TestNoteCommandsPropagateGotgbotReplyErrors(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			defer raidPosts.wait()
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors["sendMessage"] = requestErr

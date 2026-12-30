@@ -73,9 +73,11 @@ func aispamCountingWrite(t *testing.T) *int {
 }
 
 func TestApplyAISpamEnabled(t *testing.T) {
+	defer raidPosts.wait()
 	ctx := context.Background()
 
 	t.Run("configured: on and off write and read back", func(t *testing.T) {
+		defer raidPosts.wait()
 		withAISpamConfigured(t)
 		chatID := aispamApplyChat(t)
 		for _, tc := range []struct {
@@ -110,6 +112,7 @@ func TestApplyAISpamEnabled(t *testing.T) {
 		{"global switch off", aispamSwitchOff, aispamGloballyDisabled, "aispam_globally_disabled"},
 	} {
 		t.Run("not configured by the "+tc.name+": on is refused before any write or read", func(t *testing.T) {
+			defer raidPosts.wait()
 			withAISpamNotConfigured(t, tc.how)
 			chatID := aispamApplyChat(t)
 			writes := aispamCountingWrite(t)
@@ -127,6 +130,7 @@ func TestApplyAISpamEnabled(t *testing.T) {
 		})
 
 		t.Run("not configured by the "+tc.name+": off always writes", func(t *testing.T) {
+			defer raidPosts.wait()
 			withAISpamConfigured(t)
 			chatID := aispamApplyChat(t)
 			if res := applyAISpamEnabled(ctx, chatID, true); res.Outcome != aispamApplied {
@@ -149,6 +153,7 @@ func TestApplyAISpamEnabled(t *testing.T) {
 	}
 
 	t.Run("a failing write is a save failure with the error", func(t *testing.T) {
+		defer raidPosts.wait()
 		withAISpamConfigured(t)
 		chatID := aispamApplyChat(t)
 		boom := errors.New("database is down")
@@ -163,6 +168,7 @@ func TestApplyAISpamEnabled(t *testing.T) {
 	})
 
 	t.Run("the write drops the cached copy the reader fills", func(t *testing.T) {
+		defer raidPosts.wait()
 		withAISpamConfigured(t)
 		chatID := aispamApplyChat(t)
 

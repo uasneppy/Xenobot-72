@@ -84,6 +84,7 @@ func TestPendingJoinsCacheNilMarshal(t *testing.T) {
 }
 
 func TestPendingJoinsCacheRoundTrip(t *testing.T) {
+	defer raidPosts.wait()
 	m := cache.GetMarshal()
 	if m == nil {
 		t.Skip("requires cache marshal")

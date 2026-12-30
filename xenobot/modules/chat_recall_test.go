@@ -102,6 +102,7 @@ func chatRecallSeed(t *testing.T, env *chatEnv, id, threadID, userID int64, name
 }
 
 func TestChatRecallFormation(t *testing.T) {
+	defer raidPosts.wait()
 	env := newChatRecallEnv(t)
 	var offers []chatEmbedTask
 	chatSwap(t, &chatEmbedOffer, func(task chatEmbedTask) bool {
@@ -237,6 +238,7 @@ func TestChatRecallLeavesOutExpiredLines(t *testing.T) {
 // chatRecallTaskStacks of them, and while that task is queued or running a new message queues nothing for the
 // topic. A refused offer and the embed worker both release the topic.
 func TestChatRecallOneTaskPerTopic(t *testing.T) {
+	defer raidPosts.wait()
 	env := newChatRecallEnv(t)
 	var offers []chatEmbedTask
 	accept := true
@@ -310,6 +312,7 @@ func TestChatRecallOneTaskPerTopic(t *testing.T) {
 // TestChatRecallTopicTaskThroughTheWorker (review B15): the real queue and worker store a topic's stacks in order
 // from one task and release the topic when the task ends, so the next message continues after the stored chunks.
 func TestChatRecallTopicTaskThroughTheWorker(t *testing.T) {
+	defer raidPosts.wait()
 	env := newChatRecallEnv(t)
 	calls := 0
 	chatRecallStubEmbed(t, &calls, nil, nil)
@@ -635,9 +638,11 @@ func TestChatEmbedKnowledgeChunk(t *testing.T) {
 }
 
 func TestLeaveRecallMarkerAndChunks(t *testing.T) {
+	defer raidPosts.wait()
 	ctx := context.Background()
 
 	t.Run("recall on: marker written, chunks deleted, log and summary stay", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := newChatRecallEnv(t)
 		alice, bob := env.member("Alice"), env.member("Bob")
 		t.Cleanup(func() { _ = topicsummary.DeleteChat(ctx, env.chatID) })
@@ -677,6 +682,7 @@ func TestLeaveRecallMarkerAndChunks(t *testing.T) {
 		"only the log on: marked, chunks still deleted":       true,
 	} {
 		t.Run(name, func(t *testing.T) {
+			defer raidPosts.wait()
 			env := newChatEnv(t)
 			if logOn {
 				chatLogTurnOn(t, env)

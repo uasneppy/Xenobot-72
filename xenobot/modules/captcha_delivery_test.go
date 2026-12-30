@@ -39,6 +39,8 @@ func (f *failingClient) RequestWithContext(ctx context.Context, token, method st
 
 func captchaDeliverySetup(t *testing.T, fail map[string][]error) *captchaReviewTimeoutEnv {
 	t.Helper()
+	// Registered first, so it runs after the lifecycle stopped: a timer it waits for still posts.
+	t.Cleanup(raidPosts.wait)
 	backoff := captchaDeliveryBackoff
 	captchaDeliveryBackoff = 20 * time.Millisecond
 	t.Cleanup(func() { captchaDeliveryBackoff = backoff })
@@ -139,6 +141,7 @@ func TestCaptchaChallengeNeverDeliveredEndsWithTheAction(t *testing.T) {
 // While the queue runs, later joiners are muted and wait their turn instead of adding to the refusals;
 // one who is banned meanwhile stays banned, and a definite refusal on a retry still lets them in.
 func TestCaptchaDeliveryQueue(t *testing.T) {
+	defer raidPosts.wait()
 	limited := &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests", ResponseParams: &gotgbot.ResponseParameters{RetryAfter: 1}}
 	env := captchaDeliverySetup(t, map[string][]error{"sendPhoto": {limited}})
 	if err := env.join(); err != nil {
@@ -161,6 +164,7 @@ func TestCaptchaDeliveryQueue(t *testing.T) {
 	env.waitDelivered(t)
 
 	t.Run("refused on the retry", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := captchaDeliverySetup(t, map[string][]error{"sendPhoto": {errors.New("timeout"), errCaptchaSendRefused}})
 		if err := env.join(); err != nil {
 			t.Fatal(err)
@@ -174,6 +178,7 @@ func TestCaptchaDeliveryQueue(t *testing.T) {
 		}
 	})
 	t.Run("banned before the mute", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := captchaDeliverySetup(t, map[string][]error{"restrictChatMember": {errors.New("timeout")}})
 		env.bot.BotClient = &flipBotClient{BotClient: env.bot.BotClient, method: "restrictChatMember", flip: func() {
 			env.client.mu.Lock()

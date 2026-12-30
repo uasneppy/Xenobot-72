@@ -849,7 +849,9 @@ func deletionClockFixed(t *testing.T) (advance func()) {
 }
 
 func TestDeletionExcludedMessagesNeverScheduled(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("a Staff Group action card and summary", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withFastDeletionPacer(t)
 		env := newStaffActionEnv(t, 2)
@@ -874,6 +876,7 @@ func TestDeletionExcludedMessagesNeverScheduled(t *testing.T) {
 	})
 
 	t.Run("a lockdown alert copy", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withFastDeletionPacer(t)
 		env := newLockdownEnv(t)
@@ -895,6 +898,7 @@ func TestDeletionExcludedMessagesNeverScheduled(t *testing.T) {
 	})
 
 	t.Run("a captcha challenge", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withMiniredis(t)
 		withFastDeletionPacer(t)
@@ -924,6 +928,7 @@ func TestDeletionExcludedMessagesNeverScheduled(t *testing.T) {
 	})
 
 	t.Run("a log-channel post", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withMiniredis(t)
 		withFastDeletionPacer(t)

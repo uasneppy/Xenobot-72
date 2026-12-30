@@ -540,7 +540,9 @@ var memberExcludedProducers = []string{
 // delete request, also after a worker cycle a day and a half later; no file of those families calls
 // a deletion producer; and the bot's own messages, delivered as updates, are never touched.
 func TestMemberDeletionExcludedMessages(t *testing.T) {
+	defer raidPosts.wait()
 	t.Run("a Staff Group action card and summary", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withFastDeletionPacer(t)
 		env := newStaffActionEnv(t, 2)
@@ -565,6 +567,7 @@ func TestMemberDeletionExcludedMessages(t *testing.T) {
 	})
 
 	t.Run("a lockdown alert copy", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withFastDeletionPacer(t)
 		env := newLockdownEnv(t)
@@ -586,6 +589,7 @@ func TestMemberDeletionExcludedMessages(t *testing.T) {
 	})
 
 	t.Run("a captcha challenge", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withMiniredis(t)
 		withFastDeletionPacer(t)
@@ -615,6 +619,7 @@ func TestMemberDeletionExcludedMessages(t *testing.T) {
 	})
 
 	t.Run("a log-channel post", func(t *testing.T) {
+		defer raidPosts.wait()
 		advance := deletionClockFixed(t)
 		withMiniredis(t)
 		withFastDeletionPacer(t)
@@ -640,6 +645,7 @@ func TestMemberDeletionExcludedMessages(t *testing.T) {
 	})
 
 	t.Run("the bot's own messages delivered as updates", func(t *testing.T) {
+		defer raidPosts.wait()
 		env := settingsDelDriftEnv(t)
 		env.del.setRule(deletion.KindMemberCommands, 0)
 		env.del.setRule(deletion.KindMemberEdited, 30)
@@ -659,6 +665,7 @@ func TestMemberDeletionExcludedMessages(t *testing.T) {
 	})
 
 	t.Run("no file of the never-delete families calls a deletion producer", func(t *testing.T) {
+		defer raidPosts.wait()
 		var paths []string
 		for _, pattern := range []string{
 			"staff*.go", "lockdown*.go", "captcha*.go", "raid*.go", "logchannels.go", "moderation_log.go", "log_*.go",
