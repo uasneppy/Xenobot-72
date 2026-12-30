@@ -30,6 +30,11 @@ func (s *chatProviderStandIn) handler(w http.ResponseWriter, r *http.Request) {
 	s.paths = append(s.paths, r.URL.Path)
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	if refusal := chatBlankTextRefusal(r.URL.Path, body); refusal != "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, refusal)
+		return
+	}
 	switch {
 	case strings.HasSuffix(r.URL.Path, ":generateContent"):
 		_, _ = io.WriteString(w, `{"candidates":[{"content":{"role":"model","parts":[{"text":"Gemini unit on duty."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":4}}`)
@@ -38,6 +43,64 @@ func (s *chatProviderStandIn) handler(w http.ResponseWriter, r *http.Request) {
 	default:
 		_, _ = io.WriteString(w, `{"model":"claude-haiku-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"Claude unit on duty."}],"usage":{"input_tokens":10,"output_tokens":4}}`)
 	}
+}
+
+// chatBlankTextRefusal is the answer the real APIs give a body that holds a blank text block, or ""
+// for a body they take: Anthropic gives every system and message text block a minimum length of one,
+// and Gemini refuses an empty text part. Every lane tested on the wire is held to that here.
+func chatBlankTextRefusal(path string, body []byte) string {
+	const (
+		anthropic = `{"type":"error","error":{"type":"invalid_request_error","message":"text content blocks must be non-empty"}}`
+		google    = `{"error":{"code":400,"message":"Unable to submit request because it has an empty text parameter.","status":"INVALID_ARGUMENT"}}`
+	)
+	blank := func(text string) bool { return strings.TrimSpace(text) == "" }
+	switch {
+	case strings.HasSuffix(path, ":generateContent"):
+		type geminiParts struct {
+			Parts []struct {
+				Text       string          `json:"text"`
+				InlineData json.RawMessage `json:"inlineData"`
+			} `json:"parts"`
+		}
+		var parsed struct {
+			SystemInstruction geminiParts   `json:"systemInstruction"`
+			Contents          []geminiParts `json:"contents"`
+		}
+		if json.Unmarshal(body, &parsed) != nil {
+			return ""
+		}
+		for _, content := range append(parsed.Contents, parsed.SystemInstruction) {
+			for _, part := range content.Parts {
+				if part.InlineData == nil && blank(part.Text) {
+					return google
+				}
+			}
+		}
+	case strings.HasSuffix(path, "/v1/messages"):
+		type block struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		var parsed struct {
+			System   []block `json:"system"`
+			Messages []struct {
+				Content []block `json:"content"`
+			} `json:"messages"`
+		}
+		if json.Unmarshal(body, &parsed) != nil {
+			return ""
+		}
+		blocks := parsed.System
+		for _, message := range parsed.Messages {
+			blocks = append(blocks, message.Content...)
+		}
+		for _, b := range blocks {
+			if b.Type == "text" && blank(b.Text) {
+				return anthropic
+			}
+		}
+	}
+	return ""
 }
 
 // TestChatProvidersRequest drives all three real adapters through the watcher: each answers, the

@@ -557,6 +557,13 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 	return end, why
 }
 
+// chatRitualWarnProvider is the one warning of a try whose provider call failed, so a ritual or digest
+// that never arrives shows without debug logging. It holds the kind and the error class only, and a day's
+// tries are bounded by showsUpRitualMaxTries.
+func chatRitualWarnProvider(task chatRitualTask, err error) {
+	log.WithField("chat_id", task.chatID).Warnf("[Chat] %s ritual: the provider call failed: %s", task.kind, chatErrorClass(err))
+}
+
 // chatRitualWrite asks the provider for the line and sends it.
 func chatRitualWrite(ctx, root context.Context, client *redis.Client, task chatRitualTask, conv chatconv.Settings,
 	req chatRequest, day *showsUpDay,
@@ -568,6 +575,7 @@ func chatRitualWrite(ctx, root context.Context, client *redis.Client, task chatR
 			return showsUpRitualGiveBack, "shutdown"
 		}
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		chatRitualWarnProvider(task, err)
 		return showsUpRitualGiveBack, "provider error " + chatErrorClass(err)
 	}
 	text := ""
@@ -706,6 +714,7 @@ func chatRitualDigestRun(ctx, root context.Context, client *redis.Client, task c
 			return showsUpRitualGiveBack, "shutdown"
 		}
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		chatRitualWarnProvider(task, err)
 		return showsUpRitualGiveBack, "provider error " + chatErrorClass(err)
 	}
 	text := ""

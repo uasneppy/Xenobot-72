@@ -7818,7 +7818,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestCanonVerdictKey` pin one vector each for that reason.
 - The conversation feature's provider clients (Phase 20). `claude.Client.Converse` (`xenobot/utils/claude/converse.go`; a blank `end_turn` or `max_tokens` answer wraps `claude.ErrEmptyAnswer` as well as `ErrNoReply`) sends
   `system` as two text blocks, the static persona and archive first with `cache_control` ephemeral and the dynamic block
-  after it unmarked, one user message, `output_config.effort` `low`, and no `thinking`, sampling, `tools` or prefill; it
+  after it unmarked (a blank dynamic block is left out, in the Gemini client too: the API answers an empty text block with a
+  400, which cost every weekly digest until v5.1.1), one user message, `output_config.effort` `low`, and no `thinking`, sampling, `tools` or prefill; it
   uses its own transport (`ConverseTimeout` 40 s, no redirect) and the package's one retry (a retryable error whose wait
   is at most 2 s). `"fallbacks": "default"` and `anthropic-beta: server-side-fallback-2026-07-01` are sent only for a
   model `claude.ServerFallback` accepts (`claude-opus-5`, `claude-sonnet-5-5`, `claude-fable-5` prefixes), never for a
@@ -8033,6 +8034,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 - No test calls a real AI provider (TypeSafe, Anthropic, Google or Featherless AI): the Claude, Gemini and Featherless clients and the raid AI,
   member-requirement AI and conversation paths are tested against `httptest` servers or a fake transport, with no `t.Skip`,
   so they run in `make test`.
+- `chatProviderStandIn` (`chat_provider_test.go`) refuses a blank text block as the real APIs do; a fake `chatProvider` accepts
+  anything, so a new kind of request also gets a test over the stand-in with the real adapters.
 - The conversation runtime's tests (Phase 20, `xenobot/modules`) run on the toolkit `chat_env_test.go`: `newChatEnv` (a group with
   conversations on, the real dispatcher with `LoadChat`, a recorder after the watcher at group 13, miniredis through
   `withChatRedis`, both providers configured through `withChatProviders`, a scripted `chatFakeProvider` installed through the

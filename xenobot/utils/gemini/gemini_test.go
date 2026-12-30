@@ -71,6 +71,34 @@ func request() Request {
 	return Request{Static: "STATIC", Dynamic: "Group: Test", User: "Resident: hello", MaxTokens: 2000}
 }
 
+// TestGenerateBlankDynamicIsLeftOut: the API refuses an empty text part, so a request with nothing
+// dynamic to say sends the static part alone.
+func TestGenerateBlankDynamicIsLeftOut(t *testing.T) {
+	for _, dynamic := range []string{"", "  \n"} {
+		server, rec := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
+			respond(w, http.StatusOK, answer("STOP", `{"text":"Access granted."}`))
+		})
+		in := request()
+		in.Dynamic = dynamic
+		if _, err := client(server).Generate(context.Background(), in); err != nil {
+			t.Fatalf("Generate with dynamic %q: %v", dynamic, err)
+		}
+		var body struct {
+			SystemInstruction struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"systemInstruction"`
+		}
+		if err := json.Unmarshal(rec.all()[0].Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if parts := body.SystemInstruction.Parts; len(parts) != 1 || parts[0].Text != in.Static {
+			t.Fatalf("dynamic %q: system parts = %+v, want the static part alone", dynamic, parts)
+		}
+	}
+}
+
 func TestGenerateRequestShape(t *testing.T) {
 	server, rec := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, http.StatusOK, answer("STOP", `{"text":"Access granted."}`))
