@@ -69,7 +69,8 @@ func converseAttachmentSupported(a ConverseAttachment) bool {
 // per-chat block after it; User is the one user message; Attachments holds
 // optional inline images or PDFs for the user turn. Background is an optional
 // cacheable text block placed before User in the user message; it never makes
-// a request valid on its own.
+// a request valid on its own. A blank Dynamic is left out of the request,
+// because the API refuses an empty text block.
 type ConverseRequest struct {
 	Static      string
 	Dynamic     string
@@ -146,7 +147,8 @@ type converseBody struct {
 
 // buildConverseBody assembles the request. The static block comes first and
 // carries the cache marker; everything that varies comes after it, so the
-// cached prefix is the same for every chat.
+// cached prefix is the same for every chat. A blank Dynamic adds no block: the
+// API answers an empty text block with a 400.
 func buildConverseBody(model string, in ConverseRequest) *converseBody {
 	blocks := make([]contentBlock, 0, 2+len(in.Attachments))
 	if strings.TrimSpace(in.Background) != "" {
@@ -168,14 +170,14 @@ func buildConverseBody(model string, in ConverseRequest) *converseBody {
 		})
 	}
 	body := &converseBody{
-		Model:     model,
-		MaxTokens: in.MaxTokens,
-		System: []converseSystemBlock{
-			{Type: "text", Text: in.Static, CacheControl: &cacheControl{Type: "ephemeral"}},
-			{Type: "text", Text: in.Dynamic},
-		},
+		Model:        model,
+		MaxTokens:    in.MaxTokens,
+		System:       []converseSystemBlock{{Type: "text", Text: in.Static, CacheControl: &cacheControl{Type: "ephemeral"}}},
 		Messages:     []converseMessage{{Role: "user", Content: blocks}},
 		OutputConfig: outputConfig{Effort: ConverseEffort},
+	}
+	if strings.TrimSpace(in.Dynamic) != "" {
+		body.System = append(body.System, converseSystemBlock{Type: "text", Text: in.Dynamic})
 	}
 	if ServerFallback(model) {
 		body.Fallbacks = "default"

@@ -65,7 +65,8 @@ var safetyCategories = []string{
 // holds optional inline images, PDFs or audio clips for the user turn.
 //
 // Background is an optional text part placed before User in the user content;
-// it never makes a request valid on its own.
+// it never makes a request valid on its own. A blank Dynamic is left out of the
+// request, because the API refuses an empty text part.
 type Request struct {
 	Static      string
 	Dynamic     string
@@ -124,7 +125,8 @@ type body struct {
 
 // buildBody assembles the request: the static text first and the dynamic text
 // second, as two parts of the system instruction in that order, so the prefix
-// is the same for every chat.
+// is the same for every chat. A blank Dynamic adds no part: the API refuses an
+// empty text part.
 func buildBody(in Request, opts Options) *body {
 	level := opts.ThinkingLevel
 	if level == "" {
@@ -147,8 +149,12 @@ func buildBody(in Request, opts Options) *body {
 			},
 		})
 	}
+	system := []systemPart{{Text: in.Static}}
+	if strings.TrimSpace(in.Dynamic) != "" {
+		system = append(system, systemPart{Text: in.Dynamic})
+	}
 	return &body{
-		SystemInstruction: systemContent{Parts: []systemPart{{Text: in.Static}, {Text: in.Dynamic}}},
+		SystemInstruction: systemContent{Parts: system},
 		Contents:          []content{{Role: "user", Parts: userParts}},
 		GenerationConfig: generationConfig{
 			MaxOutputTokens: in.MaxTokens,

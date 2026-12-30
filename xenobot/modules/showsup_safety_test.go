@@ -5,6 +5,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -23,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 )
 
 // The sentinels of the safety sweeps: each stands for a value no log line and no provider request may carry.
@@ -75,6 +77,21 @@ func showsUpWantLines(t *testing.T, lines []string, fragments ...string) {
 		if !found {
 			t.Errorf("no log line holds %q, so the failure path did not run", fragment)
 		}
+	}
+}
+
+// showsUpWantWarning fails unless exactly one line holds fragment, and that line is a warning, so an
+// operator sees a failed provider call without debug logging.
+func showsUpWantWarning(t *testing.T, lines []string, fragment string) {
+	t.Helper()
+	var found []string
+	for _, line := range lines {
+		if strings.Contains(line, fragment) {
+			found = append(found, line)
+		}
+	}
+	if len(found) != 1 || !strings.Contains(found[0], "warn") {
+		t.Errorf("lines holding %q = %q, want one warning", fragment, found)
 	}
 }
 
@@ -159,6 +176,25 @@ func TestShowsUpLogsCarryIDsOnly(t *testing.T) {
 		env.at(env.clock().Add(time.Minute))
 		env.cycle()
 		showsUpWantLines(t, *lines, "ritual: provider error", "the ritual line could not be sent")
+		showsUpWantWarning(t, *lines, "morning ritual: the provider call failed: transport error")
+	})
+
+	t.Run("weekly digest", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		lines := showsUpLogLines(t)
+		sunday := showsUpDigestSunday(t, env)
+		for i := range showsUpDigestMinMessages {
+			if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+				MessageID: int64(800 + i), UserID: int64(10 + i), Name: showsUpSentinelName,
+				Text: showsUpSentinelText, At: sunday.Add(-time.Hour).Unix(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		env.provider.script(chatAnswerErr(&claude.HTTPError{Status: 400, Type: "invalid_request_error", Message: showsUpSentinelError}))
+		env.cycle()
+		showsUpWantLines(t, *lines, "digest ritual: the provider call failed")
+		showsUpWantWarning(t, *lines, "digest ritual: the provider call failed: HTTP 400 invalid_request_error")
 	})
 }
 
@@ -244,6 +280,90 @@ func TestShowsUpRequestIsMinimal(t *testing.T) {
 				strconv.FormatInt(env.chatID, 10)})
 		}
 	})
+
+	// The digest runs end to end against a stand-in that refuses what the real APIs refuse, so a
+	// request the provider would answer with a 400 never posts.
+	t.Run("weekly digest on all three providers", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		providers(t)
+		// Three calls of one group in one hour: more than the group's ritual budget of two.
+		chatSwap(t, &chatRitualChatHourlyBudget, 10)
+		ctx := context.Background()
+		sunday := showsUpDigestSunday(t, env)
+		member := &gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Dana", Username: "heron_member_x7"}
+		for i := range showsUpDigestMinMessages {
+			if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+				MessageID: int64(700 + i), UserID: member.Id, Name: member.FirstName,
+				Text: "Lift check done, @" + member.Username, At: sunday.Add(-time.Duration(i+1) * time.Minute).Unix(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		standIn.mu.Lock()
+		standIn.bodies = nil
+		standIn.mu.Unlock()
+		isoYear, isoWeek := sunday.ISOWeek()
+		week := fmt.Sprintf("%d-W%d", isoYear, isoWeek) // the digest task's day, as the offer tags it
+		want := map[string]string{
+			chatconv.ProviderAnthropic:   "Claude unit on duty.",
+			chatconv.ProviderGoogle:      "Gemini unit on duty.",
+			chatconv.ProviderFeatherless: "Featherless unit on duty.",
+		}
+		for i, provider := range []string{chatconv.ProviderAnthropic, chatconv.ProviderGoogle, chatconv.ProviderFeatherless} {
+			if err := chatconv.SetProvider(ctx, env.chatID, provider, 1); err != nil {
+				t.Fatalf("SetProvider %s: %v", provider, err)
+			}
+			if err := env.rc.Del(ctx, showsUpRitualClaimKey(env.chatID, chatDigestKind, week),
+				showsUpRitualTryKey(env.chatID, chatDigestKind, week),
+				presenceDigestDoneKey(env.chatID, isoYear, isoWeek)).Err(); err != nil {
+				t.Fatal(err)
+			}
+			if got := env.cycle(); got != 1 {
+				t.Fatalf("%s: digest cycle handed %d, want 1", provider, got)
+			}
+			lines := env.lines()
+			if len(lines) != i+1 || lines[i]["text"] != want[provider] {
+				t.Fatalf("%s: digest lines = %v, want %q posted", provider, lines, want[provider])
+			}
+		}
+		standIn.mu.Lock()
+		bodies := append([]string(nil), standIn.bodies...)
+		standIn.mu.Unlock()
+		if len(bodies) != 3 {
+			t.Fatalf("digest bodies = %d, want one per provider", len(bodies))
+		}
+		for _, body := range bodies {
+			if !strings.Contains(body, "Weekly Facility Digest") || !strings.Contains(body, "Lift check done") {
+				t.Fatalf("a digest body holds no digest instruction or no log line, so the sweep proves nothing:\n%s", body)
+			}
+			check(t, body, []string{strconv.FormatInt(member.Id, 10), member.Username, strconv.FormatInt(env.chatID, 10)})
+		}
+	})
+}
+
+// showsUpDigestSunday switches the env from the morning line to the Weekly Facility Digest (Sunday
+// 20:00, Message log on) and sets its clock just inside that slot.
+func showsUpDigestSunday(t *testing.T, env *showsUpRitualEnv) time.Time {
+	t.Helper()
+	ctx := context.Background()
+	for _, err := range []error{
+		presence.SetRitualMorning(ctx, env.chatID, false, 1),
+		presence.SetWeeklyDigest(ctx, env.chatID, true, 1),
+		presence.SetDigestWeekday(ctx, env.chatID, int(time.Sunday), 1),
+		presence.SetDigestHour(ctx, env.chatID, 20, 1),
+		chatconv.SetLogEnabled(ctx, env.chatID, true, 1),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	loc, err := time.LoadLocation("Europe/Kyiv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sunday := time.Date(2026, time.December, 6, 20, showsUpRitualOffset(env.chatID)+1, 0, 0, loc)
+	env.at(sunday)
+	return sunday
 }
 
 // TestShowsUpTextsFitEveryLocale: the longest message each Shows Up feature can send in a group or in private fits

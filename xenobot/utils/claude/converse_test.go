@@ -30,6 +30,48 @@ func converseAnswer(stop string, content string) string {
 		`"usage":{"input_tokens":1500,"output_tokens":120,"cache_read_input_tokens":10000,"cache_creation_input_tokens":0}}`
 }
 
+// TestConverseBlankDynamicIsLeftOut: the API refuses an empty text block (HTTP 400), so a request
+// with nothing dynamic to say sends the static block alone.
+func TestConverseBlankDynamicIsLeftOut(t *testing.T) {
+	for _, dynamic := range []string{"", "  \n"} {
+		server, rec := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, converseAnswer("end_turn", `{"type":"text","text":"Request denied."}`))
+		})
+		in := converseRequest()
+		in.Dynamic = dynamic
+		if _, err := testClient(server, testConverseModel).Converse(context.Background(), in); err != nil {
+			t.Fatalf("Converse with dynamic %q: %v", dynamic, err)
+		}
+		var body struct {
+			System []struct {
+				Text         string `json:"text"`
+				CacheControl *struct {
+					Type string `json:"type"`
+				} `json:"cache_control"`
+			} `json:"system"`
+			Messages []struct {
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.Unmarshal(rec.all()[0].Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.System) != 1 || body.System[0].Text != in.Static ||
+			body.System[0].CacheControl == nil || body.System[0].CacheControl.Type != "ephemeral" {
+			t.Fatalf("dynamic %q: system = %+v, want the cached static block alone", dynamic, body.System)
+		}
+		for _, message := range body.Messages {
+			for _, block := range message.Content {
+				if strings.TrimSpace(block.Text) == "" {
+					t.Fatalf("dynamic %q: a blank text block in the message", dynamic)
+				}
+			}
+		}
+	}
+}
+
 func TestConverseRequestShape(t *testing.T) {
 	server, rec := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, converseAnswer("end_turn", `{"type":"text","text":"Request denied."}`))
