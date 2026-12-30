@@ -67,11 +67,6 @@ func (moduleStruct) rebootCommand(c *helpers.CommandContext) error {
 		chatReplyText(c, "chat_reboot_failed")
 		return ext.EndGroups
 	}
-	if settings.DaysEnabled {
-		chatTakeBackOwnWords(ctx, client, chat.Id, func(w chatOwnWord) bool {
-			return w.Thread == threadID && w.MessageID <= msg.MessageId
-		})
-	}
 	logAdminAction(c.Bot, chat, logKnown(logActorOf(c.Ctx, c.User)), "🔄", "log_t_reboot", nil, func(_ logView, p *logPost) {
 		if threadID > 0 {
 			p.Lines = append(p.Lines, logLine{"log_l_topic", logCode(threadID)})
@@ -79,6 +74,15 @@ func (moduleStruct) rebootCommand(c *helpers.CommandContext) error {
 	})
 	// The topic's open active floor closes too: a loop it feeds would otherwise go on without anyone asking.
 	chatClearActiveFloor(ctx, client, chat.Id, threadID)
+	if settings.DaysEnabled {
+		if err := chatTakeBackOwnWords(ctx, client, chat.Id, func(w chatOwnWord) bool {
+			return w.Thread == threadID && w.MessageID <= msg.MessageId
+		}); err != nil {
+			// The kept lines would bring the loop back, so it does not say it forgot.
+			chatReplyText(c, "chat_reboot_failed")
+			return ext.EndGroups
+		}
+	}
 	text, err := c.Tr.GetString(chatRebootLines[chatRebootPick(len(chatRebootLines))])
 	if err != nil || strings.TrimSpace(text) == "" {
 		return ext.EndGroups

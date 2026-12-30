@@ -39,6 +39,8 @@ const (
 	chatChimeMinRunes = 8
 	// chatChimeContextEntries is how many recent thread messages the model sees.
 	chatChimeContextEntries = 40
+	// chatChimeMaxRunes bounds the characters of the conversation it sees, the bot's own lines included.
+	chatChimeMaxRunes = 12000
 	// chimeExchangeEntries and chimeExchangeWindow define two people talking to each other: the last four
 	// messages of the thread, from exactly two members with at least two each, all within three minutes.
 	chimeExchangeEntries = 4
@@ -869,7 +871,7 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 		}
 	}
 	recent = slices.DeleteFunc(recent, func(entry chatLogEntry) bool { return entry.MessageID == job.messageID })
-	lines := chatAddOwnLines(chatJoinLines(recent, own), said)
+	lines := chatKeepLines(chatAddOwnLines(chatJoinLines(recent, own), said), chatChimeContextEntries, chatChimeMaxRunes)
 	turns, names, numbered := chatLineTurns(lines, entries, job.bot.Username, chatLogEntry{UserID: job.userID, Name: job.turn.Name})
 	split := len(turns)
 	if job.kind == chatprompt.ChimeQuestion {

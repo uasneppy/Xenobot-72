@@ -801,7 +801,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and 24,000 characters (`chatKeepLines`, the newest win) of the topic since the group's 04:00 or from the last 6 hours, whichever is longer
   (`chatTimelineStart`), of which the newest 12 of the talk with the bot are kept in a busy room, a message in both taken from the
   log. With Daily memory on, the bot's kept lines of the topic (`chatTopicOwnWords`) join as bot lines that are no talk; in a chime-in only
-  among the log lines it shows (its newest 40 messages, still 3 hours back), where no Room context is needed. Without it, in a Staff Group or with an unreadable log it is the transcript alone, in the same format. A line says `(to <name>)` when it
+  among the log lines it shows (its newest 40 messages, still 3 hours back), where no Room context is needed. A chime-in is cut to 40 lines and
+  12,000 characters. A Featherless reply keeps 40 lines and 8,000 characters (small context models, no retry for a too long request). With Room
+  context a question to the bot older than every shown bot line, or with none shown, adds one sentence under the header (`chatMarkAsks`,
+  `chatprompt.answersUnshown`). Without Room context, in a Staff Group or with an unreadable log it is the transcript alone, in the same format. A line says `(to <name>)` when it
   replies to somebody (looked up in the topic's whole log; a mention of the bot counts as a reply to it; the bot's answer right under
   its question has none), two people of one name are numbered by `chatBriefLabels`, also as speaker and quoted author, and lines of their own
   say when more than 15 minutes passed or messages were left out. The message the speaker replies to is marked where it stands, with the text the quote

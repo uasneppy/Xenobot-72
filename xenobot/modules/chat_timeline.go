@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -25,6 +26,9 @@ const (
 	chatTimelineLimit    = 150
 	chatTimelineMaxRunes = 24000
 	chatTimelineSpan     = 6 * time.Hour
+	// Featherless serves models with little context and has no retry for a request that is too long.
+	chatTimelineSmallLimit = 40
+	chatTimelineSmallRunes = 8000
 )
 
 // chatLine is one line of a topic's conversation.
@@ -305,7 +309,11 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 	lines := chatJoinLines(entries, transcript)
 	if room {
 		lines = chatAddOwnLines(lines, chatTopicOwnWords(ctx, client, job.chatID, job.threadID, since))
-		lines = chatKeepLines(lines, chatTimelineLimit, chatTimelineMaxRunes)
+		limit, maxRunes := chatTimelineLimit, chatTimelineMaxRunes
+		if job.provider == chatconv.ProviderFeatherless {
+			limit, maxRunes = chatTimelineSmallLimit, chatTimelineSmallRunes
+		}
+		lines = chatKeepLines(lines, limit, maxRunes)
 	}
 	shown := make(map[int64]bool, len(lines))
 	for i, l := range lines {
@@ -323,6 +331,9 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 	}
 	turns, names, numbered := chatLineTurns(lines, known, job.bot.Username, people...)
 	job.numberedNames = numbered
+	if room {
+		chatMarkAsks(turns, lines)
+	}
 	oneOfSeveral := false
 	for i, l := range lines {
 		if l.holds(job.quotedMessageID) {
@@ -338,6 +349,18 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 		job.quoted = chatTimelineQuote(job, names[job.quotedUserID], turns, oneOfSeveral)
 	}
 	return turns, shown
+}
+
+// chatMarkAsks marks the members' lines said to the bot that no shown line of it replies to. With Room context
+// the log keeps questions far longer than the transcript keeps their answers.
+func chatMarkAsks(turns []chatprompt.Turn, lines []chatLine) {
+	for i, l := range lines {
+		if l.bot || !slices.Contains(strings.Split(turns[i].To, " and "), chatprompt.BotName) {
+			continue
+		}
+		replied := slices.ContainsFunc(lines, func(b chatLine) bool { return b.bot && l.holds(b.ReplyTo) })
+		turns[i].Asks, turns[i].Answered = !replied, l.talk
+	}
 }
 
 // chatTimelineQuote is what the request shows of the quote beside the conversation, nil for nothing: all of it when

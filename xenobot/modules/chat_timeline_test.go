@@ -243,6 +243,18 @@ func TestChatTimelineLimits(t *testing.T) {
 		t.Errorf("long lines: %d of the talk, from %d to %d", talk, kept[0].MessageID, kept[len(kept)-1].MessageID)
 	}
 
+	// The bot's kept lines are no talk: they never take the place of the twelve lines said to it and by it.
+	own := make([]chatOwnWord, 12)
+	for i := range own {
+		own[i] = chatOwnWord{MessageID: int64(13 + i), Text: "said"}
+	}
+	seeded := lines(100, "hi", 12)
+	seeded = append(seeded[:12], seeded[24:]...)
+	kept = chatKeepLines(chatAddOwnLines(seeded, own), 20, chatTimelineMaxRunes)
+	if len(kept) != 20 || kept[0].MessageID != 1 || kept[11].MessageID != 12 || kept[12].MessageID != 93 {
+		t.Errorf("own lines and the talk: %d kept, ids %d, %d, %d", len(kept), kept[0].MessageID, kept[11].MessageID, kept[12].MessageID)
+	}
+
 	loc := time.FixedZone("x", 2*60*60)
 	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, loc) }
 	for name, c := range map[string]struct{ now, want time.Time }{
@@ -274,12 +286,16 @@ func TestChatTimelineOwnWords(t *testing.T) {
 		ann := env.member("Ann")
 		env.nextMsg++
 		ownLine(t, env, 3*time.Hour, int64(env.nextMsg), 0, "Good morning.")
-		timelineLog(t, env, ann, 2*time.Hour, chatLogEntry{Text: "slept badly"})
+		slept := timelineLog(t, env, ann, 2*time.Hour, chatLogEntry{Text: "slept badly"})
 		said := timelineBot(t, env, time.Hour, 0, chatHistoryEntry{Text: "Coffee then."})
 		ownLine(t, env, time.Hour, said, 0, "Coffee then.")
 		env.nextMsg++
 		ownLine(t, env, time.Hour, int64(env.nextMsg), 7, "Another topic.")
 		timelineLog(t, env, ann, time.Minute, chatLogEntry{Text: "done"})
+		env.nextMsg++
+		chatKeepOwnWord(context.Background(), env.rc, env.chatID, chatOwnWord{
+			MessageID: int64(env.nextMsg), At: time.Now().Add(-time.Minute).Unix(), ReplyTo: []int64{slept}, Text: "Still tired?",
+		})
 		return env, ann
 	}
 
@@ -293,6 +309,7 @@ func TestChatTimelineOwnWords(t *testing.T) {
 			"Xenobot-72: Coffee then.",
 			"[59 minutes later]",
 			"Ann: done",
+			"Xenobot-72 (to Ann): Still tired?",
 		)
 	})
 
@@ -530,6 +547,21 @@ func TestChimeTimeline(t *testing.T) {
 		}
 	})
 
+	t.Run("long messages are cut to the chime-in's size", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		ann := env.member("Ann")
+		for range 40 {
+			timelineLog(t, env.chatEnv, ann, time.Minute, chatLogEntry{Text: strings.Repeat("ї", 400)})
+		}
+		msg := env.message(ann, "does anybody know a good soup")
+		msg.MessageId = timelineLog(t, env.chatEnv, ann, 0, chatLogEntry{Text: msg.Text})
+		env.provider.script(chatAnswerText(`{"score":1,"say":""}`))
+		chatChimeProcessJob(env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeOften))
+		if got := len([]rune(chatConversationOf(env.lastUser()))); got > 12300 || got < 11000 {
+			t.Errorf("conversation of %d characters, want about 12000", got)
+		}
+	})
+
 	t.Run("text", func(t *testing.T) {
 		env, bob := seed(t)
 		msg := env.message(bob, "does anybody know a good soup")
@@ -621,5 +653,89 @@ func TestChatPlainNames(t *testing.T) {
 	}
 	if got := chatPlainNames("Bob #1", nil); got != "Bob #1" {
 		t.Errorf("with no numbered name = %q", got)
+	}
+}
+
+const unshownAnswers = "Your own older replies are not shown here; earlier questions to you were already dealt with."
+
+// TestChatTimelineUnshownAnswers holds that a question to the bot whose answer is not shown is marked as dealt
+// with, once, at the head of the conversation, and that nothing else brings that sentence.
+func TestChatTimelineUnshownAnswers(t *testing.T) {
+	ask := func(env *chatEnv) string { return "@" + env.bot.Username + " when do we eat?" }
+	const header = "[Recent conversation in this topic, oldest first]\n" + unshownAnswers + "\n"
+
+	t.Run("no answer shown", func(t *testing.T) {
+		env := newChatTimelineEnv(t)
+		ann := env.member("Ann")
+		timelineLog(t, env, ann, 5*time.Hour, chatLogEntry{Text: ask(env)})
+		if user := env.asks(ann, "well?"); !strings.Contains(user, header) || strings.Count(user, unshownAnswers) != 1 {
+			t.Errorf("no sentence at the head:\n%s", user)
+		}
+	})
+
+	t.Run("older than every shown answer", func(t *testing.T) {
+		env := newChatTimelineEnv(t)
+		ann := env.member("Ann")
+		timelineLog(t, env, ann, 5*time.Hour, chatLogEntry{Text: ask(env)})
+		asked := timelineLog(t, env, ann, time.Hour, chatLogEntry{Text: ask(env)})
+		timelineBot(t, env, time.Hour, 0, chatHistoryEntry{Text: "At noon.", ReplyTo: asked})
+		if user := env.asks(ann, "well?"); !strings.Contains(user, header) {
+			t.Errorf("no sentence at the head:\n%s", user)
+		}
+	})
+
+	for name, seed := range map[string]func(env *chatEnv, ann *gotgbot.User){
+		"answered": func(env *chatEnv, ann *gotgbot.User) {
+			asked := timelineLog(t, env, ann, time.Hour, chatLogEntry{Text: ask(env)})
+			timelineBot(t, env, time.Hour, 0, chatHistoryEntry{Text: "At noon.", ReplyTo: asked})
+		},
+		"nothing asked of the bot": func(env *chatEnv, ann *gotgbot.User) {
+			timelineLog(t, env, ann, time.Hour, chatLogEntry{Text: "lunch?"})
+		},
+		"Room context off": func(env *chatEnv, ann *gotgbot.User) {
+			env.asks(ann, "hello")
+			if err := presence.SetAmbientContext(context.Background(), env.chatID, false, 1); err != nil {
+				t.Fatal(err)
+			}
+			cut := timelineBot(t, env, 0, 0, chatHistoryEntry{Text: "The old loop."})
+			if err := chatRememberReboot(context.Background(), env.rc, env.chatID, 0, cut); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newChatTimelineEnv(t)
+			ann := env.member("Ann")
+			seed(env, ann)
+			if user := env.asks(ann, "well?"); strings.Contains(user, unshownAnswers) {
+				t.Errorf("the sentence is in the request:\n%s", user)
+			}
+		})
+	}
+}
+
+// TestChatTimelineFeatherless holds the smaller window of a provider whose models may have little context.
+func TestChatTimelineFeatherless(t *testing.T) {
+	for name, c := range map[string]struct {
+		text        string
+		lines, most int
+	}{
+		"forty lines":    {"hm", 40, 8000},
+		"eight thousand": {strings.Repeat("ї", 390), 20, 8000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newChatTimelineEnv(t)
+			if err := chatconv.SetProvider(context.Background(), env.chatID, chatconv.ProviderFeatherless, 1); err != nil {
+				t.Fatal(err)
+			}
+			ann, bob := env.member("Ann"), env.member("Bob")
+			for range 60 {
+				timelineLog(t, env, bob, time.Minute, chatLogEntry{Text: c.text})
+			}
+			conversation := chatConversationOf(env.asks(ann, "well?"))
+			if got := strings.Count(conversation, "Bob: "); got != c.lines || len([]rune(conversation)) > c.most+c.lines*2 {
+				t.Errorf("%d lines of %d characters, want %d under %d", got, len([]rune(conversation)), c.lines, c.most)
+			}
+		})
 	}
 }

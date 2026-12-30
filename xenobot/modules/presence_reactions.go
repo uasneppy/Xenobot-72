@@ -366,7 +366,7 @@ func presenceRetractLine(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 	}
 	// A setting that cannot be read still drops: only a memory known to be off has nothing to drop.
 	if conv, convErr := chatConvGet(ctx, chatID); convErr != nil || conv.DaysEnabled {
-		chatTakeBackOwnWords(ctx, client, chatID, func(w chatOwnWord) bool { return w.MessageID == msgID })
+		_ = chatTakeBackOwnWords(ctx, client, chatID, func(w chatOwnWord) bool { return w.MessageID == msgID })
 		presenceForgetLine(context.WithoutCancel(ctx), client, chatID, msgID)
 	}
 	if line.Chime {

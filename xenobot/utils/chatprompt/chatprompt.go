@@ -71,6 +71,9 @@ type Turn struct {
 	// not shown; RepliedTo marks the line the message to answer replies to.
 	LeftOut   int
 	RepliedTo bool
+	// Asks marks a line said to the bot whose answer may be missing from the conversation; Answered says the
+	// answer is known, so it is missing only when no line of the bot is shown at all.
+	Asks, Answered bool
 	// Part and Elsewhere describe a quoted message only. Part is the piece of it the speaker selected; with it,
 	// an empty Text says the whole message is the marked line of the conversation above. Elsewhere marks a quote
 	// from another chat or topic, and Name is then that chat's title.

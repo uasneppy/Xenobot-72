@@ -166,13 +166,16 @@ func chatDropOwnWords(ctx context.Context, client *redis.Client, chatID int64, d
 }
 
 // chatTakeBackOwnWords is chatDropOwnWords for a line that was taken back. It runs on its own bound,
-// because the send or delete before it may have used up the caller's.
-func chatTakeBackOwnWords(ctx context.Context, client *redis.Client, chatID int64, drop func(chatOwnWord) bool) {
+// because the send or delete before it may have used up the caller's. The error is logged here; a caller that
+// promised the lines are gone needs it too.
+func chatTakeBackOwnWords(ctx context.Context, client *redis.Client, chatID int64, drop func(chatOwnWord) bool) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
 	defer cancel()
-	if _, err := chatDropOwnWords(ctx, client, chatID, drop); err != nil {
+	_, err := chatDropOwnWords(ctx, client, chatID, drop)
+	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] an own line could not be dropped: %s", chatRedisErrClass(err))
 	}
+	return err
 }
 
 // chatWipeOwnWords removes every kept line of the chat.
