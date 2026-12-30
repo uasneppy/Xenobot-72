@@ -1344,3 +1344,57 @@ func TestDayDeletionRetried(t *testing.T) {
 		t.Fatalf("after one row failed: %v", got)
 	}
 }
+
+// TestDayPointRemovedDuringClose: what an admin or a member removes from today's notes while the writer
+// works is not written back: the close stores nothing and the retry writes the day without it.
+func TestDayPointRemovedDuringClose(t *testing.T) {
+	env := newChatDaysEnv(t)
+	ctx := context.Background()
+	olena, taras := uniqueLinkOwnerID(), uniqueLinkOwnerID()
+	env.say(olena, "Olena", "my cat is home", env.at(1, 9))
+	env.chatter(10, taras, env.at(1, 9))
+	date := env.date(1)
+	basis, err := daymem.BasisOf(ctx, env.chatID, date)
+	if err != nil {
+		t.Fatalf("BasisOf: %v", err)
+	}
+	ids, ok, err := daymem.AddNotes(ctx, env.chatID, date, basis, env.msg, 11, []daymem.Point{
+		{Text: "deleted by an admin"}, {Text: "Olena has a cat", About: []int64{olena}}, {Text: "stays"},
+	})
+	if err != nil || !ok {
+		t.Fatalf("AddNotes: %v %v", ok, err)
+	}
+	during := []func(){
+		func() {
+			if deleted, err := settingsDaysDeletePoint(ctx, env.chatID, ids[0]); err != nil || !deleted {
+				t.Errorf("delete a point: %v %v", deleted, err)
+			}
+		},
+		func() {
+			if _, err := chatDaysForgetMember(ctx, env.chatID, olena); err != nil {
+				t.Errorf("forget a member: %v", err)
+			}
+		},
+	}
+	for i, act := range during {
+		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+			act()
+			return chatAnswer{Text: dayReply("deleted by an admin", "Olena has a cat", "stays")}, nil
+		})
+		env.run(chatDaysClose, date)
+		if got := env.kinds(); !slices.Equal(got, []string{"notes " + date}) {
+			t.Fatalf("after removal %d: rows = %v", i, got)
+		}
+		if err := env.rc.Del(ctx, chatDaysKey(env.chatID, "wait:"+date)).Err(); err != nil {
+			t.Fatalf("Del: %v", err)
+		}
+	}
+	env.provider.script(chatAnswerText(dayReply("stays")))
+	env.run(chatDaysClose, date)
+	if got := env.kinds(); !slices.Equal(got, []string{"day " + date}) {
+		t.Fatalf("rows = %v", got)
+	}
+	if got := dayTexts(env.stored()); !slices.Equal(got, []string{"stays"}) {
+		t.Errorf("points of the closed day = %v", got)
+	}
+}

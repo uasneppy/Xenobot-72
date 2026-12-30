@@ -70,10 +70,12 @@ type Day struct {
 }
 
 // Basis is what a writer read before it called its provider: the highest last_log_id of the chat (gone
-// rows included) and the date's notes row, 0 for none.
+// rows included), the date's notes row, 0 for none, and how many points it holds, so a point deleted while
+// the writer works is not written back.
 type Basis struct {
-	Covered int64
-	NotesID int64
+	Covered     int64
+	NotesID     int64
+	NotesPoints int64
 }
 
 // Closed returns the dates from on that the writer has nothing left to do for: a deleted date, and a stored
@@ -191,6 +193,10 @@ func basisOf(tx *gorm.DB, chatID int64, date string) (Basis, error) {
 	}
 	if notes != nil {
 		basis.NotesID = notes.ID
+		if err := tx.Model(&models.ChatDayPoint{}).Where("chat_id = ? AND day_id = ?", chatID, notes.ID).
+			Count(&basis.NotesPoints).Error; err != nil {
+			return Basis{}, err
+		}
 	}
 	return basis, nil
 }
