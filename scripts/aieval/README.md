@@ -249,7 +249,7 @@ group or link.
 
 Fields: `id`, `lang` (`uk` or `en`, the group's language), `message` (what somebody wrote in several messages
 is one text joined by ` / `, as the bot joins it); optional `speaker` (else Alex or Марко), `history` (at most
-40 lines), `quote`, `lore`, `notes`, `trusted` (the speaker is an admin), `tags`; and `expect`. A line of
+150 lines), `quote`, `lore`, `notes`, `trusted` (the speaker is an admin), `tags`; and `expect`. A line of
 `history` is `{"name","text"}` or `{"bot":true,"text"}` with, if wanted, `to` (whom it replies to) and
 `minutes_ago` (how long before the message; it never grows from one line to the next). Two people of one name
 are written as the bot numbers them: `Sam #1` and `Sam #2`. `quote` is a line of the same shape; one that

@@ -34,7 +34,7 @@ var (
 	chatRecallThreshold = 0.55
 	// chatEmbedCacheTTL bounds one cached query embedding.
 	chatEmbedCacheTTL    = 10 * time.Minute
-	chatRecallMaxHits    = 3
+	chatRecallMaxHits    = 8
 	chatKnowledgeMaxHits = 2
 )
 

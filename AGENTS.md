@@ -797,9 +797,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   never a cached part (`TestChatClockInPrompts`); a manual `msg.Quote` is `Turn.Part` and an external reply `Turn.Elsewhere`
   (`TestChatQuotedPart`); the recall search includes the quote (`TestRecallSearchesTheQuote`).
 - One timeline (phases 57-60, 2026-12-23; `chat_timeline.go`, `chatprompt.ConversationLines`): a reply and a chime-in show one conversation
-  in message order, a line `name: text` each. With Room context (`chatRoomEntries`) a reply joins the log and the transcript: at most 40 lines
-  of the topic from the last 3 hours, of which the newest 12 of the talk with the bot are kept in a busy room, a message in both taken from the
-  log. Without it, in a Staff Group or with an unreadable log it is the transcript alone, in the same format. A line says `(to <name>)` when it
+  in message order, a line `name: text` each. With Room context (`chatRoomEntries`) a reply joins the log and the transcript: at most 150 lines
+  and 24,000 characters (`chatKeepLines`, the newest win) of the topic since the group's 04:00 or from the last 6 hours, whichever is longer
+  (`chatTimelineStart`), of which the newest 12 of the talk with the bot are kept in a busy room, a message in both taken from the
+  log. With Daily memory on, the bot's kept lines of the topic (`chatTopicOwnWords`) join as bot lines that are no talk; in a chime-in only
+  among the log lines it shows (its newest 40 messages, still 3 hours back), where no Room context is needed. Without it, in a Staff Group or with an unreadable log it is the transcript alone, in the same format. A line says `(to <name>)` when it
   replies to somebody (looked up in the topic's whole log; a mention of the bot counts as a reply to it; the bot's answer right under
   its question has none), two people of one name are numbered by `chatBriefLabels`, also as speaker and quoted author, and lines of their own
   say when more than 15 minutes passed or messages were left out. The message the speaker replies to is marked where it stands, with the text the quote
@@ -808,7 +810,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Every reader of the log makes its line of `chatLogEntry.shownText`, which marks a forwarded text (a brief of `chatBriefLine` and the digest of
   `showsUpDigestFormatEntry`, which mark it too); the style statistics leave it out (`TestForwardedLogLinesAreMarked`).
   The lorebook scan and the repetition guard still read the transcript. `settings_pc_notice`, `settings_chat_data_notice` and
-  `chat_help_msg` tell people about the 40 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
+  `chat_help_msg`, the two `features.md` pages and `maxHistory` in `scripts/aieval` hold the 150 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
   `TestChatLogKeepsRepliesAndForwards`, `TestChimeTimeline`, `TestConversationLines*`.
 - Remember, quiet and thumbs-down (phases 57-60, 2026-12-23). What a member asks for in fixed words is done by code, never by a model:
   `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
@@ -1090,7 +1092,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chimeQuestionWait`, at most 256 pending timers per replica, `chimeQuestionPending`); the question claims no gap, cooldown or cap
   until the timer fires, when `chimeQuestionFire` releases the latch, reads the settings again (a dial switched Off or the log turned
   off during the wait silences it), takes the chat cooldown (a chime-in that spoke in the meantime drops the question: the bot never
-  says two lines in a row), checks the cap and queues a question job that sees every message said since. The request shows the thread's newest 12 logged messages merged, by message ID, with the bot's own earlier lines of that
+  says two lines in a row), checks the cap and queues a question job that sees every message said since. The request shows the thread's newest `chatChimeContextEntries` (40) logged messages merged, by message ID, with the bot's own earlier lines of that
   thread, rendered as a reply's conversation is (`chimeConversation`, the One timeline bullet: a transcript reply counts when the member message it answered is in the thread's log), so the model can
   avoid repeating itself; a question request splits what came before the question from `[Messages sent since the question, oldest
   first]` (or `[No message has been sent since the question]`), the section the model judges "answered or not" by. A trigger the log never
@@ -7811,7 +7813,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `scripts/aieval/cases/` with the owner's keys, against `scripts/aieval/baseline-<provider>.json` (written by `-save`; absent until the owner's first run).
   **P55-01:** a change to a conversation prompt, the persona or a default chat model includes that table in its PR; a failed code check blocks, the judge's score is
   advice. A case's `facts` are copied exactly from `archive.md`, and a case names no real person, group or link (`TestCheckedInCases`).
-  A case's `to`, `minutes_ago`, `part`, numbered names and up to 40 lines of history render as the bot's timeline does
+  A case's `to`, `minutes_ago`, `part`, numbered names and up to 150 lines of history render as the bot's timeline does
   (`TestChatRequestShowsTheTimeline`): a change to what the timeline shows is made in both places.
   `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
 - `go run ./scripts/aieval spam` (phases 57-60, never part of `make test` or CI) measures the AI spam filter with the owner's TypeSafe key on
@@ -9530,7 +9532,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     marker stores nothing) and once more after, deleting the just-written row when a marker landed meanwhile. Budget `emb:b`
     300/chat/hr and 5000/hr global on the store path (the reply query does not reserve: a capped group keeps answering from what is
     stored). Conversation replies only (never chime-ins, briefs, verdicts or reactions) embed the turn (with the message it replies to, or the quoted part) once — cached 10 minutes by
-    text hash in Redis, on `chatOptionalCallContext` so a slow embed never eats the send reserve — and carry the 3 nearest chunks
+    text hash in Redis, on `chatOptionalCallContext` so a slow embed never eats the send reserve — and carry the 8 (`chatRecallMaxHits`) nearest chunks
     at cosine at least 0.55 in `User` under `[Older messages from this group that may be related ...]` (each under its day and age, one line per message, the header saying old plans are past),
     excluding chunks overlapping the transcript or a shown line, oldest first (`chat_recall_query.go`, `chatCosine` in Go over
     the newest 2,000 chunks). Since Phase 56 the same chunks are also ranked by shared words (`xenobot/utils/wordrank`: BM25 over

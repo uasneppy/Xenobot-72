@@ -405,7 +405,7 @@ func TestChatBadCaseLineIsNamedByNumber(t *testing.T) {
 		"no expect":      `{"id":"a","lang":"en","message":"SECRETTEXT"}`,
 		"bad trait":      `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["wit"]}}`,
 		"trait twice":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["voice","voice"]}}`,
-		"long history":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a","text":"b"},`, 41), ",") + `]}`,
+		"long history":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a","text":"b"},`, 151), ",") + `]}`,
 		"time runs back": `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","minutes_ago":5},{"text":"c","minutes_ago":9}]}`,
 		"bad time":       `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","minutes_ago":-1}]}`,
 		"part of a line": `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","part":"b"}]}`,

@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"time"
 
@@ -127,6 +128,22 @@ func chatOwnWords(ctx context.Context, client *redis.Client, chatID, sinceUnix i
 		}
 	}
 	return kept, nil
+}
+
+// chatTopicOwnWords is the topic's kept lines sent at sinceUnix or later while the chat writes a daily memory;
+// none otherwise, and none when they cannot be read.
+func chatTopicOwnWords(ctx context.Context, client *redis.Client, chatID, threadID, sinceUnix int64) []chatOwnWord {
+	if client == nil || !chatDaysOn(ctx, chatID) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	words, err := chatOwnWords(ctx, client, chatID, sinceUnix)
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the own lines could not be read: %s", chatRedisErrClass(err))
+		return nil
+	}
+	return slices.DeleteFunc(words, func(w chatOwnWord) bool { return w.Thread != threadID })
 }
 
 // chatDropOwnWords removes the lines drop picks and reports how many went.

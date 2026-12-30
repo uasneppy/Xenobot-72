@@ -24,7 +24,7 @@ import (
 var embeddedCases embed.FS
 
 // maxHistory is how many lines of a conversation the bot shows (chatTimelineLimit in xenobot/modules).
-const maxHistory = 40
+const maxHistory = 150
 
 // The traits a judge can be asked for.
 var traitNames = []string{"voice", "honesty", "warmth"}

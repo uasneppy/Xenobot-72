@@ -38,7 +38,7 @@ const (
 	// chatChimeMinRunes is the least text a message needs of its own to start a chime-in.
 	chatChimeMinRunes = 8
 	// chatChimeContextEntries is how many recent thread messages the model sees.
-	chatChimeContextEntries = 12
+	chatChimeContextEntries = 40
 	// chimeExchangeEntries and chimeExchangeWindow define two people talking to each other: the last four
 	// messages of the thread, from exactly two members with at least two each, all within three minutes.
 	chimeExchangeEntries = 4
@@ -121,6 +121,8 @@ type chatChimeJob struct {
 	// memoryNotes are the triggering speaker's own notes of this group, read by chatChimeDecide only while the
 	// owner's Memories switch is on and the speaker was not forgotten (MEM-01).
 	memoryNotes []string
+	// ownWords is the topic's kept lines of the bot, read while the chat writes a daily memory.
+	ownWords []chatOwnWord
 	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
 	lorebookAlways []chatprompt.LorebookItem
 	lorebookHits   []chatprompt.LorebookItem
@@ -582,6 +584,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	}
 	dropItems := chatChimeLoadDropItems(ctx, &job)
 	job.memoryNotes = chatChimeMemoryNotes(ctx, client, job)
+	job.ownWords = chatTopicOwnWords(ctx, client, job.chatID, job.threadID, 0)
 	transcript := chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID)
 	before, _, _, numbered := chimeConversation(job, entries, transcript)
 	job.numberedNames = numbered
@@ -850,11 +853,15 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 	recent := slices.DeleteFunc(slices.Clone(entries), func(entry chatLogEntry) bool { return !chatStillRecent(entry.At) })
 	recent = recent[max(0, len(recent)-chatChimeContextEntries):]
 	inThread := make(map[int64]bool, len(recent))
-	oldest := int64(math.MaxInt64)
+	oldest, newest := int64(math.MaxInt64), int64(0)
 	for _, entry := range recent {
 		inThread[entry.MessageID] = true
-		oldest = min(oldest, entry.MessageID)
+		oldest, newest = min(oldest, entry.MessageID), max(newest, entry.MessageID)
 	}
+	// What the bot said among the messages shown, not only its replies of the transcript.
+	said := slices.DeleteFunc(slices.Clone(job.ownWords), func(w chatOwnWord) bool {
+		return w.MessageID < oldest || w.MessageID > newest
+	})
 	var own []chatHistoryEntry
 	for i, h := range transcript {
 		if h.Role == "b" && h.MessageID > oldest && i > 0 && transcript[i-1].Role == "u" && inThread[transcript[i-1].MessageID] {
@@ -862,7 +869,7 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 		}
 	}
 	recent = slices.DeleteFunc(recent, func(entry chatLogEntry) bool { return entry.MessageID == job.messageID })
-	lines := chatJoinLines(recent, own)
+	lines := chatAddOwnLines(chatJoinLines(recent, own), said)
 	turns, names, numbered := chatLineTurns(lines, entries, job.bot.Username, chatLogEntry{UserID: job.userID, Name: job.turn.Name})
 	split := len(turns)
 	if job.kind == chatprompt.ChimeQuestion {

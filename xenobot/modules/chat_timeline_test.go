@@ -127,17 +127,19 @@ func TestChatTimeline(t *testing.T) {
 		}
 	})
 
-	t.Run("only this topic and only the last three hours", func(t *testing.T) {
+	t.Run("only this topic and only the present", func(t *testing.T) {
 		env := newChatTimelineEnv(t)
 		ann, bob := env.member("Ann"), env.member("Bob")
-		old := timelineLog(t, env, bob, 4*time.Hour, chatLogEntry{Text: "yesterday's news"})
-		timelineBot(t, env, 4*time.Hour, 0, chatHistoryEntry{Text: "Old news.", ReplyTo: old})
+		// The window never reaches back further than a day, so 30 hours is always outside it.
+		old := timelineLog(t, env, bob, 30*time.Hour, chatLogEntry{Text: "yesterday's news"})
+		timelineBot(t, env, 30*time.Hour, 0, chatHistoryEntry{Text: "Old news.", ReplyTo: old})
+		timelineLog(t, env, ann, 5*time.Hour, chatLogEntry{Text: "hours ago"})
 		timelineLog(t, env, bob, time.Minute, chatLogEntry{Text: "another topic", Thread: 7})
 		timelineLog(t, env, ann, time.Minute, chatLogEntry{Text: "still about that", ReplyTo: old})
-		wantConversation(t, env.asks(ann, "well?"), "Ann (to Bob): still about that")
+		wantConversation(t, env.asks(ann, "well?"), "Ann: hours ago", "[4 hours later]", "Ann (to Bob): still about that")
 	})
 
-	t.Run("forty lines at most and the talk with the bot among them", func(t *testing.T) {
+	t.Run("a hundred and fifty lines at most and the talk with the bot among them", func(t *testing.T) {
 		env := newChatTimelineEnv(t)
 		ann, bob := env.member("Ann"), env.member("Bob")
 		env.provider.script(chatAnswerText("Marble."))
@@ -151,8 +153,8 @@ func TestChatTimeline(t *testing.T) {
 			t.Fatalf("%d lines, want %d and one mark:\n%s", len(lines), chatTimelineLimit, strings.Join(lines, "\n"))
 		}
 		for i, want := range map[int]string{
-			0: "Ann (to Xenobot-72): what is the floor made of?", 1: "Xenobot-72: Marble.", 2: "[142 messages were left out here]",
-			3: "Bob: chatter 142", chatTimelineLimit: "Bob: chatter 179",
+			0: "Ann (to Xenobot-72): what is the floor made of?", 1: "Xenobot-72: Marble.", 2: "[32 messages were left out here]",
+			3: "Bob: chatter 32", chatTimelineLimit: "Bob: chatter 179",
 		} {
 			if lines[i] != want {
 				t.Errorf("line %d = %q, want %q", i, lines[i], want)
@@ -199,6 +201,119 @@ func TestChatTimeline(t *testing.T) {
 		}
 		wantConversation(t, env.asks(ann, "hello"), "Ann: before the reboot")
 	})
+}
+
+// TestChatTimelineLimits holds how much of the present a reply shows: a number of lines, a number of
+// characters, and a span that starts with the group's day or six hours ago, whichever is earlier.
+func TestChatTimelineLimits(t *testing.T) {
+	lines := func(n int, text string, talk int) []chatLine {
+		out := make([]chatLine, n)
+		for i := range out {
+			out[i] = chatLine{talk: i < talk, chatLogEntry: chatLogEntry{MessageID: int64(i + 1), Name: "Bob", Text: text}}
+		}
+		return out
+	}
+	leftOut := func(kept []chatLine) (marks, messages int) {
+		for _, l := range kept {
+			if l.leftOut > 0 {
+				marks, messages = marks+1, messages+l.leftOut
+			}
+		}
+		return marks, messages
+	}
+
+	kept := chatKeepLines(lines(151, "hi", 1), chatTimelineLimit, chatTimelineMaxRunes)
+	if marks, n := leftOut(kept); len(kept) != 150 || marks != 1 || n != 1 {
+		t.Errorf("151 short lines: %d kept, %d marks over %d messages, want 150 and one over one", len(kept), marks, n)
+	}
+
+	kept = chatKeepLines(lines(100, strings.Repeat("ї", 400), 20), chatTimelineLimit, chatTimelineMaxRunes)
+	total, talk := 0, 0
+	for _, l := range kept {
+		total += len([]rune(l.shownText())) + len([]rune(l.Name))
+		if l.talk {
+			talk++
+		}
+	}
+	if total > 24000 || total <= 24000-403 {
+		t.Errorf("long lines: %d characters kept, want just under 24000", total)
+	}
+	// The talk with the bot is the oldest here: its newest 12 stay all the same.
+	if talk != 12 || kept[0].MessageID != 9 || kept[len(kept)-1].MessageID != 100 {
+		t.Errorf("long lines: %d of the talk, from %d to %d", talk, kept[0].MessageID, kept[len(kept)-1].MessageID)
+	}
+
+	loc := time.FixedZone("x", 2*60*60)
+	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, loc) }
+	for name, c := range map[string]struct{ now, want time.Time }{
+		"at 03:00 the day began yesterday": {at(20, 3), at(19, 4)},
+		"at 11:00 the day began at 04:00":  {at(20, 11), at(20, 4)},
+		"at 05:00 six hours reach further": {at(20, 5), at(19, 4).Add(19 * time.Hour)},
+		"at 09:00 six hours reach further": {at(20, 9), at(20, 3)},
+	} {
+		if got := chatTimelineStart(c.now.UTC(), loc); !got.Equal(c.want) {
+			t.Errorf("%s: start = %v, want %v", name, got.In(loc), c.want)
+		}
+	}
+}
+
+// ownLine keeps a line of the bot as if it had been sent ago before now.
+func ownLine(t *testing.T, env *chatEnv, ago time.Duration, id, thread int64, text string) {
+	t.Helper()
+	chatKeepOwnWord(context.Background(), env.rc, env.chatID, chatOwnWord{
+		MessageID: id, Thread: thread, At: time.Now().Add(-ago).Unix(), Text: text,
+	})
+}
+
+// TestChatTimelineOwnWords holds that with Daily memory on the bot also sees what it said earlier in the topic.
+func TestChatTimelineOwnWords(t *testing.T) {
+	seed := func(t *testing.T) (*chatEnv, *gotgbot.User) {
+		t.Helper()
+		env := newChatTimelineEnv(t)
+		ownDaysOn(t, env.chatID)
+		ann := env.member("Ann")
+		env.nextMsg++
+		ownLine(t, env, 3*time.Hour, int64(env.nextMsg), 0, "Good morning.")
+		timelineLog(t, env, ann, 2*time.Hour, chatLogEntry{Text: "slept badly"})
+		said := timelineBot(t, env, time.Hour, 0, chatHistoryEntry{Text: "Coffee then."})
+		ownLine(t, env, time.Hour, said, 0, "Coffee then.")
+		env.nextMsg++
+		ownLine(t, env, time.Hour, int64(env.nextMsg), 7, "Another topic.")
+		timelineLog(t, env, ann, time.Minute, chatLogEntry{Text: "done"})
+		return env, ann
+	}
+
+	t.Run("once each, in order, of this topic", func(t *testing.T) {
+		env, ann := seed(t)
+		wantConversation(t, env.asks(ann, "well?"),
+			"Xenobot-72: Good morning.",
+			"[60 minutes later]",
+			"Ann: slept badly",
+			"[60 minutes later]",
+			"Xenobot-72: Coffee then.",
+			"[59 minutes later]",
+			"Ann: done",
+		)
+	})
+
+	for name, off := range map[string]func(env *chatEnv) error{
+		"Room context off": func(env *chatEnv) error {
+			return presence.SetAmbientContext(context.Background(), env.chatID, false, 1)
+		},
+		"Daily memory off": func(env *chatEnv) error {
+			return chatconv.SetDays(context.Background(), env.chatID, false, "", 1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, ann := seed(t)
+			if err := off(env); err != nil {
+				t.Fatal(err)
+			}
+			if user := env.asks(ann, "well?"); strings.Contains(user, "Good morning.") {
+				t.Errorf("an own line outside the transcript is shown:\n%s", user)
+			}
+		})
+	}
 }
 
 // TestChatTimelineNeedsBothSwitches holds what a request shows without the owner's Message log, without the
@@ -387,6 +502,33 @@ func TestChimeTimeline(t *testing.T) {
 	}
 	// The people who speak are numbered first.
 	want := []string{"Ann (to Bob #2): about that", "[30 minutes later]", "Bob #1: " + chatForwardedMark + " news", "[20 minutes later]"}
+
+	t.Run("the newest forty messages and the bot's own words among them", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		ownDaysOn(t, env.chatID)
+		ann := env.member("Ann")
+		ownLine(t, env.chatEnv, time.Hour, 1, 0, "Said before them all.")
+		for i := range 45 {
+			timelineLog(t, env.chatEnv, ann, time.Minute, chatLogEntry{Text: fmt.Sprintf("chatter %d.", i)})
+			if i == 20 {
+				env.nextMsg++
+				ownLine(t, env.chatEnv, time.Minute, int64(env.nextMsg), 0, "Said among them.")
+			}
+		}
+		msg := env.message(ann, "does anybody know a good soup")
+		msg.MessageId = timelineLog(t, env.chatEnv, ann, 0, chatLogEntry{Text: msg.Text})
+		env.provider.script(chatAnswerText(`{"score":1,"say":""}`))
+		chatChimeProcessJob(env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeOften))
+		user := env.lastUser()
+		// The trigger is one of the forty and has a section of its own.
+		if strings.Contains(user, "chatter 5.") || !strings.Contains(user, "chatter 6.") {
+			t.Errorf("not the newest forty messages:\n%s", user)
+		}
+		if !strings.Contains(user, "chatter 20.\nXenobot-72: Said among them.\nAnn: chatter 21.") ||
+			strings.Contains(user, "Said before them all.") {
+			t.Errorf("own words:\n%s", user)
+		}
+	})
 
 	t.Run("text", func(t *testing.T) {
 		env, bob := seed(t)
