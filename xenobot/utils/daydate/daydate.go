@@ -21,13 +21,14 @@ func Find(text string, today time.Time) []Range {
 	text = strings.Map(normalize, text)
 	y, m, d := today.Date()
 	words := split(text)
-	f := finder{text: text, words: words, used: make([]bool, len(words)), today: date(y, m, d)}
+	f := finder{text: text, words: words, used: make([]bool, len(words)), later: make([]uint8, len(words)), today: date(y, m, d)}
 	// Each pass leaves alone the words an earlier one took, so the order matters.
 	f.numeric()
 	f.named()
 	f.ago()
 	f.weekdays()
 	f.bareDays()
+	f.seasons()
 	f.periods()
 	slices.SortStableFunc(f.found, func(a, b match) int { return a.first - b.first })
 	var out []Range
@@ -50,6 +51,8 @@ type finder struct {
 	text  string
 	words []word
 	used  []bool
+	// later caches, per word, whether its sentence is about what is to come: 0 not read yet, 1 no, 2 yes.
+	later []uint8
 	today time.Time
 	found []match
 }
@@ -167,7 +170,7 @@ func (f *finder) day(first, last, d, m, year, back int) {
 		return
 	}
 	if year == 0 && back < 0 {
-		year = f.today.Year() - 1
+		year = f.today.Year() + back
 	}
 	years := []int{year}
 	if year == 0 {

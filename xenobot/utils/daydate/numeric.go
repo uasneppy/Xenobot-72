@@ -17,6 +17,8 @@ var (
 	longDate  = regexp.MustCompile(`^([0-9]{1,2})[./]([0-9]{1,2})[./](20[0-9]{2})$`)
 	shortYear = regexp.MustCompile(`^([0-9]{2})[./]([0-9]{2})[./]([0-9]{2})$`)
 	noYear    = regexp.MustCompile(`^([0-9]{1,2})([./])([0-9]{2})$`)
+	// "3.05" is written like a price; "25.12" hardly ever is.
+	oneDigitDay = regexp.MustCompile(`^[0-9]\.[0-9]{2}$`)
 )
 
 var (
@@ -50,6 +52,9 @@ func (f *finder) numeric() {
 			continue
 		}
 		first, last := f.wordAt(loc[0]), f.wordAt(loc[1]-1)
+		if oneDigitDay.MatchString(f.text[loc[0]:loc[1]]) && f.asksPrice(first, last) {
+			continue
+		}
 		back := 0
 		if year == 0 {
 			var taken []int
@@ -86,6 +91,48 @@ func readDate(run, before, after string, question bool) (d, m, year int, ok bool
 		return 0, 0, 0, false
 	}
 	return d, m, 0, true
+}
+
+var (
+	costWords = set("cost costs price коштує коштував коштувала коштувало коштують коштувати стоит стоил стоила " +
+		"стоило стоят стоить custou custa custam vale cuesta cuestan costó costo coûte coute coûté harga कीमत")
+	orWords = set("or чи или o ou atau या")
+)
+
+// asksPrice reports that "3.05" at words first to last is asked about as money: a word about cost is near, or it
+// is offered against another such number with no word of a day before them.
+func (f *finder) asksPrice(first, last int) bool {
+	for _, step := range []int{-1, 1} {
+		i := first
+		if step > 0 {
+			i = last
+		}
+		for seen := 0; seen < 3; {
+			i += step
+			w := f.at(i)
+			if w.s == "" || sentenceEnds[w.s] {
+				break
+			}
+			if w.sig {
+				continue
+			}
+			if costWords[w.s] || w.s == "much" && f.at(i-1).s == "how" {
+				return true
+			}
+			seen++
+		}
+	}
+	// The other number of "3.05 or 4.10" is three words long and one word away.
+	if orWords[f.at(last+1).s] && f.priceShaped(last+2) {
+		return !dayCues[f.at(first-1).s]
+	}
+	return orWords[f.at(first-1).s] && f.priceShaped(first-4) && !dayCues[f.at(first-5).s]
+}
+
+// priceShaped reports a "3.05" that starts at word i.
+func (f *finder) priceShaped(i int) bool {
+	from, to := f.at(i), f.at(i+2)
+	return from.num && to.num && oneDigitDay.MatchString(f.text[from.at:to.end])
 }
 
 // wordAt is the index of the word that holds the byte at offset.
@@ -140,9 +187,12 @@ func standsAlone(before, after string) bool {
 	return (r != ':' && r != ',') || !unicode.IsDigit(firstRune(after[size:]))
 }
 
-// lastWord and firstWord are the nearest run of letters, without reading the rest of the message.
+// lastWord and firstWord are the nearest run of letters. They look only a little way, so that a long run of
+// numbers is not read again for each of them.
+const wordReach = 64
+
 func lastWord(s string) string {
-	s = strings.TrimRightFunc(s, notLetter)
+	s = strings.TrimRightFunc(s[max(len(s)-wordReach, 0):], notLetter)
 	i := strings.LastIndexFunc(s, notLetter)
 	if i < 0 {
 		return s
@@ -152,7 +202,7 @@ func lastWord(s string) string {
 }
 
 func firstWord(s string) string {
-	s = strings.TrimLeftFunc(s, notLetter)
+	s = strings.TrimLeftFunc(s[:min(len(s), wordReach)], notLetter)
 	if end := strings.IndexFunc(s, notLetter); end >= 0 {
 		return s[:end]
 	}

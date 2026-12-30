@@ -16,6 +16,14 @@ func set(words string) map[string]bool {
 	return out
 }
 
+func set2(phrases ...string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range phrases {
+		out[p] = true
+	}
+	return out
+}
+
 func table[T comparable](values map[T]string) map[string]T {
 	out := map[string]T{}
 	for value, words := range values {
@@ -33,6 +41,9 @@ const (
 	lastMonth
 	lastYear
 	nextYear
+	// The one before the last.
+	earlierWeek
+	earlierYear
 )
 
 // phrases are word sequences of at most maxPhrase words, as split cuts them.
@@ -59,6 +70,20 @@ var phrases = func() map[string]period {
 			"l'annee derniere", "l'année passée", "l'an dernier", "ano passado", "tahun lalu",
 			"tahun kemarin", "tahun yang lalu", "पिछले साल", "पिछले वर्ष",
 		},
+		earlierWeek: {
+			"week before last", "позаминулого тижня", "позаминулому тижні", "позаминулий тиждень",
+			"позаминулим тижнем", "позапрошлая неделя", "позапрошлой неделе", "позапрошлую неделю",
+			"позапрошлой недели", "позапрошлой неделей", "semana antepasada", "semana retrasada",
+			"semana antepassada", "avant-dernière semaine", "l'avant-dernière semaine",
+			"avant-derniere semaine", "l'avant-derniere semaine", "पिछले से पिछले हफ्ते",
+			"पिछले से पिछले हफ़्ते", "पिछले से पिछले सप्ताह",
+		},
+		earlierYear: {
+			"year before last", "позаминулого року", "позаминулому році", "позаминулий рік", "позаторік",
+			"позапрошлого года", "позапрошлом году", "позапрошлый год", "año antepasado", "ano antepasado",
+			"año antepasada", "ano retrasado", "ano antepassado", "avant-dernière année",
+			"l'avant-dernière année", "avant-derniere annee", "l'avant-derniere annee", "पिछले से पिछले साल",
+		},
 		nextYear: {
 			"next year", "наступного року", "наступному році", "наступний рік", "следующем году",
 			"следующего года", "следующий год", "año que viene", "ano que viene", "próximo año",
@@ -68,13 +93,14 @@ var phrases = func() map[string]period {
 		},
 	} {
 		for _, phrase := range list {
-			out[phrase] = p
+			// split cuts a hyphen off as a word of its own.
+			out[strings.ReplaceAll(phrase, "-", " - ")] = p
 		}
 	}
 	return out
 }()
 
-const maxPhrase = 3
+const maxPhrase = 4
 
 // phraseStarts spares building word groups that can begin no phrase.
 var phraseStarts = func() map[string]bool {
@@ -116,8 +142,8 @@ func (f *finder) phraseEnding(i int) (period, int) {
 
 var (
 	// What may stand between a date and the words about its year or week.
-	beforeDate = set("in on у в во en em di pada el le the , at за of")
-	afterDate  = set(", of de del do da в у on में")
+	beforeDate = set("in on у в во en em di pada el le the , at за of bulan")
+	afterDate  = set(", of de del do da в у on में the bulan di pada")
 )
 
 // near finds a phrase of one of the wanted periods just before the word first or just after the word last,
@@ -147,10 +173,13 @@ func (f *finder) near(first, last int, wanted ...period) (period, []int) {
 	return 0, nil
 }
 
-// yearWord reads "last year" or "next year" beside a date: -1, 1 or 0, and the words that said it.
+// yearWord reads "last year", "the year before last" or "next year" beside a date: -1, -2, 1 or 0, and the
+// words that said it.
 func (f *finder) yearWord(first, last int) (int, []int) {
-	p, words := f.near(first, last, lastYear, nextYear)
+	p, words := f.near(first, last, lastYear, earlierYear, nextYear)
 	switch p {
+	case earlierYear:
+		return -2, words
 	case lastYear:
 		return -1, words
 	case nextYear:
@@ -165,6 +194,18 @@ var (
 		"passado पिछले पिछली पिछला")
 	lastAfter = set("pasado pasada passado passada dernier dernière derniere passé passée lalu kemarin")
 )
+
+var earlierWords = set("позаминулого позаминулому позаминулий позаминулої позаминулу позаминулим позапрошлый " +
+	"позапрошлую позапрошлой позапрошлом позапрошлого antepasado antepasada antepassado antepassada retrasado " +
+	"retrasada")
+
+// saidEarlier reports "before last" beside the words first to last. Only weeks and years are read that way; a
+// Friday or a December so named is left alone.
+func (f *finder) saidEarlier(first, last int) bool {
+	prev := f.at(first - 1).s
+	return earlierWords[prev] || earlierWords[f.at(last+1).s] || f.at(last+1).s == "before" && f.at(last+2).s == "last" ||
+		prev == "पिछले" && f.at(first-2).s == "से"
+}
 
 // saidLast reports "last" right before or right after the words first to last.
 func (f *finder) saidLast(first, last int) bool {
@@ -191,8 +232,13 @@ func (f *finder) periods() {
 		case lastMonth:
 			from, to := monthRange(y, m-1)
 			f.add(i, i+n-1, from, to, time.Time{})
+		case earlierWeek:
+			from := monday(f.today).AddDate(0, 0, -14)
+			f.add(i, i+n-1, from, from.AddDate(0, 0, 6), time.Time{})
 		case lastYear:
 			f.add(i, i+n-1, date(y-1, time.January, 1), date(y-1, time.December, 31), time.Time{})
+		case earlierYear:
+			f.add(i, i+n-1, date(y-2, time.January, 1), date(y-2, time.December, 31), time.Time{})
 		}
 	}
 }
@@ -237,6 +283,8 @@ var (
 	happened    = set("було були сталося сталось відбулося відбулось відбувалося")
 	maxAgo      = map[unit]int{days: 366, weeks: 104, months: 60, years: 8}
 	looseAmount = set("couple few par")
+	halves      = set("half пів medio meio setengah आधा आधे")
+	andHalf     = set2("y medio", "et demi", "e meio", "and a")
 )
 
 func (f *finder) ago() {
@@ -244,26 +292,54 @@ func (f *finder) ago() {
 		u, n, start := units[w.s], 0, i
 		if one, ok := joined[w.s]; ok {
 			u, n = one, 1
+		} else if from, ok := f.halfYear(i); ok {
+			u, n, start = months, 6, from
 		} else if u != 0 {
 			n, start = f.amount(i)
 		}
-		if u == 0 || n < 1 || n > maxAgo[u] || f.used[i] || !f.isAgo(start, i) {
-			continue
-		}
-		// Ukrainian "2 год тому" is two hours; Russian counts years in "год" only with no digit.
-		if w.s == "год" && f.at(i-1).num {
-			continue
-		}
-		// "half a year ago" is not a year ago.
-		if s := f.at(start - 1).s; s == "half" || s == "пів" {
-			continue
-		}
-		// "тиждень тому що..." is "because", unless what follows asks what happened.
-		if start == i && f.at(i+1).s == "тому" && f.at(i+2).s == "що" && !happened[f.at(i+3).s] {
+		if u == 0 || n < 1 || n > maxAgo[u] || f.used[i] || !f.isAgo(start, i) || f.notJustThat(start, i) {
 			continue
 		}
 		f.back(start, i, n, u)
 	}
+}
+
+// halfYear reports "half a year" ending at word i, and where it starts.
+func (f *finder) halfYear(i int) (int, bool) {
+	switch w := f.words[i].s; {
+	case w == "півроку" || w == "полгода":
+		return i, true
+	case units[w] != years:
+		return 0, false
+	}
+	start := i - 1
+	switch {
+	case halves[f.at(start).s]:
+		if f.at(start-1).s == "a" {
+			start--
+		}
+	case f.at(start).s == "a" && f.at(start-1).s == "half":
+		start--
+	default:
+		return 0, false
+	}
+	// "two and a half years" is not half a year.
+	return start, !andWords[f.at(start-1).s]
+}
+
+// notJustThat reports words beside "... ago" that make it another length of time, or none.
+func (f *finder) notJustThat(start, i int) bool {
+	w, next := f.words[i].s, f.at(i+1).s
+	// Ukrainian "2 год тому" is two hours; Russian counts years in "год" only with no digit.
+	if w == "год" && f.at(i-1).num {
+		return true
+	}
+	// "half a month ago" is not a month ago, "un año y medio" not a year.
+	if s := f.at(start - 1).s; s == "half" || s == "пів" || andHalf[next+" "+f.at(i+2).s] {
+		return true
+	}
+	// "тиждень тому що..." is "because", unless what follows asks what happened.
+	return start == i && next == "тому" && f.at(i+2).s == "що" && !happened[f.at(i+3).s]
 }
 
 // amount is how many units stand before the unit at word i, and the word where the amount begins.

@@ -81,7 +81,7 @@ func (f *finder) named() {
 func (f *finder) wholeMonth(i int, name monthName) {
 	last := f.saidLast(i, i)
 	back, taken := f.yearWord(i, i)
-	if !f.monthMeant(i, name, last || back != 0) {
+	if f.saidEarlier(i, i) && back == 0 || !f.monthMeant(i, name, last || back != 0) {
 		return
 	}
 	f.takeAll(taken)
@@ -118,8 +118,11 @@ func (f *finder) monthMeant(i int, name monthName, said bool) bool {
 // yearOfMonth is the year of the latest such month that "last year" or "last" allows.
 func (f *finder) yearOfMonth(m time.Month, back int, last bool) int {
 	year := f.today.Year()
+	if back < 0 {
+		return year + back
+	}
 	// "last December" asked in December is not the running one.
-	if back < 0 || m > f.today.Month() || (last && m == f.today.Month()) {
+	if m > f.today.Month() || (last && m == f.today.Month()) {
 		year--
 	}
 	return year

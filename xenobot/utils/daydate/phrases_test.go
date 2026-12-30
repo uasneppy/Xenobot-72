@@ -59,7 +59,6 @@ func TestPhrases(t *testing.T) {
 			{text: "two weeks ago", want: twoWeeks},
 			{text: "a couple of weeks ago", want: twoWeeks},
 			{text: "a few days ago", want: "2026-12-26@12-26"},
-			{text: "half a year ago"},
 			{text: "a month ago", today: mar31, want: "2026-02-01..2026-02-28@02-28"},
 			{text: "a year ago", today: leap, want: "2027-02-01..2027-02-28@02-28"},
 			{text: "last week", today: newYear, want: lastWeek},

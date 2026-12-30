@@ -65,7 +65,8 @@ var (
 	futureWords = set("will shall gonna tomorrow let's lets буде будемо будуть буду будеш будете завтра давай " +
 		"давайте ходімо зустрінемось зустрінемося побачимось побачимося підемо приходь приходьте будет будем будут " +
 		"будешь пойдем пойдём встретимся увидимся сходим приходи приходите iré iremos será habrá mañana vais vai " +
-		"vamos vou vão voy va йдемо йдем їдемо идем идём едем allons allez sera serons seront demain amanhã akan nanti besok ayo yuk होगा होगी होंगे")
+		"vamos vou vão voy va поїдемо поїдеш поїду поїдете поедем поеду поедешь полетим полетимо плануємо " +
+		"планую планируем планирую йдемо йдем їдемо идем идём едем allons allez sera serons seront demain amanhã akan nanti besok ayo yuk होगा होगी होंगे")
 	// The words of "can we", "see you" and the like.
 	futurePairs  = set("can_we shall_we are_we are_you see_you see_u going_to")
 	futureEnds   = []string{"тиму", "тимеш", "тиме", "тимемо", "тимем", "тимете", "тимуть", "ूंगा", "ूंगी", "ेंगे", "एगा", "एगी", "ओगे", "ओगी"}
@@ -74,6 +75,14 @@ var (
 
 // future reports that the sentence around word i is plainly about what is to come.
 func (f *finder) future(i int) bool {
+	if f.later[i] == 0 {
+		f.readSentence(i)
+	}
+	return f.later[i] == 2
+}
+
+// readSentence marks every word of the sentence around i, so that a long one is read only once.
+func (f *finder) readSentence(i int) {
 	sameSentence := func(a, b int) bool {
 		return a >= 0 && b < len(f.words) && !sentenceEnds[f.words[a].s] && !sentenceEnds[f.words[b].s] &&
 			!strings.Contains(f.text[f.words[a].end:f.words[b].at], "\n")
@@ -85,6 +94,17 @@ func (f *finder) future(i int) bool {
 	for sameSentence(to, to+1) {
 		to++
 	}
+	said := uint8(1)
+	if f.comingWords(from, to) {
+		said = 2
+	}
+	for j := from; j <= to; j++ {
+		f.later[j] = said
+	}
+}
+
+// comingWords reports a word about the future among the words from to to.
+func (f *finder) comingWords(from, to int) bool {
 	for j := from; j <= to; j++ {
 		s := f.words[j].s
 		// "ça va" is a greeting.
@@ -143,6 +163,9 @@ func (f *finder) pastWeekday(i, end int) bool {
 	if nextAfter[next] || nextBefore[next] || next == "school" || next == "तक" || next == "ini" || next == "que" && (f.at(end+2).s == "vem" || f.at(end+2).s == "viene") {
 		return false
 	}
+	if f.saidEarlier(i, end) {
+		return false
+	}
 	before := lastRune(strings.TrimRight(f.text[:f.words[i].at], " "))
 	return !strings.ContainsRune("«\"“„", before) && !f.future(i)
 }
@@ -150,6 +173,9 @@ func (f *finder) pastWeekday(i, end int) bool {
 // besideDate reports a date a comma away, which says the day better than its weekday.
 func (f *finder) besideDate(i, end int) bool {
 	between := func(a, b int) bool {
+		if b-a > 2 {
+			return false
+		}
 		for j := a; j < b; j++ {
 			switch f.at(j).s {
 			case ",", "(", "-", "the", "le", "el":
@@ -157,7 +183,7 @@ func (f *finder) besideDate(i, end int) bool {
 				return false
 			}
 		}
-		return b-a <= 2
+		return true
 	}
 	for _, m := range f.found {
 		if m.first > end && between(end+1, m.first) || m.last < i && between(m.last+1, i) {
@@ -184,8 +210,12 @@ func (f *finder) weekdays() {
 		day := f.today.AddDate(0, 0, -back)
 		first := i
 		// "last week on Friday" is the Friday of that week, not the latest one.
-		if p, taken := f.near(i, end, lastWeek); p != 0 {
-			day = monday(f.today).AddDate(0, 0, -7+(int(name.day)+6)%7)
+		if p, taken := f.near(i, end, lastWeek, earlierWeek); p != 0 {
+			ago := 7
+			if p == earlierWeek {
+				ago = 14
+			}
+			day = monday(f.today).AddDate(0, 0, (int(name.day)+6)%7-ago)
 			first = min(first, taken[0])
 			f.take(taken[0], taken[len(taken)-1])
 		}
