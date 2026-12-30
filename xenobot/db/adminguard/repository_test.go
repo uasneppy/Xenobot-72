@@ -45,10 +45,46 @@ func wantState(t *testing.T, step string, chatID int64, enabled bool, paused ...
 	t.Helper()
 	for name, read := range map[string]func(context.Context, int64) (State, error){"Get": Get, "GetFresh": GetFresh} {
 		got, err := read(context.Background(), chatID)
-		slices.Sort(got.Paused)
-		if err != nil || got.Enabled != enabled || !slices.Equal(got.Paused, paused) {
-			t.Fatalf("%s: %s = %+v, %v, want enabled %v paused %v", step, name, got, err, enabled, paused)
+		if err != nil || got.Enabled != enabled {
+			t.Fatalf("%s: %s = %+v, %v, want enabled %v", step, name, got, err, enabled)
 		}
+	}
+	pauses, err := ListPauses(context.Background(), chatID)
+	got := make([]int64, 0, len(pauses))
+	for _, p := range pauses {
+		got = append(got, p.UserID)
+	}
+	slices.Sort(got)
+	if err != nil || !slices.Equal(got, paused) {
+		t.Fatalf("%s: paused = %v, %v, want %v", step, got, err, paused)
+	}
+}
+
+// TestAdminGuardPauseReadFresh: a pause written or ended by another writer counts at once, though
+// the switch is cached.
+func TestAdminGuardPauseReadFresh(t *testing.T) {
+	cache.SetupTestMemoryMarshaler(t)
+	ctx := context.Background()
+	chatID := guardChat(t)
+	if err := SetEnabled(ctx, chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	if IsPaused(ctx, chatID, 100) {
+		t.Fatal("IsPaused before any pause")
+	}
+	// Written past the repository, so no cache key is dropped.
+	row := models.ChatAdminGuardPause{ChatID: chatID, UserID: 100, Removed: 10, CreatedAt: time.Now().UTC()}
+	if err := db.DB.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !IsPaused(ctx, chatID, 100) {
+		t.Fatal("IsPaused after another writer's pause = false")
+	}
+	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatAdminGuardPause{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if IsPaused(ctx, chatID, 100) {
+		t.Fatal("IsPaused after another writer ended the pause = true")
 	}
 }
 

@@ -59,5 +59,9 @@ func TestAdminGuardStaysOutOfBackup(t *testing.T) {
 	require.NoError(t, ClearChatData(srcChat, nil))
 	state, err = adminguard.GetFresh(ctx, srcChat)
 	require.NoError(t, err)
-	assert.Equal(t, adminguard.State{Enabled: true, Paused: []int64{987654321}}, state, "a reset keeps the switch and the pause")
+	assert.Equal(t, adminguard.State{Enabled: true}, state, "a reset keeps the switch")
+	pauses, err := adminguard.ListPauses(ctx, srcChat)
+	require.NoError(t, err)
+	require.Len(t, pauses, 1, "a reset keeps the pause")
+	assert.Equal(t, int64(987654321), pauses[0].UserID)
 }

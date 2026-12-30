@@ -7,7 +7,6 @@ package adminguard
 import (
 	"context"
 	"errors"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -23,11 +22,10 @@ import (
 
 var errNoDatabase = errors.New("database not initialized")
 
-// State is a chat's switch and the admins paused there; the zero value is a chat with the guard
-// off, which has no pauses.
+// State is a chat's switch; the zero value is a chat with the guard off, which has no pauses.
+// The pauses are not part of it: they are never read from the cache.
 type State struct {
-	Enabled bool    `msgpack:"e"`
-	Paused  []int64 `msgpack:"p"`
+	Enabled bool `msgpack:"e"`
 }
 
 // Pause is one paused admin: how many people they had removed, and since when.
@@ -42,7 +40,7 @@ func CacheKey(chatID int64) string {
 	return cache.CacheKey("admin_guard", chatID)
 }
 
-// Get returns the chat's state through the cache. It creates nothing and returns its error.
+// Get returns the chat's switch through the cache. It creates nothing and returns its error.
 func Get(ctx context.Context, chatID int64) (State, error) {
 	return cache.GetFromCacheOrLoad(ctx, CacheKey(chatID), cache.DefaultCacheTTL, func(ctx context.Context) (State, error) {
 		return GetFresh(ctx, chatID)
@@ -62,13 +60,7 @@ func GetFresh(ctx context.Context, chatID int64) (State, error) {
 	if err != nil {
 		return State{}, xenoerrors.Wrapf(err, "read the admin guard of chat %d", chatID)
 	}
-	state := State{Enabled: true}
-	err = db.DB.WithContext(ctx).Model(&models.ChatAdminGuardPause{}).
-		Where("chat_id = ?", chatID).Pluck("user_id", &state.Paused).Error
-	if err != nil {
-		return State{}, xenoerrors.Wrapf(err, "read the admin guard pauses of chat %d", chatID)
-	}
-	return state, nil
+	return State{Enabled: true}, nil
 }
 
 // ListPauses returns the chat's pauses, oldest first, without the cache.
@@ -112,7 +104,7 @@ func SetEnabled(ctx context.Context, chatID int64, on bool, by int64) error {
 	return nil
 }
 
-// AddPause stores a pause and drops the key. added is true for the one caller whose insert
+// AddPause stores a pause. added is true for the one caller whose insert
 // wrote the row, and false when the admin is paused already or the switch is off. A zero
 // CreatedAt is now.
 func AddPause(ctx context.Context, p Pause) (added bool, err error) {
@@ -141,11 +133,10 @@ func AddPause(ctx context.Context, p Pause) (added bool, err error) {
 	if err != nil {
 		return false, xenoerrors.Wrapf(err, "add an admin guard pause in chat %d", p.ChatID)
 	}
-	cache.DeleteCache(CacheKey(p.ChatID))
 	return added, nil
 }
 
-// EndPause deletes the admin's pause and drops the key. ended is false when there was none.
+// EndPause deletes the admin's pause. ended is false when there was none.
 func EndPause(ctx context.Context, chatID, userID int64) (ended bool, err error) {
 	if db.DB == nil {
 		return false, xenoerrors.Wrap(errNoDatabase, "end an admin guard pause")
@@ -154,20 +145,25 @@ func EndPause(ctx context.Context, chatID, userID int64) (ended bool, err error)
 	if res.Error != nil {
 		return false, xenoerrors.Wrapf(res.Error, "end an admin guard pause in chat %d", chatID)
 	}
-	cache.DeleteCache(CacheKey(chatID))
 	return res.RowsAffected == 1, nil
 }
 
 // lastWarn is when IsPaused last logged a failed read, in Unix nanoseconds.
 var lastWarn atomic.Int64
 
-// IsPaused says whether the bot must not obey the user in the chat. A state that cannot be read
-// is not a pause, so that a database fault never locks every admin out; that is logged at most
-// once a minute.
+// IsPaused says whether the bot must not obey the user in the chat. The switch is read through
+// the cache, so a group with the guard off costs one cached read; with it on, the pause itself is
+// read from the database, so that a stale cache entry neither frees a paused admin nor keeps one.
+// What cannot be read is not a pause, so that a database fault never locks every admin out; that
+// is logged at most once a minute.
 func IsPaused(ctx context.Context, chatID, userID int64) bool {
 	state, err := Get(ctx, chatID)
+	var paused bool
+	if err == nil && state.Enabled {
+		paused, err = hasPause(ctx, chatID, userID)
+	}
 	if err == nil {
-		return state.Enabled && slices.Contains(state.Paused, userID)
+		return paused
 	}
 	now := time.Now().UnixNano()
 	if last := lastWarn.Load(); now-last >= int64(time.Minute) && lastWarn.CompareAndSwap(last, now) {
@@ -175,6 +171,20 @@ func IsPaused(ctx context.Context, chatID, userID int64) bool {
 			chatID, userID, errClass(err))
 	}
 	return false
+}
+
+// hasPause looks the one pause up in the database.
+func hasPause(ctx context.Context, chatID, userID int64) (bool, error) {
+	if db.DB == nil {
+		return false, xenoerrors.Wrap(errNoDatabase, "read an admin guard pause")
+	}
+	var n int64
+	err := db.DB.WithContext(ctx).Model(&models.ChatAdminGuardPause{}).
+		Where("chat_id = ? AND user_id = ?", chatID, userID).Count(&n).Error
+	if err != nil {
+		return false, xenoerrors.Wrapf(err, "read an admin guard pause in chat %d", chatID)
+	}
+	return n > 0, nil
 }
 
 // errClass names an error without its text, which can hold a statement.
