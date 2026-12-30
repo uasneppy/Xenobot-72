@@ -5082,7 +5082,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   messages is quiet whatever else is stored, and a day's first notes need 10 unread lines. The zone is read with its error
   (`chatDaysClock`, never `chatClock`'s silent default). Writing needs `chatDaysAllowed` (switches read fresh, writer equal to
   `DaysWriter`, no readable or unreadable self-destruct rule), and a call also needs the breaker (`chatDaysPermit`); the write after a
-  call does not, the answer is paid for. After a write `takeBack` deletes points of anything forgotten, opted out or removed meanwhile;
+  call does not, the answer is paid for. A close that fails
+  is tried 6 times, then hourly; an answer that can never work (unreadable, empty, refused, `chatDaysRefusedForGood`: a 4xx but 401,
+  402, 403, 404, 408, 429 and a rejected key) settles the day, an outage never does, and the sixth try logs one Warn per date. After a write `takeBack` deletes points of anything forgotten, opted out or removed meanwhile;
   one of the owner's four switches definitely off deletes the chat's whole memory (no gone row), self-destruct definitely on only the
   day (gone row), an unreadable check is retried and then deletes just the new points, and a Staff Group answer deletes nothing.
   Opted-out members' lines are never sent, and no point names them or a member forgotten in the last 8 days
@@ -5118,8 +5120,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   exactly the rows and point IDs that were read (a removal during the call, or another replica, stores nothing), folds an earlier row of
   the same month in, deletes the month's gone rows and keeps the highest `last_log_id` of what it deletes.
 - Group plans (`chat_days_plans.go`, `chat_plan_worker.go`, `db/groupplan`). While `presence.PlansEnabled`, the writer is shown the open
-  plans and its answer is the whole list, synced only after a won write: no list or an unreadable entry changes nothing; a plan left out
-  was called off unless its day has passed; a new one needs 2 members, a date from today to 60 days on and no member's name; 5 at most,
+  plans and answers only with new, changed and called-off ones, synced only after a won write: leaving a plan out changes nothing;
+  only an entry with `"off": true` and a member's line of that run (no note, no own line) calls one off; a new one needs 2 members, a date from today to 60 days on and no member's name; 5 at most,
   open ones first. After `Sync` the members and messages taken back since the call began are removed again. The worker runs on the
   follow-up loop's tick (the follow-ups' window, day cap, gap and job bounds; budgets `plan:b`): a line before (never over 1 hour late,
   then skipped) and one the day after (dropped 2 days late), `Take` before the send, no reply target, no sound. `Untake` only after a

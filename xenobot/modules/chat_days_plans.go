@@ -20,7 +20,7 @@ import (
 )
 
 // The group's plans as the daily memory's writer keeps them: the open ones are shown to it, and its answer
-// is the whole list. chat_plan_worker.go posts the lines about them.
+// holds what is new, changed or called off. chat_plan_worker.go posts the lines about them.
 
 const (
 	// dayPlansMax is how many plans a group keeps, dayPlanDaysAhead how far ahead one may be.
@@ -78,10 +78,9 @@ type dayPlanCheck struct {
 	today, far string
 }
 
-// syncPlans makes the answer the group's list of plans, then removes what was taken back since start.
-// An answer with no list changes nothing.
+// syncPlans applies the answer's plans to the group's, then removes what was taken back since start.
 func (j *dayJob) syncPlans(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptOut, start int64) {
-	if r.plans == nil || answer.Plans == nil || j.root.Err() != nil {
+	if r.plans == nil || len(answer.Plans) == 0 || j.root.Err() != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(j.root), chatDaysWriteTimeout)
@@ -123,49 +122,53 @@ func (c *dayPlanCheck) addMembers() {
 	}
 }
 
-// doubles is the open plan a new entry repeats, or -1.
-func (c dayPlanCheck) doubles(a chatprompt.DayPlan) int {
+// doubles reports whether a new entry repeats one of the plans.
+func (c dayPlanCheck) doubles(a chatprompt.DayPlan, plans []groupplan.Plan) bool {
 	what := chatPlainNames(a.What, c.r.numbered)
-	return slices.IndexFunc(c.r.plans.open, func(old groupplan.Plan) bool {
-		return old.Date == a.Date && old.Time == a.Time && strings.EqualFold(old.What, what)
+	return slices.ContainsFunc(plans, func(p groupplan.Plan) bool {
+		return p.Date == a.Date && p.Time == a.Time && strings.EqualFold(p.What, what)
 	})
 }
 
-// list is the group's list after the answer: the open plans that stay, then the new ones up to dayPlansMax.
-// An open plan the answer leaves out was called off, unless its day has already passed or its entry could not
-// be read.
+// calledOff reports whether one of the lines can call a plan off: a member's message of this run.
+func (c dayPlanCheck) calledOff(lines []int) bool {
+	said := slices.DeleteFunc(slices.Clone(lines), func(n int) bool { return c.r.lines[n-1].note || c.r.lines[n-1].own })
+	_, _, _, ok := c.from(said)
+	return len(said) > 0 && ok
+}
+
+// list is the group's list after the answer: the open plans, changed or called off as its entries say, then
+// the new ones up to dayPlansMax. An open plan no entry names stays as it is.
 func (c dayPlanCheck) list(answer chatprompt.DayAnswer) []groupplan.Plan {
 	open := c.r.plans.open
-	var stay, fresh []groupplan.Plan
+	after := slices.Clone(open)
+	gone := make([]bool, len(open))
 	seen := make([]bool, len(open))
-	named := make([]bool, len(open))
 	for _, a := range answer.Plans {
-		if a.N > 0 {
-			named[a.N-1] = true
+		if a.N == 0 || seen[a.N-1] {
+			continue
+		}
+		seen[a.N-1] = true
+		if a.Off {
+			gone[a.N-1] = c.calledOff(a.Lines)
+			continue
+		}
+		p, keep := c.changed(open[a.N-1], a)
+		after[a.N-1], gone[a.N-1] = p, !keep
+	}
+	var stay, fresh []groupplan.Plan
+	for i, p := range after {
+		if !gone[i] {
+			stay = append(stay, p)
 		}
 	}
+	// The new ones come second, so that each is compared with the plans as they were and as they are now.
 	for _, a := range answer.Plans {
-		switch {
-		case a.N == 0:
-			// An open plan given back without its number stays as it is, unless its number is there too.
-			if i := c.doubles(a); i >= 0 {
-				if !named[i] && !seen[i] {
-					seen[i] = true
-					stay = append(stay, open[i])
-				}
-			} else if p, ok := c.added(a); ok {
-				fresh = append(fresh, p)
-			}
-		case !seen[a.N-1]:
-			seen[a.N-1] = true
-			if p, ok := c.changed(open[a.N-1], a); ok {
-				stay = append(stay, p)
-			}
+		if a.N != 0 || c.doubles(a, open) || c.doubles(a, stay) || c.doubles(a, fresh) {
+			continue
 		}
-	}
-	for i, old := range open {
-		if !seen[i] && (slices.Contains(answer.Unread, i+1) || old.Date < c.today) {
-			stay = append(stay, old)
+		if p, ok := c.added(a); ok {
+			fresh = append(fresh, p)
 		}
 	}
 	return append(stay, fresh[:min(len(fresh), max(dayPlansMax-len(stay), 0))]...)
@@ -288,14 +291,16 @@ func (c dayPlanCheck) added(a chatprompt.DayPlan) (groupplan.Plan, bool) {
 	return p, true
 }
 
-// changed is an open plan after its entry. A refused phrase keeps the old one. A plan moved to a day it may
-// not have is not kept: its old day no longer stands. A day that has passed cannot be moved into the past,
-// so such an entry changes nothing.
+// changed is an open plan after its entry. A refused phrase keeps the old one. A plan a member moved to a day
+// it may not have is not kept: its old day no longer stands. A day that has passed cannot be moved into the
+// past, and a move with no member's line behind it is a slip: both change nothing.
 func (c dayPlanCheck) changed(old groupplan.Plan, a chatprompt.DayPlan) (groupplan.Plan, bool) {
 	p := old
 	moved := a.Date != old.Date || a.Time != old.Time
+	// A move with no line of a member behind it takes nothing away.
+	stands := old.Date < c.today || !c.calledOff(a.Lines)
 	if moved && !c.inRange(a.Date) {
-		return old, old.Date < c.today
+		return old, stands
 	}
 	sources, messages, _, ok := c.from(a.Lines)
 	if !ok {

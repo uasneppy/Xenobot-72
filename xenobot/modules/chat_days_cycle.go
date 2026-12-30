@@ -52,6 +52,8 @@ type dayJob struct {
 	ring      []chatLogEntry
 	// What became of the last call, as ask notes it.
 	sent, unusable bool
+	// class is the error class of the last failed call, for the log.
+	class string
 }
 
 func chatDaysProcessTask(task dayTask) {
@@ -281,7 +283,8 @@ func (j *dayJob) waiting(date string) bool {
 
 // closeFailed follows a close that wrote nothing. A stop waits ten minutes and counts nothing; a try that
 // reached the provider is counted and, after the last one, settles the date: its notes become the day, or an
-// unreadable answer leaves a day with no points. It reports whether the date is settled.
+// answer that can never work (unreadable, empty, refused, a definite 4xx) leaves a day with no points. The
+// operator is told at that try. It reports whether the date is settled.
 func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
 	// Nothing waits after a shutdown, or after a switch or a pause held the write.
 	if out == dayStopped && j.root.Err() == nil {
@@ -301,6 +304,10 @@ func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
 		j.set(wait, chatDaysRetryWait)
 		return false
 	}
+	if tries.Val() == chatDaysMaxTries {
+		log.WithFields(log.Fields{"chat_id": j.chatID, "error": j.class}).
+			Warn("[Chat] writing a day of this chat keeps failing")
+	}
 	basis, err := daymem.BasisOf(ctx, j.chatID, date)
 	if _, _, ok, _ := chatDaysAllowed(ctx, j.chatID); err != nil || !ok {
 		j.set(wait, chatDaysRetryWait)
@@ -315,7 +322,7 @@ func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
 	switch {
 	case basis.NotesID != 0:
 		settled, err = daymem.KeepNotes(ctx, j.chatID, date, covered)
-	case out == dayUnreadable:
+	case out == dayUnreadable || j.unusable:
 		_, settled, err = daymem.Close(ctx, j.chatID, date, basis, covered, len(lines), "", nil)
 	default:
 		j.set(wait, chatDaysSlowWait)

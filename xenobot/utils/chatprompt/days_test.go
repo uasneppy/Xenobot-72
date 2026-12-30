@@ -20,7 +20,7 @@ func TestDayPrompts(t *testing.T) {
 		`"own"`, `written as "I`, `"fit"`, "bad news", "awkward",
 		CompactNeutralReportRule, CompactNoFabricationRule, CompactLexiconRule,
 	}
-	planRules := []string{`"plans"`, "more than one person", "clear day", "names nobody", "has come or passed stays", "only a plan that was called off", "At most 5 plans", "YYYY-MM-DD", "HH:MM"}
+	planRules := []string{`"plans"`, "more than one person", "clear day", "names nobody", "plans that were called off", "stays as it is", `"off": true`, "At most 5 plans", "YYYY-MM-DD", "HH:MM"}
 	for name, static := range map[string]func(bool) string{"notes": DayNotesStatic, "close": DayCloseStatic} {
 		for _, plans := range []bool{false, true} {
 			got := static(plans)
@@ -133,7 +133,7 @@ func TestDayAnswers(t *testing.T) {
 	}
 }
 
-func TestParseDayJSONUnreadPlans(t *testing.T) {
+func TestParseDayJSONPlanEntries(t *testing.T) {
 	parse := func(entries ...string) DayAnswer {
 		t.Helper()
 		answer, ok := ParseDayJSON(`{"points":[],"plans":[`+strings.Join(entries, ",")+`]}`, 5, 0, 6, 1, 2)
@@ -146,33 +146,29 @@ func TestParseDayJSONUnreadPlans(t *testing.T) {
 		`{"plan":"1","what":"game night","date":"2026-12-27","time":"9:00","lines":[]}`,
 	)
 	want := []DayPlan{{N: 1, What: "game night", Date: "2026-12-27", Time: "09:00"}}
-	if !reflect.DeepEqual(got.Plans, want) || got.Unread != nil {
+	if !reflect.DeepEqual(got.Plans, want) {
 		t.Errorf("a quoted number and a short time: %#v", got)
 	}
-	for name, entry := range map[string]string{
-		"bad date":     `{"plan":1,"what":"x","date":"Sunday","time":""}`,
-		"no date":      `{"plan":1,"what":"x"}`,
-		"bad time":     `{"plan":"1","what":"x","date":"2026-12-27","time":"evening"}`,
-		"hour 25":      `{"plan":1,"what":"x","date":"2026-12-27","time":"25:00"}`,
-		"time number":  `{"plan":1,"what":"x","date":"2026-12-27","time":900}`,
-		"blank what":   `{"plan":1,"what":" ","date":"2026-12-27"}`,
-		"long what":    `{"plan":1,"what":"` + strings.Repeat("p", 121) + `","date":"2026-12-27"}`,
-		"what not str": `{"plan":1,"what":7,"date":"2026-12-27"}`,
-	} {
-		got := parse(entry, entry)
-		if len(got.Plans) != 0 || got.Plans == nil || !reflect.DeepEqual(got.Unread, []int{1}) {
-			t.Errorf("%s: %#v", name, got)
-		}
+	// A plan called off needs only its number; anything but true is a change.
+	got = parse(`{"plan":2,"off":true,"lines":[3]}`, `{"plan":1,"off":"true","lines":[3]}`)
+	if want := []DayPlan{{N: 2, Off: true, Lines: []int{3}}}; !reflect.DeepEqual(got.Plans, want) {
+		t.Errorf("called off: %#v", got.Plans)
 	}
-	// An entry that names no open plan is only dropped.
 	for _, entry := range []string{
-		`{"plan":0,"what":"x","date":"Sunday","lines":[1]}`,
-		`{"plan":7,"what":"x","date":"Sunday","lines":[1]}`,
-		`{"plan":"two","what":"x","date":"Sunday","lines":[1]}`,
+		`{"plan":1,"what":"x","date":"Sunday","time":""}`,
+		`{"plan":1,"what":"x"}`,
+		`{"plan":"1","what":"x","date":"2026-12-27","time":"evening"}`,
+		`{"plan":1,"what":"x","date":"2026-12-27","time":"25:00"}`,
+		`{"plan":1,"what":"x","date":"2026-12-27","time":900}`,
+		`{"plan":1,"what":" ","date":"2026-12-27"}`,
+		`{"plan":1,"what":"` + strings.Repeat("p", 121) + `","date":"2026-12-27"}`,
+		`{"plan":1,"what":7,"date":"2026-12-27"}`,
+		`{"plan":0,"off":true,"lines":[1]}`,
+		`{"plan":7,"off":true,"lines":[1]}`,
 		`{"what":"x","date":"Sunday","lines":[1]}`,
 		`5`,
 	} {
-		if got := parse(entry); len(got.Plans) != 0 || got.Unread != nil {
+		if got := parse(entry); len(got.Plans) != 0 {
 			t.Errorf("%s: %#v", entry, got)
 		}
 	}
@@ -261,12 +257,10 @@ func TestParseDayJSON(t *testing.T) {
 	if got := ok(plans, 12, 1, 2); !reflect.DeepEqual(got.Plans, wantPlans) {
 		t.Errorf("plans = %#v", got.Plans)
 	}
-	// An absent list is told apart from an empty one: only the empty one says no plan stands.
-	if ok(`{"points":[]}`, 6).Plans != nil || ok(`{"points":[],"plans":null}`, 6).Plans != nil {
-		t.Error("an absent plans list is not nil")
-	}
-	if got := ok(`{"points":[],"plans":[]}`, 6).Plans; got == nil || len(got) != 0 {
-		t.Errorf("an empty plans list = %#v", got)
+	for _, raw := range []string{`{"points":[]}`, `{"points":[],"plans":null}`, `{"points":[],"plans":[]}`} {
+		if got := ok(raw, 6).Plans; len(got) != 0 {
+			t.Errorf("%s: plans = %#v", raw, got)
+		}
 	}
 
 	for name, raw := range map[string]string{

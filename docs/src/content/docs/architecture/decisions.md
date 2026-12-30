@@ -312,7 +312,7 @@ P61-01 to P61-15 are the design's calls. P61-16 onward were decided while it was
 | P61-14 | Self-destructing messages | No days are written while they delete themselves |
 | P61-15 | A move to a supergroup | Days wait unused for the owner |
 | P61-16 | Which lines go into a day | Only lines of that date. An earlier date with unread lines is closed first |
-| P61-17 | A day that keeps failing | After 6 failed tries the notes stay as the day. A refusal with no notes stores it without points. An outage is retried hourly while the log covers the day |
+| P61-17 | A day that keeps failing | After 6 failed tries the notes stay as the day. An answer that can never work (refused, empty, unreadable, a definite 4xx other than a rejected key or a missing model) with no notes stores it without points. The operator is warned at the sixth try. An outage is retried hourly while the log covers the day |
 | P61-18 | Keeping notes as the day | At most 12 points, spread evenly over the day |
 | P61-19 | A deleted day | It stays deleted, and so do the last days while messages self-destruct |
 | P61-20 | A point for the morning line | The writer must call it fit, and every note behind it. A point never says "today" or "tomorrow" |
@@ -324,7 +324,7 @@ P61-01 to P61-15 are the design's calls. P61-16 onward were decided while it was
 | P61-26 | A group the bot was removed from | Its days stay until somebody deletes them |
 | P61-27 | What the plan and morning lines carry | The people and messages they came from, so a removal reaches them |
 | P61-28 | When a plan was made | At the time of the newest line it came from |
-| P61-29 | A plan dated today and left out | Called off, and deleted |
+| P61-29 | A plan the writer leaves out | Stays. It is called off only by an entry marked so, with a member's line that says it |
 | P61-30 | Plan lines under self-destruct | Not posted |
 | P61-31 | A month of 15 notes or fewer | Stored as it is, without a call. A larger one with under 5 usable points stays days |
 | P61-32 | A month that keeps failing | Passed over for 30 days after 3 tries. Its days stay days |

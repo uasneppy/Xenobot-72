@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,9 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordrank"
 )
@@ -434,12 +438,12 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 }
 
 // ask sends the request. Only an answer that can be read is dayWritten. It notes in j.sent whether the
-// request went out, and in j.unusable whether the provider answered with nothing that can be used: a
-// provider that is down is not that.
+// request went out, in j.unusable whether the provider answered with nothing that can be used or refused the
+// request for good (a provider that is down is not that), and in j.class what to log of a failure.
 func (j *dayJob) ask(provider, model, static string, most int, r dayRequest) (chatprompt.DayAnswer, dayOutcome) {
 	ctx, cancel := context.WithTimeout(j.ctx, chatDaysCallTimeout)
 	defer cancel()
-	j.sent, j.unusable = ctx.Err() == nil, false
+	j.sent, j.unusable, j.class = ctx.Err() == nil, false, ""
 	answer, err := chatConverse(ctx, j.root, chatCall{Lane: aiusage.LaneDays, ChatID: j.chatID}, provider, chatRequest{
 		Static: static, Dynamic: chatprompt.DayDynamic(r.writer), User: chatprompt.DayWriterUser(r.writer),
 		MaxTokens: chatprompt.DayMaxTokens, Model: model,
@@ -448,7 +452,8 @@ func (j *dayJob) ask(provider, model, static string, most int, r dayRequest) (ch
 	j.sent = j.sent && (err == nil || !aiNeverSent(err))
 	if err != nil {
 		outcome := aiOutcomeOf(err, false)
-		j.unusable = outcome == aiRefused || outcome == aiEmpty
+		j.unusable = outcome == aiRefused || outcome == aiEmpty || chatDaysRefusedForGood(err)
+		j.class = chatErrorClass(err)
 	}
 	switch {
 	case j.root.Err() != nil || j.ctx.Err() != nil || (err != nil && aiNeverSent(err)):
@@ -460,12 +465,38 @@ func (j *dayJob) ask(provider, model, static string, most int, r dayRequest) (ch
 	}
 	parsed, ok := chatprompt.ParseDayJSON(answer.Text, len(r.writer.Items), len(r.writer.People), most, r.openPlanNumbers()...)
 	if answer.Outcome == chatRefused || !ok {
-		j.unusable = true
+		j.unusable, j.class = true, "unreadable answer"
 		showsUpCount(&chatDaysFailedCount, "days", "failed")
 		log.WithFields(fields).Debug("[Chat] a day's answer was refused or could not be read")
 		return chatprompt.DayAnswer{}, dayUnreadable
 	}
 	return parsed, dayWritten
+}
+
+// chatDaysRefusedForGood reports a 4xx that the same request will always get. A rejected key or account
+// (401, 402, 403), a model that is gone (404), a timeout and a rate limit are outages: they end on their own
+// or by the operator's hand.
+func chatDaysRefusedForGood(err error) bool {
+	var (
+		claudeErr      *claude.HTTPError
+		geminiErr      *gemini.HTTPError
+		featherlessErr *featherless.HTTPError
+		status         int
+		keyRejected    bool
+	)
+	switch {
+	case errors.As(err, &claudeErr):
+		status, keyRejected = claudeErr.Status, claudeErr.KeyRejected()
+	case errors.As(err, &geminiErr):
+		status, keyRejected = geminiErr.Status, geminiErr.KeyRejected()
+	case errors.As(err, &featherlessErr):
+		status, keyRejected = featherlessErr.Status, featherlessErr.KeyRejected()
+	}
+	switch status {
+	case http.StatusNotFound, http.StatusRequestTimeout, http.StatusTooManyRequests:
+		return false
+	}
+	return status >= 400 && status < 500 && !keyRejected
 }
 
 // accept turns the answer into points: the checked text with who it is about and where it came from. people

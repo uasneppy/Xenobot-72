@@ -165,7 +165,7 @@ func TestPlansFromWriter(t *testing.T) {
 		len(moved[0].Sources) != 2 {
 		t.Fatalf("moved = %+v", moved)
 	}
-	if got = env.write("[]"); len(got) != 0 {
+	if got = env.write(`[{"plan":1,"off":true,"lines":[1]}]`); len(got) != 0 {
 		t.Fatalf("a called-off plan stayed: %+v", got)
 	}
 
