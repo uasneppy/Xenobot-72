@@ -265,11 +265,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   overwrite each other. The caption lane swaps its tag in with `chatLogSwap` (compare-and-swap on the stored JSON, up to 3 attempts),
   skips spoiler media, and releases an album gate its shed offer took; the log watcher checks the `/aiforget` marker on new messages
   too; a topic summary written across a forget or switch-off is deleted again by `chatSummaryForgottenAcrossWrite`; the summary
-  acceptance filter counts runs of 7 or more digits (or a `+` number), at most 150 words, and names only the input's authors;
+  acceptance filter refuses runs of 7 or more digits (or a `+` number), more than 180 words with a letter or digit (the prompt asks
+  for 150), an author of the input named as `wordrank.Mentions` reads names, and an order to the bot (`chatOrderPattern`, also
+  `dayAcceptPoint`'s; it matches orders and never topics, while lore keeps the stricter `chatLoreInstructionPattern`);
   recall is read after media loading so a deleted chunk is not quoted; recall deletions load only `id, msg_ids, user_ids`; the
   lorebook watcher memoizes the timed check per chat for 30 s (`lorebookTimedMemoTTL`) and writes only changed timing fields; the
   re-embed after a marker race reserves a second `emb:b` unit; `ContinueNote` defangs `<partial>` tags in the quoted partial; a
-  delay is ignored when the timing state is unavailable (`lorebookTiming.Unavailable`).
+  delay is ignored when the timing state is unavailable (`lorebookTiming.Unavailable`); every counted message renews the timing
+  hash's expiry with the counter's, or a delayed entry goes silent once a day (`TestLorebookTimingOutlivesAQuietField`).
 - Phase 61's day lane (`chatDaysQueue`, two workers, capacity 32, `chat_days.go`, started inside `chatEnsureWorkers()`) shares `chatJobs`,
   `chatDraining` and `chatContext()` under `StopChat`: a call cut off at shutdown writes nothing and gives the chat's claim back, and the day
   is written after the restart. No new drain, handler group or allowance (`TestShutdownEndsChatDays`); the timed half (`runDaysCycle`) runs
@@ -4825,11 +4828,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`xenobot/db/cache/local.go`, `TestSkipLocalAdvancedThresholdsKey`) so changes act on the next relevant event on every replica with
   0 DB round trips on warm hot paths.
 - `chat_topic_summaries`, `chat_lorebook`, and `chat_presence.summaries_enabled` (migration `20261211120000_add_summaries_and_lorebook.sql`, Phase 49):
-  `chat_topic_summaries` (`(chat_id, thread_id)` PK, `summary` 1..1000 chars, `last_log_id`, `updated_at`; updated atomically via compare-and-swap
+  `chat_topic_summaries` (`(chat_id, thread_id)` PK, `summary` at most 1500 chars, `last_log_id`, `updated_at`; updated atomically via compare-and-swap
   `topicsummary.ReplaceIf`), `chat_lorebook` (`id BIGSERIAL`, unique `(chat_id, title)`, `keys` / `secondary_keys`, `logic` 0..2, `content` 1..1000 runes,
   `always`, `chance_pct` 1..100, `sticky`/`cooldown`/`delay` 0..50, `enabled`; max 50/chat; read through `skipLocal` Redis cache `chat_lorebook:<chat>`,
   dropped on every write; `TestSkipLocalLorebookKey`), and `chat_presence.summaries_enabled` (msgpack tag `sm`, `presence.SetSummariesEnabled`).
-  Summary cooldown/daily/budget keys: `xenobot:chat:{<chat>}:sum:n:<thread>`, `...:sum:cd:<thread>`, `...:sum:day:<thread>:<yyyymmdd>`,
+  Summary cooldown/daily/budget keys: `xenobot:presence:{<chat>}:sum:n:<thread>`, `...:sum:cd:<thread>`, `...:sum:day:<yyyymmdd>`,
   `xenobot:chat:sum:b:{c:<chat>,g}:<hour>`; `/aiforget` 7d marker `xenobot:chat:{<chat>}:aiforgot:<msg>` (also written by `chatForgetModerated` for a message the bot deleted on purpose); lorebook timing `xenobot:presence:{<chat>}:lb:n:<thread>`
   and `...:lb:<thread>` (24h idle).
 - `chat_recall_chunks`, `chat_kb_docs`, `chat_kb_chunks`, and `chat_conversations.recall_enabled` / `captions_enabled`
@@ -9567,9 +9570,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 - Phase 49 (**Longer Memory**; decisions P49-01 to P49-10 in `docs/src/content/docs/architecture/decisions.md`): zero
   shutdown drains, zero handler groups, zero `main.go` changes, zero Go dependencies, and `xenobot/modules/copy_settings.go` untouched.
   - **Rolling topic summaries (P49-01, P49-02, P49-10):** `chatSummaryQueue` (`chat_summary.go`, 1 worker, cap 8 under `StopChat`) fires on the
-    message log ring once every `chatSummaryThreshold` (60) member messages per topic (`chatSummaryCooldown` 30 m, `chatSummaryDayCap` 12/day/topic,
+    message log ring once every `chatSummaryThreshold` (60) member messages per topic (`chatSummaryCooldown` 30 m, `chatSummaryDayCap` 12/day/group,
     budget `sum:b` 4/hr/group and 200/hr global). Pre-call and pre-CAS check both `forgot:<user>` and `aiforgot:<msg>` markers (failing closed if
-    unreadable) and write atomically via `topicsummary.ReplaceIf` without naming members (`chatprompt.SummaryDynamic/User`, max 1000 chars); stats
+    unreadable) and write atomically via `topicsummary.ReplaceIf` without naming members (`chatprompt.SummaryDynamic/User`, max 1500 chars); stats
     sit in `showsup_stats.go` (`xenobot_showsup_events_total`). Read in `Background` (`chatBackgroundOf`, `chatprompt.SummarySection`) by
     conversation replies (`chat_prompt.go`) and chime-ins (`chat_chime.go`) only — never briefs, `/judge`, reactions or toys. Controlled by admin
     switch **Summaries** (`su`, `tg` v=0/1, `chat_presence.summaries_enabled` msgpack `sm`, needs Conversations + Message log) on Remembers (`pm`,
@@ -9614,7 +9617,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     under `StopChat`) forms about-400-rune chunks of consecutive log entries per topic (`chatRecallAfterLog` in the log watcher;
     a trailing partial stack waits, re-derived from `recall.NewestLastID`) and stores them marker-safe: the forget and `/aiforget`
     markers are re-read before the embed, again before the insert (marked lines dropped, the remainder re-embedded, an unreadable
-    marker stores nothing) and once more after, deleting the just-written row when a marker landed meanwhile. Budget `emb:b`
+    marker stores nothing) and once more after, deleting the just-written row when a marker landed meanwhile. The three switches are
+    read again before the insert and in that undo step. An edit rewrites the stored chunks that hold the message from the message
+    log and keeps the embedding, or deletes a chunk it cannot rebuild, also when the message has left the log
+    (`chatRecallAfterEdit`); the store lane syncs a new chunk with the log once after its insert (`TestChatRecallEdit`,
+    `TestChatRecallStoreSwitchedOff`). Budget `emb:b`
     300/chat/hr and 5000/hr global on the store path (the reply query does not reserve: a capped group keeps answering from what is
     stored). Conversation replies only (never chime-ins, briefs, verdicts or reactions) embed the turn (with the message it replies to, or the quoted part) once — cached 10 minutes by
     text hash in Redis, on `chatOptionalCallContext` so a slow embed never eats the send reserve — and carry the 8 (`chatRecallMaxHits`) nearest chunks
@@ -9660,7 +9667,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     still preview frame from `chatExtractMediaRef`'s family (never a document, audio or file; albums first item only through the
     `cap:album` gate), budget `cap:b` 30/chat/hr and 600/hr global: the group's provider answers strict JSON
     (`chatprompt.CaptionStatic/User`, at most 20 words) and the log tag is rewritten as `[photo: <description>]` with the log's
-    edit script, so a message already gone from the ring is never reinserted and a failure leaves `[photo]`. Everything that reads
+    edit script, so a message already gone from the ring is never reinserted and a failure leaves `[photo]`; an answer made
+    without the picture (`TextOnly`) is a failure, because it is invented. Everything that reads
     the log then sees the description. `/aiforget` and `/forgetme` delete the chunks as above; conversation replies are the only
     readers of recall and knowledge.
     An edit is never described again, so `chatLogEdit` keeps a stored description when the edit carries the same tag kind
