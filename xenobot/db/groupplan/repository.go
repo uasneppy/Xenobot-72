@@ -58,6 +58,8 @@ type Plan struct {
 	MadeAt   time.Time
 	Next     string
 	DueAt    time.Time
+	// Attempts is how many tries at the next line have failed.
+	Attempts int
 }
 
 // utcSecond returns t as UTC truncated to the second: SQLite compares times as text.
@@ -92,6 +94,7 @@ func planOf(row models.ChatPlan) Plan {
 	return Plan{
 		ID: row.ID, ChatID: row.ChatID, ThreadID: row.ThreadID, What: row.What, Date: row.OnDay, Time: row.AtTime,
 		Sources: []int64(row.SourceIDs), Messages: []int64(row.MsgIDs), MadeAt: row.MadeAt, Next: row.Next, DueAt: row.DueAt,
+		Attempts: row.Attempts,
 	}
 }
 
@@ -313,6 +316,7 @@ func Untake(ctx context.Context, p Plan, due time.Time) (bool, error) {
 			Updates(map[string]any{"next": models.ChatPlanBefore, "due_at": utcSecond(due)})
 	} else {
 		row := rowOf(p.ChatID, p)
+		row.Attempts = p.Attempts
 		res = s.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 	}
 	if res.Error != nil {
@@ -321,8 +325,8 @@ func Untake(ctx context.Context, p Plan, due time.Time) (bool, error) {
 	return res.RowsAffected == 1, nil
 }
 
-// Release returns a held row to pending, due at due, and counts the try.
-func Release(ctx context.Context, id int64, token string, due time.Time) error {
+// Release returns a held row to pending, due at due. counted says the try failed and is added to Attempts.
+func Release(ctx context.Context, id int64, token string, due time.Time, counted bool) error {
 	if err := checkToken(token); err != nil {
 		return err
 	}
@@ -334,7 +338,9 @@ func Release(ctx context.Context, id int64, token string, due time.Time) error {
 		return err
 	}
 	updates := pending(due)
-	updates["attempts"] = gorm.Expr("attempts + 1")
+	if counted {
+		updates["attempts"] = gorm.Expr("attempts + 1")
+	}
 	if err := held(s.Model(&models.ChatPlan{}), id, token).Updates(updates).Error; err != nil {
 		return xenoerrors.Wrap(err, "release a plan")
 	}

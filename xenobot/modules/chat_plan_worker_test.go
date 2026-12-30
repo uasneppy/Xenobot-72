@@ -411,7 +411,7 @@ func TestPlanLines(t *testing.T) {
 			env.forget(env.olena, env.chatDaysEnv.now.Unix())
 			env.forget(env.taras, env.chatDaysEnv.now.Unix())
 		},
-		"plans off":     func() { _ = presence.SetPlansEnabled(ctx, env.chatID, false, 1) },
+		"plans off": func() { _ = presence.SetPlansEnabled(ctx, env.chatID, false, 1) },
 	} {
 		env.seed()
 		gone()

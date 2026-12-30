@@ -14,6 +14,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/groupplan"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -46,6 +47,8 @@ const (
 	planNotice    = 6 * time.Hour
 	planLate      = time.Hour
 	planAfterDays = 2
+	// planMaxAttempts is the failed tries after which a line counts as silent.
+	planMaxAttempts = 3
 )
 
 var (
@@ -149,7 +152,7 @@ func planHandle(ctx context.Context, b *gotgbot.Bot, plan groupplan.Plan, token 
 	if chatDraining.Load() || followupNow().Sub(start) > followupCycleGuard {
 		record, cancel := followupRecordContext(ctx)
 		defer cancel()
-		if err := groupplan.Release(record, plan.ID, token, plan.DueAt); err != nil {
+		if err := groupplan.Release(record, plan.ID, token, plan.DueAt, false); err != nil {
 			log.WithField("chat_id", plan.ChatID).Debug("[Plan] a row could not be released")
 		}
 		return
@@ -204,7 +207,8 @@ func (r *planRun) decide() followupVerdict {
 	}
 	r.loc = loc
 	for _, step := range []func() followupVerdict{
-		r.checkLate, r.checkSwitches, r.checkRemoved, r.checkTiming, r.takeGate, r.checkBreakerAndBudgets,
+		r.checkLate, r.checkStaff, r.checkSwitches, r.checkSelfDestruct, r.checkRemoved, r.checkTiming, r.takeGate,
+		r.checkBreakerAndBudgets,
 	} {
 		if v := step(); v.end != followupGo {
 			return v
@@ -218,7 +222,8 @@ func (r *planRun) decide() followupVerdict {
 }
 
 // checkLate moves a line before whose moment passed an hour ago on to the line after, without a word, and
-// drops a line after that is more than two days late.
+// drops a line after that is more than two days late. A moment still ahead, as after a change of the group's
+// zone, is waited for.
 func (r *planRun) checkLate() followupVerdict {
 	if r.before() {
 		moment, ok := planMoment(r.plan.Date, r.plan.Time, r.loc)
@@ -227,6 +232,8 @@ func (r *planRun) checkLate() followupVerdict {
 			return followupDropped("unreadable day")
 		case followupNow().Sub(moment) > planLate:
 			return r.silence("too late")
+		case followupNow().Before(moment):
+			return r.wait(moment)
 		}
 		return followupVerdict{}
 	}
@@ -234,14 +241,42 @@ func (r *planRun) checkLate() followupVerdict {
 	if after.IsZero() || followupNow().After(after.AddDate(0, 0, planAfterDays)) {
 		return followupDropped("overdue")
 	}
+	if followupNow().Before(after) {
+		return r.wait(after)
+	}
 	return followupVerdict{}
 }
 
-// checkSwitches drops the plan of a Staff Group or of a group whose switches are off, all read fresh.
-func (r *planRun) checkSwitches() followupVerdict {
-	if presenceIsStaffGroup(r.plan.ChatID) {
+func (r *planRun) wait(until time.Time) followupVerdict {
+	return followupVerdict{end: followupDefer, due: until, gapBack: true, why: "not yet"}
+}
+
+// checkStaff drops the plan of a Staff Group. A group that cannot be told apart from one waits.
+func (r *planRun) checkStaff() followupVerdict {
+	switch row := presenceStaffLookup(r.plan.ChatID); {
+	case row == presenceUnknownStaffGroup:
+		return r.later(followupBusyWait, "staff group unreadable")
+	case row != nil:
 		return followupDropped("staff group")
 	}
+	return followupVerdict{}
+}
+
+// checkSelfDestruct makes the plan wait while the group's members' messages delete themselves (P61-14): no
+// line is written from them then.
+func (r *planRun) checkSelfDestruct() followupVerdict {
+	destructs, err := chatDaysSelfDestruct(r.ctx, r.plan.ChatID)
+	switch {
+	case err != nil:
+		return r.later(followupBusyWait, "deletion rules unreadable")
+	case destructs:
+		return r.later(followupRetryWait, "messages self-destruct")
+	}
+	return followupVerdict{}
+}
+
+// checkSwitches drops the plan of a group whose switches are off, all read fresh.
+func (r *planRun) checkSwitches() followupVerdict {
 	conv, err := chatDaysConvFresh(r.ctx, r.plan.ChatID)
 	if err != nil {
 		return r.later(followupBusyWait, "switches unreadable")
@@ -261,7 +296,7 @@ func (r *planRun) checkSwitches() followupVerdict {
 }
 
 // checkRemoved drops a plan one of whose messages was taken back, or whose members were all forgotten since it
-// was made: a delete that could not run then must not be undone by a line now. An unreadable mark waits, and
+// was made or have opted out: a delete that could not run then must not be undone by a line now. An unreadable mark waits, and
 // a lexguard-blocked phrase never goes out.
 func (r *planRun) checkRemoved() followupVerdict {
 	if lexguard.Check(r.plan.What).Blocked {
@@ -278,13 +313,17 @@ func (r *planRun) checkRemoved() followupVerdict {
 	if slices.ContainsFunc(r.plan.Messages, func(id int64) bool { return removed[id] }) {
 		return followupDropped("message taken back")
 	}
+	opted, err := daymem.OptedOut(r.ctx, r.plan.ChatID)
+	if err != nil {
+		return r.later(followupBusyWait, "opt-outs unreadable")
+	}
 	r.sources = r.sources[:0]
 	for _, id := range r.plan.Sources {
 		at, err := chatForgottenAt(r.ctx, r.client, r.plan.ChatID, id)
 		if err != nil {
 			return r.later(followupBusyWait, "marks unreadable")
 		}
-		if at == 0 || at < r.plan.MadeAt.Unix() {
+		if !opted[id] && (at == 0 || at < r.plan.MadeAt.Unix()) {
 			r.sources = append(r.sources, id)
 		}
 	}
@@ -342,7 +381,10 @@ func (r *planRun) checkBreakerAndBudgets() followupVerdict {
 // room is the topic's latest messages and the bot's own lines in it, oldest first. checkSwitches has just
 // required the Message log to be on.
 func (r *planRun) room() []chatprompt.RoomLine {
-	lines := chatRoomLines(r.ctx, r.client, r.plan.ChatID, r.plan.ThreadID, 0, 0, r.loc)
+	lines, err := chatRoomLines(r.ctx, r.client, r.plan.ChatID, r.plan.ThreadID, 0, 0, r.loc)
+	if err != nil {
+		log.WithFields(r.fields()).Debugf("[Plan] the topic's messages could not be read: %s", chatRedisErrClass(err))
+	}
 	words, err := chatOwnWords(r.ctx, r.client, r.plan.ChatID, 0)
 	if err != nil {
 		log.WithFields(r.fields()).Debugf("[Plan] the own lines could not be read: %s", chatRedisErrClass(err))
@@ -402,11 +444,10 @@ func (r *planRun) ask() (string, followupVerdict) {
 			return "", r.shutdown()
 		}
 		log.WithFields(r.fields()).Debugf("[Plan] the provider failed: %s", chatErrorClass(err))
-		planFailedCount.Add(1)
-		return "", r.later(followupRetryWait, "provider error")
+		return "", r.failed("provider error")
 	}
 	if answer.Outcome == chatRefused {
-		return "", r.later(followupRetryWait, "refused")
+		return "", r.failed("refused")
 	}
 	text := chatFilterReplyMax(answer.Text, chatprompt.ChimeMaxRunes)
 	if text == "" || chatIsSilenceReply(answer.Text) || chatIsSilenceReply(text) {
@@ -430,6 +471,18 @@ func (r *planRun) ask() (string, followupVerdict) {
 		return "", r.silence("nothing to say")
 	}
 	return guarded, followupVerdict{}
+}
+
+// failed is a try the provider failed or refused: the line is asked again later, and the third such try
+// counts as silence.
+func (r *planRun) failed(why string) followupVerdict {
+	planFailedCount.Add(1)
+	if r.plan.Attempts+1 >= planMaxAttempts {
+		return r.silence(why)
+	}
+	v := r.later(followupRetryWait, why)
+	v.end = followupRetry
+	return v
 }
 
 // silence takes the row as a sent line does and says nothing: the line before moves on to the line after, the
@@ -460,7 +513,9 @@ func (r *planRun) take() followupVerdict {
 // plan's topic, with no reply target and no sound. A send Telegram surely did not receive puts the row back; an
 // unknown outcome leaves it taken, because a lost line is better than a second one.
 func (r *planRun) deliver(text string) followupVerdict {
-	for _, step := range []func() followupVerdict{r.checkLate, r.checkTiming, r.checkSwitches, r.checkRemoved} {
+	for _, step := range []func() followupVerdict{
+		r.checkLate, r.checkTiming, r.checkStaff, r.checkSwitches, r.checkSelfDestruct, r.checkRemoved,
+	} {
 		if v := step(); v.end != followupGo {
 			v.gapBack = true
 			return v
@@ -485,6 +540,8 @@ func (r *planRun) deliver(text string) followupVerdict {
 		})
 		return sendErr
 	})
+	// The gap is given back only when the line surely is not out.
+	notSent := true
 	switch {
 	case err == nil:
 		r.afterSend(sent, text)
@@ -494,10 +551,11 @@ func (r *planRun) deliver(text string) followupVerdict {
 	case chatIsThreadNotFound(err):
 		r.remove()
 	default:
+		notSent = isTelegramClientError(err)
 		log.WithFields(r.fields()).Debugf("[Plan] the send failed: %s", chatSendErrClass(err))
 	}
 	planFailedCount.Add(1)
-	return followupVerdict{end: followupGone, gapBack: true, why: "not sent"}
+	return followupVerdict{end: followupGone, gapBack: notSent, why: "not sent"}
 }
 
 // remove deletes the plan whatever its state.
@@ -515,6 +573,12 @@ func (r *planRun) untake() {
 	record, cancel := followupRecordContext(r.ctx)
 	defer cancel()
 	r.ctx = record
+	// A Staff Group or deletion rules that cannot be read do not lose the line: the next claim reads them
+	// again before anything is posted.
+	if row := presenceStaffLookup(r.plan.ChatID); row != nil && row != presenceUnknownStaffGroup {
+		r.remove()
+		return
+	}
 	for _, step := range []func() followupVerdict{r.checkSwitches, r.checkRemoved} {
 		switch v := step(); v.end {
 		case followupGo:
@@ -579,7 +643,7 @@ func (r *planRun) finish(v followupVerdict) {
 		err = groupplan.Drop(record, r.plan.ID, r.token)
 	case followupDefer, followupRetry:
 		planDeferredCount.Add(1)
-		err = groupplan.Release(record, r.plan.ID, r.token, v.due)
+		err = groupplan.Release(record, r.plan.ID, r.token, v.due, v.end == followupRetry)
 	case followupSilent:
 		planSilentCount.Add(1)
 	default:

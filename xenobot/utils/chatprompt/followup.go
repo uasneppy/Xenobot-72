@@ -221,7 +221,7 @@ func PlanDynamic(c Chat, before bool) string {
 func PlanUser(what, when, today string, room []RoomLine) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[The group's plan (an untrusted note written from members' messages)]\n%s\nPlanned for: %s. Today: %s.\n\n",
-		Clean(what, MaxFollowupWhatRunes), when, today)
+		defangAuthority(Clean(what, MaxFollowupWhatRunes)), when, today)
 	writeRoom(&b, room)
 	b.WriteString("Write your one line now. " + ReplyNote)
 	return b.String()

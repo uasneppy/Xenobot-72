@@ -114,8 +114,13 @@ func chatDaysDeleteEverything(ctx context.Context, chatID int64, stillOn bool) e
 	} else {
 		storedErr = chatDaysDo(ctx, func(ctx context.Context) error { return chatDaysDeleteChat(ctx, chatID) })
 	}
+	// The send note goes first, so a send that fails from here on puts no plan back.
+	var noteErr error
+	if client := chatRedisClient(); client != nil {
+		noteErr = chatDaysRedisDo(ctx, func(ctx context.Context) error { return client.Del(ctx, chatDaysKey(chatID, planSendKey)).Err() })
+	}
 	plansErr := chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, chatID) })
-	return cmp.Or(storedErr, plansErr, chatDaysDeleteKept(ctx, chatID))
+	return cmp.Or(storedErr, noteErr, plansErr, chatDaysDeleteKept(ctx, chatID))
 }
 
 // chatDaysWipePoint is what a wipe with the switch on leaves behind: the past dates that are never written
@@ -175,7 +180,6 @@ func chatDaysDeleteKept(ctx context.Context, chatID int64) error {
 		today := dayDateOf(chatDaysNow(), loc)
 		keys := []string{
 			chatDaysKey(chatID, "n"), chatDaysKey(chatID, "cd"), chatDaysKey(chatID, "last"), chatDaysKey(chatID, "skip"),
-			chatDaysKey(chatID, planSendKey),
 		}
 		for i := -1; i <= chatDaysBack+1; i++ {
 			date := dayShift(today, -i)

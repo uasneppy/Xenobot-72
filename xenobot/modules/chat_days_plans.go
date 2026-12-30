@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/groupplan"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordrank"
 )
@@ -65,10 +68,12 @@ func (r dayRequest) openPlanNumbers() []int {
 
 // dayPlanCheck is what the entries of one answer are judged against.
 type dayPlanCheck struct {
-	j          *dayJob
-	r          dayRequest
-	kept       dayKeptOut
-	people     []dayPerson
+	j      *dayJob
+	r      dayRequest
+	kept   dayKeptOut
+	people []dayPerson
+	// unnamed is set when the members' names cannot be read: then no new phrase is taken.
+	unnamed    bool
 	now        time.Time
 	today, far string
 }
@@ -87,12 +92,42 @@ func (j *dayJob) syncPlans(r dayRequest, answer chatprompt.DayAnswer, kept dayKe
 	now := chatDaysNow()
 	today := now.In(j.loc).Format(chatDaysDateShape)
 	c := dayPlanCheck{j: j, r: r, kept: kept, people: j.ringPeople(), now: now, today: today, far: dayShift(today, dayPlanDaysAhead)}
+	c.addMembers()
 	plans := c.list(answer)
 	if err := groupplan.Sync(ctx, j.chatID, plans); err != nil {
 		log.WithField("chat_id", j.chatID).Warn("[Chat] the group's plans could not be written")
 		return
 	}
 	j.takeBackPlans(ctx, plans, start)
+}
+
+// addMembers adds to the people whose names a phrase may not hold everybody the shown lines, notes and open
+// plans are about or from: some are known to the writer only through those.
+func (c *dayPlanCheck) addMembers() {
+	var ids []int64
+	for _, line := range c.r.lines {
+		ids = dayUnion(ids, slices.Concat(line.about, line.sources))
+	}
+	for _, p := range c.r.plans.open {
+		ids = dayUnion(ids, p.Sources)
+	}
+	rows, err := user.FindUsersByIDs(ids)
+	if err != nil {
+		c.unnamed = true
+		return
+	}
+	for _, id := range ids {
+		if name := rows[id].Name; name != "" {
+			c.people = append(c.people, dayPerson{ID: id, Name: name})
+		}
+	}
+}
+
+// doubles reports whether a new plan is one of the open ones again.
+func (c dayPlanCheck) doubles(p groupplan.Plan) bool {
+	return slices.ContainsFunc(c.r.plans.open, func(old groupplan.Plan) bool {
+		return old.Date == p.Date && old.Time == p.Time && strings.EqualFold(old.What, p.What)
+	})
 }
 
 // list is the group's list after the answer: the open plans that stay, then the new ones up to dayPlansMax.
@@ -105,7 +140,7 @@ func (c dayPlanCheck) list(answer chatprompt.DayAnswer) []groupplan.Plan {
 	for _, a := range answer.Plans {
 		switch {
 		case a.N == 0:
-			if p, ok := c.added(a); ok {
+			if p, ok := c.added(a); ok && !c.doubles(p) {
 				fresh = append(fresh, p)
 			}
 		case !seen[a.N-1]:
@@ -129,7 +164,7 @@ func (c dayPlanCheck) inRange(date string) bool { return date >= c.today && date
 // text is the entry's phrase when it may be stored: plain, short and naming no member.
 func (c dayPlanCheck) text(raw string) (string, bool) {
 	what := chatPlainNames(raw, c.r.numbered)
-	if n := utf8.RuneCountInString(what); n < dayPlanMinRunes || n > dayPlanMaxRunes || !dayAcceptPoint(what) {
+	if n := utf8.RuneCountInString(what); c.unnamed || n < dayPlanMinRunes || n > dayPlanMaxRunes || !dayAcceptPoint(what) {
 		return "", false
 	}
 	if len(dayPeopleInText(what, c.people)) > 0 {
@@ -192,10 +227,32 @@ func (c dayPlanCheck) lineTime(line dayLine) int64 {
 	return oldest
 }
 
-// due sets the next line of a plan made or moved now.
-func (c dayPlanCheck) due(p *groupplan.Plan) {
-	p.MadeAt = c.now
-	if due, ok := planBefore(p.Date, p.Time, c.now, c.j.loc); ok {
+// made is when the newest line the entry cites was said, a note's by the messages behind it; the run's time
+// when none can be read.
+func (c dayPlanCheck) made(lines []int) time.Time {
+	var newest int64
+	for _, n := range lines {
+		line := c.r.lines[n-1]
+		if !line.note {
+			newest = max(newest, line.at)
+			continue
+		}
+		for _, e := range c.j.ring {
+			if slices.Contains(line.messages, e.MessageID) {
+				newest = max(newest, e.At)
+			}
+		}
+	}
+	if newest <= 0 {
+		return c.now
+	}
+	return time.Unix(newest, 0)
+}
+
+// due sets the next line of a plan made or moved by the lines.
+func (c dayPlanCheck) due(p *groupplan.Plan, lines []int) {
+	p.MadeAt = c.made(lines)
+	if due, ok := planBefore(p.Date, p.Time, p.MadeAt, c.j.loc); ok {
 		p.Next, p.DueAt = models.ChatPlanBefore, due
 		return
 	}
@@ -214,7 +271,7 @@ func (c dayPlanCheck) added(a chatprompt.DayPlan) (groupplan.Plan, bool) {
 		ThreadID: topic, What: what, Date: a.Date, Time: a.Time,
 		Sources: sources, Messages: dayUnion(nil, messages),
 	}
-	c.due(&p)
+	c.due(&p, a.Lines)
 	return p, true
 }
 
@@ -237,7 +294,7 @@ func (c dayPlanCheck) changed(old groupplan.Plan, a chatprompt.DayPlan) (grouppl
 	}
 	if moved {
 		p.Date, p.Time = a.Date, a.Time
-		c.due(&p)
+		c.due(&p, a.Lines)
 	}
 	return p, true
 }
@@ -294,17 +351,18 @@ func (j *dayJob) dropTakenBackPlans(ctx context.Context, sources, messages []int
 		return chatPlansDeleteChat(ctx, j.chatID)
 	}
 	forgotten, forgotErr := j.forgottenSince(ctx, start)
+	opted, optedErr := daymem.OptedOut(ctx, j.chatID)
 	entries := make([]chatLogEntry, len(messages))
 	for i, id := range messages {
 		entries[i] = chatLogEntry{MessageID: id}
 	}
 	removed, removedErr := chatSummaryAIForgottenSet(ctx, j.client, j.chatID, entries)
-	if err := errors.Join(forgotErr, removedErr); err != nil {
+	if err := errors.Join(forgotErr, optedErr, removedErr); err != nil {
 		return err
 	}
 	var errs []error
 	for _, id := range sources {
-		if _, gone := forgotten[id]; gone {
+		if _, gone := forgotten[id]; gone || opted[id] {
 			_, err := chatPlansDeleteMember(ctx, j.chatID, id)
 			errs = append(errs, err)
 		}

@@ -143,7 +143,7 @@ func TestPlanClaims(t *testing.T) {
 	claimed, err := ClaimDue(ctx, claimAt, 10, "r")
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
-	require.NoError(t, Release(ctx, claimed[0].ID, "r", claimAt))
+	require.NoError(t, Release(ctx, claimed[0].ID, "r", claimAt, true))
 	claimed, err = ClaimDue(ctx, claimAt, 10, "s")
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)

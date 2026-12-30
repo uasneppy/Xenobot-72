@@ -529,24 +529,27 @@ func (r *followupRun) room() []chatprompt.RoomLine {
 	if err != nil || !conv.LogEnabled {
 		return nil
 	}
-	return chatRoomLines(r.ctx, r.client, r.row.ChatID, r.row.ThreadID, r.row.MessageID, r.row.UserID, r.loc)
+	lines, err := chatRoomLines(r.ctx, r.client, r.row.ChatID, r.row.ThreadID, r.row.MessageID, r.row.UserID, r.loc)
+	if err != nil {
+		log.WithFields(r.fields()).Debugf("[Followup] the topic's messages could not be read: %s", chatRedisErrClass(err))
+	}
+	return lines
 }
 
 // chatRoomLines is a topic's latest logged messages for a line the bot says by itself, oldest first and
 // without skipMsg, each with its day in loc and whether authorID wrote it (0 for nobody). A forgotten or
-// lexguard-blocked line is left out; an unreadable log or marker leaves all of them out. The caller checks
-// the owner's Message log switch.
+// lexguard-blocked line is left out; an unreadable marker leaves all of them out, and so does an unreadable
+// log, whose error the caller logs. The caller checks the owner's Message log switch.
 func chatRoomLines(ctx context.Context, client *redis.Client, chatID, threadID, skipMsg, authorID int64,
 	loc *time.Location,
-) []chatprompt.RoomLine {
+) ([]chatprompt.RoomLine, error) {
 	entries, err := chatLogRecentThreadWithin(ctx, client, chatID, threadID, math.MaxInt64, followupRoomLines, 0)
 	if err != nil {
-		log.WithField("chat_id", chatID).Debugf("[Followup] the topic's messages could not be read: %s", chatRedisErrClass(err))
-		return nil
+		return nil, err
 	}
 	kept, ok := chatSummaryCheckInputMarkers(ctx, client, chatID, entries, true)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	lines := make([]chatprompt.RoomLine, 0, len(kept))
 	for _, entry := range kept {
@@ -561,7 +564,7 @@ func chatRoomLines(ctx context.Context, client *redis.Client, chatID, threadID, 
 		}
 		lines = append(lines, l)
 	}
-	return lines
+	return lines, nil
 }
 
 // chatSelfStartedChat is the group's dynamic block of a line the bot starts by itself, and its language code.

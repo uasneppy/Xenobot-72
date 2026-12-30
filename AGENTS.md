@@ -5112,6 +5112,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   then skipped) and one the day after (dropped 2 days late), `Take` before the send, no reply target, no sound. `Untake` only after a
   send Telegram surely did not get, after reading switches and marks again, and only while the Redis `days:plan:send` note this claim
   set still stands (a wipe of the memory deletes it). Shutdown: counted in `chatJobs`, cut by `chatContext()`, no new drain.
+  A plan is "made" when the newest line it cites was said. Opted-out members count as forgotten everywhere; a phrase is checked
+  against the names of everybody the shown lines, notes and open plans are about or from. Lines wait while members' messages
+  self-destruct (P61-14) or the Staff Group answer is unknown; the third provider failure or refusal counts as silence; a moment
+  that is now ahead (a zone change) is waited for; the gap comes back only when the line is surely not out.
 - Removing from the daily memory (`chat_days_forget.go`): whatever removes something a member said or the AI kept must
   go through `chatDaysForgetMember` (`/forgetme`, a seen leave) or `chatDaysForgetMessages` (`/aiforget`, and
   `chatForgetModerated` for every deletion the bot makes). Each store is tried whatever failed before, on 5 seconds of
