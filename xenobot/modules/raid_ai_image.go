@@ -207,7 +207,7 @@ type raidAIImageResult struct {
 
 // raidAIProcessImage runs one image job. Before any provider call it passes, in order: the
 // album gate (a picture of the album already settled it), the fire-latch skip (a lockdown was just attempted, so
-// more checks are wasted), the verdict cache (one image is judged once an hour), the budgets
+// a check that only counts is wasted), the verdict cache (one image is judged once an hour), the budgets
 // (20 calls per account, 150 per group and 500 in all per hour, D-20), and only then the download and the
 // call. Every refusal is no verdict and is counted, and a Redis error on any guard sends
 // nothing. ctx derives from the pool's context, so the shutdown drain aborts both the
@@ -250,7 +250,7 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 		"media":      job.media.Kind,
 	}
 
-	if !raidAIAlbumOpen(redisClient, job) || !raidAINoFire(redisClient, job) {
+	if !raidAIAlbumOpen(redisClient, job) || !raidAINoFire(redisClient, &job) {
 		return false
 	}
 
@@ -396,10 +396,10 @@ func raidAIAlbumSettle(client *redis.Client, job raidAIJob) {
 	}
 }
 
-// raidAINoFire reports false while the chat's fire latch is set: a trigger just attempted a
-// lockdown, so another check is wasted. The skipped check counts as cached; a Redis error is
-// no verdict.
-func raidAINoFire(client *redis.Client, job raidAIJob) bool {
+// raidAINoFire reports false while the chat's fire latch is set and the job only counts toward a
+// lockdown: a trigger just attempted one, so another check is wasted. The skipped check counts as
+// cached; a Redis error is no verdict. A job of the picture switch goes on, counting nothing.
+func raidAINoFire(client *redis.Client, job *raidAIJob) bool {
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
 	latched, err := client.Exists(ctx, raidKey(job.chat.Id, raidPartFire)).Result()
@@ -409,6 +409,10 @@ func raidAINoFire(client *redis.Client, job raidAIJob) bool {
 		return false
 	}
 	if latched > 0 {
+		if job.deletePicture {
+			job.noRaid = true
+			return true
+		}
 		raidAICached.Add(1)
 		return false
 	}
