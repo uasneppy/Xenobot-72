@@ -115,16 +115,12 @@ func TestChatDaysFor(t *testing.T) {
 	for _, date := range got.View.Missing {
 		missing = append(missing, date.Format(chatDaysDateShape))
 	}
-	if want := []string{env.date(4)}; !slices.Equal(missing, want) {
+	if want := []string{env.date(7), env.date(5), env.date(4), env.date(3)}; !slices.Equal(missing, want) {
 		t.Errorf("missing = %q, want %q", missing, want)
 	}
 
-	var unwritten []string
-	for _, date := range got.View.Unwritten {
-		unwritten = append(unwritten, date.Format(chatDaysDateShape))
-	}
-	if want := []string{env.date(7), env.date(5), env.date(3)}; !slices.Equal(unwritten, want) {
-		t.Errorf("unwritten = %q, want %q", unwritten, want)
+	if len(got.View.Unwritten) != 0 { // Yesterday is in notes; the rest lie before a closed day.
+		t.Errorf("unwritten = %v, want none", got.View.Unwritten)
 	}
 
 	// A blocked word never reaches a request.

@@ -542,11 +542,6 @@ func dayOf(row models.ChatDay) Day {
 	return Day{ID: row.ID, Kind: row.Kind, Date: row.Day, Mood: row.Mood, Messages: row.Messages, LastLogID: row.LastLogID}
 }
 
-// withTexts is withPoints without the links.
-func withTexts(tx *gorm.DB, chatID int64, rows []models.ChatDay) ([]Day, error) {
-	return daysWith(tx, chatID, rows, false)
-}
-
 // withPoints turns rows into Days with their points.
 func withPoints(tx *gorm.DB, chatID int64, rows []models.ChatDay) ([]Day, error) {
 	return daysWith(tx, chatID, rows, true)
@@ -595,9 +590,17 @@ func past(tx *gorm.DB, chatID int64) *gorm.DB {
 }
 
 // Older returns the days and months dated before before, newest first, with their points, and stops once
-// maxPoints points were read. A day is never returned with only some of its points. The points come without
-// their links: a reply reads only their text, and up to 2,000 of them.
+// maxPoints points were read. A day is never returned with only some of its points.
 func Older(ctx context.Context, chatID int64, before string, maxPoints int) ([]Day, error) {
+	return older(ctx, chatID, before, maxPoints, true)
+}
+
+// OlderTexts is Older without the points' links: a reply reads only their text, and up to 2,000 of them.
+func OlderTexts(ctx context.Context, chatID int64, before string, maxPoints int) ([]Day, error) {
+	return older(ctx, chatID, before, maxPoints, false)
+}
+
+func older(ctx context.Context, chatID int64, before string, maxPoints int, linked bool) ([]Day, error) {
 	tx, err := reader(ctx)
 	if err != nil {
 		return nil, err
@@ -629,7 +632,7 @@ func Older(ctx context.Context, chatID int64, before string, maxPoints int) ([]D
 			break
 		}
 	}
-	days, err := withTexts(tx, chatID, rows)
+	days, err := daysWith(tx, chatID, rows, linked)
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the older days of chat %d", chatID)
 	}

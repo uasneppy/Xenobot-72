@@ -5131,9 +5131,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Reading the daily memory (`chatDaysFor`, `chat_days_reply.go`): only replies and chime-ins read it (`TestDaysNotInBriefs`);
   a chime-in looks nothing up. It reads while `chatDaysOn`, whether writing is paused or not, once per job, on a context that
   leaves the send its time; a failed read is no days, and only the older lookup may fail alone. An ended date in view with no
-  row is "not written down yet" (a day nobody wrote in never gets one); "no memory" is a `daymem.Closed` date or a named older
-  day with no row. The lookup adds up to 7 days within 9,000 characters by `daydate` ranges (`Near` first) and by words
-  (`wordrank.Hit.Recurring`); `lexguard` judges only what is picked. A Featherless job sees 2 past days, 8 of today's notes
+  row is "not written down yet" only after the newest closed or deleted date; before it the date is never written (days are
+  written oldest first) and reads "no memory", as do a `daymem.Closed` date and a named older day with no row. The lookup adds up to 7 days within 9,000 characters by `daydate` ranges, taken in turns (each: days sharing
+  a word, then nearest to `Near` or spread), and by words (`wordrank.Hit.Recurring`); `lexguard` judges only what is picked;
+  only 1,500 characters of the question are searched. A Featherless job sees 2 past days, 8 of today's notes
   and 2 older days within 3,000. `DaysView` goes into the cached Background, so put nothing into it that changes within an
   hour unless the store did. With Daily memory off the request is unchanged (`TestChatRequestDays`). A change to what a reply
   shows of days is made in `scripts/aieval` too.
@@ -7857,10 +7858,10 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   no web address (it names the places to read and watch), and the content tests hold the text to 6,000 to 12,000 tokens
   by a runes/4 count (`<= 48,000` runes, preserving `>= 1,400` runes headroom in `uk`), keep the exact canon numbers, the Contradictions and Not on record sections, include the synchronized Phase 44 `CONT-03` EN/UK empathy warmth gear-shift paragraphs inside `# How you speak` / `# Як ти говориш` (`TestEmpathyGearShift`, zero `lexguard` false positives in `TestShippedProseZeroFalsePositives`), and assert the
   Xenobot-72 identity is present with no legacy project names; `TestXenopersonaFactSheetMatchesRegistry` in `xenobot/modules` keeps the fact sheet synchronized with `DefaultHelpRegistry()` and `helpers.IsBotCommand`.
-- `xenobot/utils/daydate` (Phase 61, standard library only) finds the past dates and months a message names, 8 languages, at most 3,
+- `xenobot/utils/daydate` (Phase 61, standard library only) finds what a message names of the past (dates, months, weekdays, weeks, years and "N … ago"), 8 languages, at most 3,
   as whole days at 00:00 UTC. It misses a date rather than invent one (`TestFindDates` lists the words that are none).
 - `chatprompt.DaysSection`, `TodayNotesSection` and `OlderDaysSection` word past days (Phase 61): every point and the mood are cleaned
-  as member text, ages count from the running day (04:00), and `DaysSection` is at most 12,000 characters (`TestDaysSection`).
+  as member text, ages count from the running day (04:00), and `DaysSection` is at most 24,000 characters (`TestDaysSection`).
 - The persona says the bot remembers days only when their memories are shown to it; `persona_uk.md` has about 30 characters to spare.
 - `xenobot/utils/chatreply` (Phase 55, the standard library and `chatprompt` only, `TestChatreplyPackageIsLeaf`) is what `xenobot/modules` shares with
   `scripts/aieval`: `Assemble` (which section of a conversation request goes to Static, Background, Dynamic and User, in which order, with which

@@ -197,3 +197,113 @@ func TestDaysLookupCost(t *testing.T) {
 		t.Errorf("%d days in %s", len(got), took)
 	}
 }
+
+// Days are written oldest first, so a date before the newest closed one is never written.
+func TestDaysMissingBeforeTheNewestClosedDay(t *testing.T) {
+	env := newChatDaysEnv(t)
+	daysSeed(t, env, 6, 50, "", "A walk.")
+	daysSeed(t, env, 3, 50, "", "A pie.")
+	view := chatDaysFor(context.Background(), env.chatID, chatconv.ProviderAnthropic, "").View
+	dates := func(all []time.Time) (out []string) {
+		for _, d := range all {
+			out = append(out, d.Format(chatDaysDateShape))
+		}
+		return out
+	}
+	if got, want := dates(view.Missing), []string{env.date(5), env.date(4)}; !slices.Equal(got, want) {
+		t.Errorf("missing = %v, want %v", got, want)
+	}
+	if got, want := dates(view.Unwritten), []string{env.date(2), env.date(1)}; !slices.Equal(got, want) {
+		t.Errorf("unwritten = %v, want %v", got, want)
+	}
+}
+
+func TestDaysTwoWeeksAgo(t *testing.T) {
+	env := newChatDaysEnv(t)
+	for back := 1; back <= 30; back++ {
+		daysSeed(t, env, back, 50, "", "An ordinary evening.")
+	}
+	for _, provider := range []string{chatconv.ProviderAnthropic, chatconv.ProviderFeatherless} {
+		got := daysDatesOf(daysOlder(env, provider, "що було два тижні тому?"))
+		if !slices.Contains(got, env.date(14)) {
+			t.Errorf("%s: two weeks ago picked %v, without %s", provider, got, env.date(14))
+		}
+	}
+}
+
+// Two ranges in one message are both seen, whichever of them means a day most.
+func TestDaysTwoRanges(t *testing.T) {
+	env := newChatDaysEnv(t)
+	for back := 1; back <= 45; back++ {
+		daysSeed(t, env, back, 50, "", "An ordinary evening.")
+	}
+	today, err := time.Parse(chatDaysDateShape, env.today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	march := time.Date(today.Year(), time.March, 1, 0, 0, 0, 0, time.UTC)
+	if !march.Before(today.AddDate(0, 0, -60)) {
+		march = march.AddDate(-1, 0, 0)
+	}
+	for d := range 20 {
+		daysSeed(t, env, int(today.Sub(march.AddDate(0, 0, d)).Hours()/24), 50, "", "A day of spring.")
+	}
+	inMarch := func(dates []string) (n int) {
+		for _, date := range dates {
+			if strings.HasPrefix(date, march.Format("2006-01")) {
+				n++
+			}
+		}
+		return n
+	}
+	november := today.AddDate(0, 0, -30).Month()
+	for _, provider := range []string{chatconv.ProviderAnthropic, chatconv.ProviderFeatherless} {
+		got := daysDatesOf(daysOlder(env, provider, "що було два тижні тому і в березні?"))
+		if !slices.Contains(got, env.date(14)) || inMarch(got) == 0 {
+			t.Errorf("%s: two weeks ago and March picked %v, want %s and a day of March", provider, got, env.date(14))
+		}
+	}
+
+	ask := "у п'ятницю ми згадували поїздку, а що вирішили в " + []string{
+		"січні", "лютому", "березні", "квітні", "травні", "червні",
+		"липні", "серпні", "вересні", "жовтні", "листопаді", "грудні",
+	}[november-1] + "?"
+	got := chatDaysFor(context.Background(), env.chatID, chatconv.ProviderAnthropic, ask)
+	dates := daysDatesOf(got.Older)
+	slices.Sort(dates)
+	first := today.AddDate(0, 0, -45).Format(chatDaysDateShape)
+	if len(dates) != 7 || dates[0] > first[:8]+"25" || len(got.View.Days) == 0 {
+		t.Errorf("%q picked %v, want 7 days of the month and Friday in view", ask, dates)
+	}
+	var span int
+	if len(dates) > 1 {
+		a, _ := time.Parse(chatDaysDateShape, dates[0])
+		b, _ := time.Parse(chatDaysDateShape, dates[len(dates)-1])
+		span = int(b.Sub(a).Hours() / 24)
+	}
+	if span < 14 {
+		t.Errorf("%q picked %v: not spread over the month", ask, dates)
+	}
+}
+
+// Only what is picked is checked for blocked words, however many points share a word with the question.
+func TestDaysLookupChecksOnlyWhatItPicks(t *testing.T) {
+	checked := 0
+	mreqSwap(t, &chatDaysLexClean, func(texts []string) []string {
+		checked += len(texts)
+		return chatFilterLexClean(texts)
+	})
+	rows := make([]daymem.Day, 167)
+	for i := range rows {
+		date := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -i)
+		rows[i] = daymem.Day{Kind: "day", Date: date.Format(chatDaysDateShape), Messages: 50}
+		for range 12 {
+			rows[i].Points = append(rows[i].Points, daymem.Point{Text: "Група обговорювала поїздку до Львова й квитки."})
+		}
+	}
+	view := chatprompt.DaysView{Now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), Today: "2026-12-01"}
+	got := chatDaysLookup(rows, "що було торік про поїздку?", view, "2026-11-24", chatDaysLimitsOf(chatconv.ProviderAnthropic))
+	if len(got) != 7 || checked > 7*12 {
+		t.Errorf("%d days picked, %d points checked", len(got), checked)
+	}
+}

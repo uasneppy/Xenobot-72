@@ -417,9 +417,12 @@ func TestDayReads(t *testing.T) {
 
 	older, err := Older(ctx, c, "2026-12-25", 100)
 	require.NoError(t, err)
-	for _, day := range older {
+	texted, err := OlderTexts(ctx, c, "2026-12-25", 100)
+	require.NoError(t, err)
+	assert.Equal(t, texts(older), texts(texted))
+	for _, day := range texted {
 		for _, p := range day.Points {
-			assert.Empty(t, append(append(p.About, p.Sources...), p.Messages...), "older days come without links")
+			assert.Empty(t, append(append(p.About, p.Sources...), p.Messages...), "older texts come without links")
 		}
 	}
 	assert.Equal(t, []string{"2026-12-23", "2026-12-22", "2026-12-21", "2026-08-01"}, dates(older))

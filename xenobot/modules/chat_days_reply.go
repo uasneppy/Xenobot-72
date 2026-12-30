@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -30,6 +31,9 @@ const (
 	chatDaysOlderPoints = 2000
 	chatDaysOlderMax    = 7
 	chatDaysOlderRunes  = 9000
+	// chatDaysAskRunes is how much of a question is searched for dates and words: Find is quadratic on odd
+	// input.
+	chatDaysAskRunes = 1500
 )
 
 // chatDaysLimits is how much of the daily memory one request carries.
@@ -50,6 +54,9 @@ type chatDaysContext struct {
 	Today []string
 	Older []chatprompt.DayMemory
 }
+
+// chatDaysLexClean is chatFilterLexClean for the looked-up days; a variable so a test can count what it checks.
+var chatDaysLexClean = chatFilterLexClean
 
 // chatDaysFor reads the chat's daily memory for one request. ask is what the member asked, "" for no lookup of
 // older days; provider is the one the request goes to. It is the zero value with Daily memory off and when the
@@ -78,7 +85,7 @@ func chatDaysFor(ctx context.Context, chatID int64, provider, ask string) chatDa
 	if ask == "" {
 		return out
 	}
-	older, err := daymem.Older(ctx, chatID, from, chatDaysOlderPoints)
+	older, err := daymem.OlderTexts(ctx, chatID, from, chatDaysOlderPoints)
 	if err != nil {
 		log.WithField("chat_id", chatID).Debug("[Chat] older days could not be read for a reply")
 		return out
@@ -155,21 +162,33 @@ func chatDaysView(stored chatDaysStored, today string, limits chatDaysLimits) ch
 		since = today
 	}
 	out.View.Since, _ = time.Parse(chatDaysDateShape, since)
-	for back := limits.viewed; back > 0; back-- {
+	chatDaysGaps(&out.View, stored.closed, at, since, today, limits.viewed)
+	return out
+}
+
+// chatDaysGaps names the ended days in view that are not shown: missing, or not written down yet.
+func chatDaysGaps(view *chatprompt.DaysView, closed map[string]bool, shown map[string]int, since, today string, viewed int) {
+	// Days are written oldest first, so a date before the newest closed or deleted one is never written.
+	newest := ""
+	for date, done := range closed {
+		if done && date < today {
+			newest = max(newest, date)
+		}
+	}
+	for back := viewed; back > 0; back-- {
 		date := dayShift(today, -back)
-		if _, shown := at[date]; shown || date < since {
+		if _, ok := shown[date]; ok || date < since {
 			continue
 		}
 		missed, err := time.Parse(chatDaysDateShape, date)
 		switch {
 		case err != nil:
-		case stored.closed[date]:
-			out.View.Missing = append(out.View.Missing, missed)
+		case closed[date] || date < newest:
+			view.Missing = append(view.Missing, missed)
 		default:
-			out.View.Unwritten = append(out.View.Unwritten, missed)
+			view.Unwritten = append(view.Unwritten, missed)
 		}
 	}
-	return out
 }
 
 func chatDayPointTexts(row daymem.Day) []string {
@@ -204,6 +223,9 @@ func chatDaysLookup(rows []daymem.Day, ask string, view chatprompt.DaysView, fro
 	now, err := time.Parse(chatDaysDateShape, view.Today)
 	if err != nil {
 		return nil
+	}
+	if runes := []rune(ask); len(runes) > chatDaysAskRunes {
+		ask = string(runes[:chatDaysAskRunes])
 	}
 	ranges := daydate.Find(ask, now)
 
@@ -240,23 +262,10 @@ func chatDaysOverlap(m chatprompt.DayMemory, named daydate.Range) bool {
 	return !first.After(named.To) && !last.Before(named.From)
 }
 
-// chatDaysDistance is how far a day or month is from the day its range means most, 0 without one.
-func chatDaysDistance(m chatprompt.DayMemory, ranges []daydate.Range) time.Duration {
-	best := time.Duration(-1)
+// chatDaysDistance is how far a day or month is from the day a range means most.
+func chatDaysDistance(m chatprompt.DayMemory, near time.Time) time.Duration {
 	first, last := chatDaysSpan(m)
-	for _, named := range ranges {
-		if !chatDaysOverlap(m, named) {
-			continue
-		}
-		var far time.Duration
-		if !named.Near.IsZero() {
-			far = max(first.Sub(named.Near), named.Near.Sub(last), 0)
-		}
-		if best < 0 || far < best {
-			best = far
-		}
-	}
-	return max(best, 0)
+	return max(first.Sub(near), near.Sub(last), 0)
 }
 
 // chatDaysPicked collects the days of one lookup within its two limits.
@@ -264,68 +273,125 @@ type chatDaysPicked struct {
 	now      time.Time
 	memories []chatprompt.DayMemory
 	limits   chatDaysLimits
-	taken    map[int]bool
-	out      []chatprompt.DayMemory
+	// tried are the days already taken or refused: room only shrinks, so none is looked at twice.
+	tried map[int]bool
+	out   []chatprompt.DayMemory
+	used  int
 }
 
-func (p *chatDaysPicked) fits(days []chatprompt.DayMemory) bool {
-	return len(days) <= p.limits.older &&
-		utf8.RuneCountInString(chatprompt.OlderDaysSection(p.now, days)) <= p.limits.olderRunes
+func (p *chatDaysPicked) full() bool { return len(p.out) >= p.limits.older }
+
+func (p *chatDaysPicked) size(days []chatprompt.DayMemory) int {
+	return utf8.RuneCountInString(chatprompt.OlderDaysSection(p.now, days))
 }
 
-// worded is memory i with the points a request may carry.
-func (p *chatDaysPicked) worded(i int) (chatprompt.DayMemory, bool) {
-	m := p.memories[i]
-	m.Points = chatFilterLexClean(slices.Clone(m.Points))
-	return m, len(m.Points) > 0 || m.Quiet
-}
-
-// add takes memory i if it fits. The first one loses points until it does.
-func (p *chatDaysPicked) add(i int) {
-	m, ok := p.worded(i)
-	if !ok || p.taken[i] {
-		return
+// add takes memory i if it fits and reports whether it did. Its points are checked for blocked words only
+// when there is room for it. The first one loses points until it fits.
+func (p *chatDaysPicked) add(i int) bool {
+	if p.full() || p.tried[i] {
+		return false
 	}
-	for len(p.out) == 0 && len(m.Points) > 1 && !p.fits([]chatprompt.DayMemory{m}) {
+	p.tried[i] = true
+	m := p.memories[i]
+	raw := 0
+	for _, point := range m.Points {
+		raw += utf8.RuneCountInString(point)
+	}
+	first := len(p.out) == 0
+	if !first && p.used+raw > p.limits.olderRunes {
+		return false
+	}
+	m.Points = chatDaysLexClean(slices.Clone(m.Points))
+	if len(m.Points) == 0 && !m.Quiet {
+		return false
+	}
+	for first && len(m.Points) > 1 && p.size([]chatprompt.DayMemory{m}) > p.limits.olderRunes {
 		m.Points = m.Points[:len(m.Points)-1]
 	}
-	if days := append(slices.Clip(p.out), m); p.fits(days) {
-		p.out, p.taken[i] = days, true
+	days := append(slices.Clip(p.out), m)
+	size := p.size(days)
+	if size > p.limits.olderRunes {
+		return false
+	}
+	p.out, p.used = days, size
+	return true
+}
+
+// chatDaysSpread orders days, given oldest first, so that any number of them from the start lies evenly over
+// all: both ends, then the middles of the gaps.
+func chatDaysSpread(days []int) []int {
+	if len(days) < 3 {
+		return days
+	}
+	order := []int{days[0], days[len(days)-1]}
+	for gaps := [][2]int{{0, len(days) - 1}}; len(gaps) > 0; gaps = gaps[1:] {
+		low, high := gaps[0][0], gaps[0][1]
+		if high-low < 2 {
+			continue
+		}
+		mid := (low + high) / 2
+		order = append(order, days[mid])
+		gaps = append(gaps, [2]int{low, mid}, [2]int{mid, high})
+	}
+	return order
+}
+
+// chatDaysRangeOrder is the days of one range in the order it asks for them: those sharing a word with the question
+// (hits, best first), then those nearest to the day meant, or spread over the range when none is meant most,
+// then the quiet ones.
+func chatDaysRangeOrder(memories []chatprompt.DayMemory, named daydate.Range, hits []int) []int {
+	var queue, rest, quiet []int
+	shares := map[int]bool{}
+	for _, i := range hits {
+		if !shares[i] && chatDaysOverlap(memories[i], named) {
+			shares[i] = true
+			queue = append(queue, i)
+		}
+	}
+	for i := len(memories) - 1; i >= 0; i-- { // The rows are newest first; these are oldest first.
+		switch {
+		case shares[i] || !chatDaysOverlap(memories[i], named):
+		case memories[i].Quiet:
+			quiet = append(quiet, i)
+		case len(memories[i].Points) > 0:
+			rest = append(rest, i)
+		}
+	}
+	if named.Near.IsZero() {
+		rest = chatDaysSpread(rest)
+	} else {
+		slices.SortStableFunc(rest, func(a, b int) int {
+			return cmp.Compare(chatDaysDistance(memories[a], named.Near), chatDaysDistance(memories[b], named.Near))
+		})
+	}
+	return append(append(queue, rest...), quiet...)
+}
+
+// inTurns takes one day from each queue in turn, so that every named range is seen, until nothing more fits.
+func (p *chatDaysPicked) inTurns(queues [][]int) {
+	for more := true; more && !p.full(); {
+		more = false
+		for n := range queues {
+			for len(queues[n]) > 0 {
+				i := queues[n][0]
+				queues[n] = queues[n][1:]
+				if p.add(i) {
+					more = true
+					break
+				}
+			}
+		}
 	}
 }
 
-// spread takes as many of the days as fit, evenly over them; they are in date order.
-func (p *chatDaysPicked) spread(days []int) {
-	for n := min(p.limits.older-len(p.out), len(days)); n > 0; n-- {
-		picked := make([]int, n)
-		trial := slices.Clip(p.out)
-		for k := range picked {
-			at := len(days) / 2
-			if n > 1 {
-				at = k * (len(days) - 1) / (n - 1)
-			}
-			picked[k] = days[at]
-			if m, ok := p.worded(days[at]); ok {
-				trial = append(trial, m)
-			}
-		}
-		if n == 1 || p.fits(trial) {
-			for _, i := range picked {
-				p.add(i)
-			}
-			return
-		}
-	}
-}
-
-// chatDaysPick fills the older section, newest first: first the unknown named days, then inside the named
-// ranges the days sharing a word with ask and after them those nearest to the day meant, or spread over the
-// range when none is meant most; what is left goes to days outside sharing a word that is not too common.
+// chatDaysPick fills the older section, newest first: first the unknown named days, then the named ranges in
+// turn; what is left goes to days outside them sharing a word that is not too common.
 func chatDaysPick(now time.Time, memories, unknown []chatprompt.DayMemory, ranges []daydate.Range, ask string,
 	limits chatDaysLimits,
 ) []chatprompt.DayMemory {
-	p := &chatDaysPicked{now: now, memories: memories, limits: limits, taken: map[int]bool{}}
+	p := &chatDaysPicked{now: now, memories: memories, limits: limits, tried: map[int]bool{}}
 	p.out = unknown[:min(len(unknown), limits.older)]
+	p.used = p.size(p.out)
 
 	var docs []string
 	var docOf []int
@@ -334,40 +400,21 @@ func chatDaysPick(now time.Time, memories, unknown []chatprompt.DayMemory, range
 			docs, docOf = append(docs, point), append(docOf, i)
 		}
 	}
-	named := func(i int) bool {
-		return slices.ContainsFunc(ranges, func(r daydate.Range) bool { return chatDaysOverlap(memories[i], r) })
-	}
-	var outside []int
+	var hits, outside []int
 	for _, hit := range wordrank.Rank(ask, docs) {
-		switch i := docOf[hit.Index]; {
-		case named(i):
-			p.add(i)
-		case hit.Recurring:
+		i := docOf[hit.Index]
+		hits = append(hits, i)
+		named := slices.ContainsFunc(ranges, func(r daydate.Range) bool { return chatDaysOverlap(memories[i], r) })
+		if !named && hit.Recurring {
 			outside = append(outside, i)
 		}
 	}
-
-	var rest, quiet []int
-	for i := len(memories) - 1; i >= 0; i-- { // The rows are newest first; these are oldest first.
-		switch {
-		case !named(i) || p.taken[i]:
-		case memories[i].Quiet:
-			quiet = append(quiet, i)
-		case len(memories[i].Points) > 0:
-			rest = append(rest, i)
-		}
+	queues := make([][]int, len(ranges))
+	for n, named := range ranges {
+		queues[n] = chatDaysRangeOrder(memories, named, hits)
 	}
-	if slices.ContainsFunc(ranges, func(r daydate.Range) bool { return !r.Near.IsZero() }) {
-		slices.SortStableFunc(rest, func(a, b int) int {
-			return int(chatDaysDistance(memories[a], ranges) - chatDaysDistance(memories[b], ranges))
-		})
-		for _, i := range rest {
-			p.add(i)
-		}
-	} else {
-		p.spread(rest)
-	}
-	for _, i := range append(quiet, outside...) {
+	p.inTurns(queues)
+	for _, i := range outside {
 		p.add(i)
 	}
 	slices.SortStableFunc(p.out, func(a, b chatprompt.DayMemory) int { return b.Date.Compare(a.Date) })

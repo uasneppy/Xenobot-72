@@ -30,7 +30,7 @@ func OfferMorning(ctx context.Context, chatID int64, from string) (point Point, 
 		if err := tx.Model(&rows[0]).Update("offered", true).Error; err != nil {
 			return err
 		}
-		points, err := pointsOf(tx, chatID, []int64{rows[0].DayID})
+		points, err := pointsOf(tx, chatID, []int64{rows[0].DayID}, true)
 		if err != nil {
 			return err
 		}
