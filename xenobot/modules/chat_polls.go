@@ -515,6 +515,8 @@ func chatReferendumSendPoll(ctx, root context.Context, client *redis.Client, job
 		}
 		chatToyFailedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Warnf("[Chat] referendum sendPoll failed: %s", chatSendErrClass(err))
+		// Polls can be forbidden in a group where the bot may still write: say so rather than nothing.
+		chatSayGated(ctx, job.bot, client, job.asChat(), chatReferendumSaidMalfunction, "referendum_malfunction", chatMalfunctionGate)
 		return
 	}
 	chatToyAnsweredCount.Add(1)
