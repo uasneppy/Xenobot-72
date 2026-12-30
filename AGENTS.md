@@ -5157,7 +5157,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   from it later. A 👎 that takes a line back (`presenceForgetLine`) tombstones it and removes it from days too.
   `/memories` Clear all keeps days. Removing a member (R64) also takes every point, mood and kept line whose text
   names them (`chatDaysForget`: `users.name` and the log's name, `wordrank.Mentioned`; a word that fits somebody else linked to the text by
-  the same name word is theirs); `/memories` counts by the same rule. A removal of a member or message clears the mood of the days it takes
+  the same name word is theirs); `/memories` counts by the same rule.
+  `/forgetme` and "Don't write about me" always remove by name; a seen leave only when the bot had something of the member (R66: a log
+  line, note, follow-up, activity day, linked point, plan or kept line, or an unreadable store), so joining and leaving removes no words. A removal of a member or message clears the mood of the days it takes
   a point from; an admin's delete does not. A removal that fails on a leave is kept in `days:left` (30 days) and run by the next day task. Daily memory off, and Conversations, Message log or Memory off
   (`chatDaysAfterOff`), delete days, plans, kept lines and day keys with no gone row (in a chat that never had Daily memory on, a Redis
   error there is only logged); `stillOn` instead leaves the last 7

@@ -276,3 +276,24 @@ func TestMemoriesNotAMember(t *testing.T) {
 		t.Error("a stranger opted out")
 	}
 }
+
+// Ruling R66: a leave removes by name only what a member the bot had something of would be named in, so that
+// nobody can take points with a name by joining and leaving.
+func TestLeaveByNameNeedsSomething(t *testing.T) {
+	env := newChatDaysEnv(t)
+	ids := monthUsers(t, "Garden", "Olena")
+	stranger, olena := ids[0], ids[1]
+	env.say(olena, "Olena", "morning", env.at(2, 9))
+	env.seed(env.date(2),
+		daymem.Point{Text: "We watered the Garden"},
+		daymem.Point{Text: "Then Olena crashed her car"},
+	)
+	chatForgetMember(context.Background(), env.chatID, stranger)
+	if got := dayPointsOf(t, env.chatID); len(got) != 2 {
+		t.Errorf("after a stranger left: %q", got)
+	}
+	chatForgetMember(context.Background(), env.chatID, olena)
+	if got := dayPointsOf(t, env.chatID); slices.Contains(got, "Then Olena crashed her car") {
+		t.Errorf("after a member left: %q", got)
+	}
+}

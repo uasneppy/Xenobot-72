@@ -219,7 +219,7 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	logKept, logKeptErr := logForgetMember(ctx, chat.Id, userID)
 	joinPost, joinPostErr := logForgetJoinPost(ctx, chat.Id, userID)
 	// Last and on its own time: a daily memory can reach back years.
-	daysTheirs, daysNamed, daysErr := chatDaysForget(context.Background(), chat.Id, userID, logNames)
+	daysTheirs, daysNamed, daysErr := chatDaysForget(context.Background(), chat.Id, userID, true, logNames)
 	rowsRemoved := followupsRemoved + remindersRemoved + recallRemoved + int64(logRemoved+linesRemoved) + logKept + joinPost +
 		daysTheirs + daysNamed
 	switch {

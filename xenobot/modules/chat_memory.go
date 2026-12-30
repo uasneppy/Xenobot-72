@@ -412,11 +412,10 @@ var chatActivityDeleteMember = memberactivity.DeleteMember
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	// kept is whether the bot had something of the member here, or cannot tell: only then may their name stay
 	// among those the daily memory leaves out, or anybody could hide a word from it by joining and leaving.
-	kept, newlyForgotten := true, false
+	kept, newlyForgotten := chatLogHasMember(ctx, chatID, userID), false
 	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) ||
 		chatMessageLogOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
 		newlyForgotten = !chatInForgotSet(ctx, chatID, userID)
-		kept = chatLogHasMember(ctx, chatID, userID)
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	if chatBirthdaysOn(ctx, chatID) {
@@ -451,7 +450,7 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 		log.WithFields(fields).Warn("[Chat] the recall chunks of a leaving member could not be deleted")
 	}
 	// Last, on its own time, and whatever the switches say: a moved group keeps its days while Daily memory is off.
-	theirs, _, err := chatDaysForget(ctx, chatID, userID, nil)
+	theirs, _, err := chatDaysForget(ctx, chatID, userID, kept, nil)
 	if err != nil {
 		log.WithFields(fields).Warn("[Chat] the daily memory of a leaving member could not be deleted")
 		if err := chatDaysRememberLeft(ctx, chatID, userID); err != nil {
