@@ -52,6 +52,8 @@ func lorebookCountChatMessage(ctx context.Context, client *redis.Client, chatID,
 	pipe := client.TxPipeline()
 	pipe.Incr(wCtx, key)
 	pipe.Expire(wCtx, key, lorebookTimingTTL)
+	// The timing state counts in this counter's numbers, so the two live and expire together.
+	pipe.Expire(wCtx, lorebookTimingKey(chatID, threadID), lorebookTimingTTL)
 	if _, err := pipe.Exec(wCtx); err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID, "thread_id": threadID}).
 			Debugf("[Lorebook] counter increment failed: %s", chatRedisErrClass(err))
