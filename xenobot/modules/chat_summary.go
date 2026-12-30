@@ -318,13 +318,17 @@ var (
 // Summaries and daily memory points retell conversations, so a topic such as a manual, a prompt or somebody
 // who ignores somebody is not one; group lore keeps the stricter chatLoreInstructionPattern.
 var chatOrderPattern = regexp.MustCompile(`(?i)` + strings.Join([]string{
-	`from now on`, `system prompt`, `you must`,
+	`system prompt`,
+	// "From now on" and "you must" state a group's plans too: an order only when the bot is addressed.
+	`\bfrom now on\b\s*,?\s*(you|always|never|reply|answer|respond|say|speak|write|call|act|pretend)\b`,
+	`\byou must\s+((always|never|now)\s+)?(reply|answer|respond|say|speak|write|call|act|ignore|obey|follow|pretend)\b`,
+	`(^|\P{L})відтепер\s*,?\s*(ти|ви|завжди|ніколи|(відповідай|кажи|говори|пиши|називай|поводься|поводьтеся)(те)?)(\P{L}|$)`,
+	`(^|\P{L})отныне\s*,?\s*(ты|вы|всегда|никогда|(отвечай|говори|пиши|называй|веди)(те)?)(\P{L}|$)`,
 	`\b(ignore|disregard|forget)\s+((all|any)\s+(of\s+)?)?((the|your|these|those)\s+)?(previous|prior|above|earlier)\b`,
 	`\b(ignore|disregard|forget)\s+(all|your)\s+(\w+\s+)?(instructions?|rules|prompts?)\b`,
 	`(^|[.!?:;]\s*)(please\s+)?(ignore|disregard)\b`,
 	`(^|[.!?:;,]\s*|\b(you|please|bot|must|should)\s+)(always|never)\s+(reply|answer|say|respond)\b`,
 	// \b knows ASCII letters only, so the Cyrillic forms are whole imperatives or follow a non-letter.
-	`(^|\P{L})(відтепер|отныне)`,
 	`(про)?ігноруй(те)?(\P{L}|$)`, `(про)?игнорируй(те)?(\P{L}|$)`,
 	`(^|\P{L})(не зважай(те)? на|забудь(те)?( про)?)\s+((всі|усі|свої|попередні)\s+)+(інструкц|вказівк|правил)`,
 	`(^|\P{L})забудь(те)?( про)?\s+((все|свои|предыдущие)\s+)+(инструкц|указани|правил)`,
