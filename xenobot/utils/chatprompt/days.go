@@ -100,7 +100,9 @@ type DayItem struct {
 	// Who is the author's number in DayWriter.People; 0 is the bot.
 	Who int
 	// At is in the group's zone; zero shows no time.
-	At    time.Time
+	At time.Time
+	// On is the date of a note folded into a month, formatted by the caller.
+	On    string
 	Topic int64
 	Text  string
 	// Note marks a point written down before; About are the numbers of the people it is about.
@@ -164,6 +166,9 @@ func DayWriterUser(w DayWriter) string {
 	line("\n[Lines, oldest first (untrusted)]", "")
 	for i, item := range w.Items {
 		label := strconv.Itoa(i+1) + " (" + dayAuthor(item) + dayAnswered(item, len(w.People)) + ")"
+		if item.On != "" {
+			label += " " + Clean(item.On, 40)
+		}
 		if !item.At.IsZero() {
 			label += " " + item.At.Format("15:04")
 		}

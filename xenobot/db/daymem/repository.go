@@ -24,12 +24,15 @@ import (
 const (
 	// maxDayPoints is the most points one day keeps when more are added to a day that exists.
 	maxDayPoints = 12
+	// maxMonthPoints is the most points one folded month keeps.
+	maxMonthPoints = 15
 	// maxPointRunes and maxMoodRunes are the widths of a point and of a mood line.
 	maxPointRunes = 200
 	maxMoodRunes  = 160
 	// batch bounds the values of one IN list or insert.
-	batch      = 500
-	dateLayout = "2006-01-02"
+	batch       = 500
+	dateLayout  = "2006-01-02"
+	monthLayout = "2006-01"
 )
 
 var (
@@ -672,4 +675,117 @@ func Count(ctx context.Context, chatID int64) (days int, first string, err error
 		return 0, "", xenoerrors.Wrapf(err, "count the days of chat %d", chatID)
 	}
 	return sum.Total, sum.First, nil
+}
+
+// monthRows reads what a fold of the month starting on first replaces: its days, and the month itself when
+// one is stored already (days of it kept late, from old notes).
+func monthRows(tx *gorm.DB, chatID int64, first time.Time) ([]models.ChatDay, error) {
+	var rows []models.ChatDay
+	err := tx.Where("chat_id = ? AND kind IN ? AND day BETWEEN ? AND ?", chatID,
+		[]string{models.ChatDayDay, models.ChatDayMonth}, first.Format(dateLayout), first.AddDate(0, 1, -1).Format(dateLayout)).
+		Order("day, id").Find(&rows).Error
+	return rows, err
+}
+
+// MonthDue returns the oldest calendar month (YYYY-MM) that holds a stored day and ended before the date
+// before, with what StoreMonth would replace, points included; "" when no month is due. Gone rows are not
+// days.
+func MonthDue(ctx context.Context, chatID int64, before string) (month string, days []Day, err error) {
+	if !validDate(before) {
+		return "", nil, ErrInvalidEntry
+	}
+	tx, err := reader(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	var oldest []string
+	if err := tx.Model(&models.ChatDay{}).Where("chat_id = ? AND kind = ? AND day < ?", chatID, models.ChatDayDay, before).
+		Order("day").Limit(1).Pluck("day", &oldest).Error; err != nil {
+		return "", nil, xenoerrors.Wrapf(err, "find the month due of chat %d", chatID)
+	}
+	if len(oldest) == 0 {
+		return "", nil, nil
+	}
+	of, err := time.Parse(dateLayout, oldest[0])
+	if err != nil {
+		return "", nil, xenoerrors.Wrapf(err, "read a day of chat %d", chatID)
+	}
+	first := of.AddDate(0, 0, 1-of.Day())
+	// A later month ends later still, so there is nothing else to look at.
+	if first.AddDate(0, 1, -1).Format(dateLayout) >= before {
+		return "", nil, nil
+	}
+	rows, err := monthRows(tx, chatID, first)
+	if err == nil {
+		days, err = withPoints(tx, chatID, rows)
+	}
+	if err != nil {
+		return "", nil, xenoerrors.Wrapf(err, "read the month due of chat %d", chatID)
+	}
+	return first.Format(monthLayout), days, nil
+}
+
+// StoreMonth replaces the month's days with one row of the month, in one transaction: its points, the
+// number of days it stands for and the highest last_log_id of what it replaces, the month's gone rows
+// included, which go too. dayIDs and pointIDs are what the caller read through MonthDue. It writes nothing
+// and returns false when the month no longer holds exactly those rows and points: something was removed or
+// added since, or another writer was first.
+func StoreMonth(ctx context.Context, chatID int64, month string, dayIDs, pointIDs []int64, points []Point) (bool, error) {
+	first, err := time.Parse(monthLayout, month)
+	if err != nil || len(points) > maxMonthPoints || !validPoints(points) {
+		return false, ErrInvalidEntry
+	}
+	stored := false
+	err = write(ctx, "fold a month", func(tx *gorm.DB) error {
+		rows, err := monthRows(tx, chatID, first)
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		ids := make([]int64, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+		var have []int64
+		for some := range slices.Chunk(ids, batch) {
+			var found []int64
+			if err := tx.Model(&models.ChatDayPoint{}).Where("chat_id = ? AND day_id IN ?", chatID, some).
+				Pluck("id", &found).Error; err != nil {
+				return err
+			}
+			have = append(have, found...)
+		}
+		if !sameIDs(ids, dayIDs) || !sameIDs(have, pointIDs) {
+			return nil
+		}
+		folded := newRow(chatID, models.ChatDayMonth, first.Format(dateLayout))
+		folded.Days = 0
+		var gone []models.ChatDay
+		if err := tx.Where("chat_id = ? AND kind = ? AND day BETWEEN ? AND ?", chatID, models.ChatDayGone,
+			folded.Day, first.AddDate(0, 1, -1).Format(dateLayout)).Find(&gone).Error; err != nil {
+			return err
+		}
+		for _, row := range append(rows, gone...) {
+			folded.Days += row.Days
+			folded.Messages += row.Messages
+			folded.LastLogID = max(folded.LastLogID, row.LastLogID)
+			if err := deleteRow(tx, chatID, row.ID); err != nil {
+				return err
+			}
+		}
+		if err := tx.Create(folded).Error; err != nil {
+			return err
+		}
+		_, err = insertPoints(tx, chatID, folded.ID, points, maxMonthPoints)
+		stored = err == nil
+		return err
+	}, chatID)
+	if err != nil {
+		return false, err
+	}
+	return stored, nil
+}
+
+// sameIDs reports whether a and b hold the same IDs in any order.
+func sameIDs(a, b []int64) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }

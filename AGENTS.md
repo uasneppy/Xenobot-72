@@ -5075,7 +5075,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 
 - Writing the day (`chat_days*.go`, Phase 61). Tasks are `notes` (offered by the message log after 150 messages, or 30 and 4 hours, 5
   minutes apart), `close` (the Shows Up tick's walk of `chatconv.ListDays`, from 04:00 plus the chat's 0..29 minute offset) and `catchup`
-  (offered by whoever turns Daily memory on); `month` is not written yet. Days are written oldest first, each run one date only, because
+  (offered by whoever turns Daily memory on); `month` is the Months bullet below. Days are written oldest first, each run one date only, because
   the covered position (`daymem.Basis.Covered`) is one number per chat: a day that waits holds back every later one. A past date with
   notes is closed by the notes task too; notes older than the 7 days become their days (`daymem.OldNotes`, `KeepNotes`). A day under 10
   messages is quiet whatever else is stored, and a day's first notes need 10 unread lines. The zone is read with its error
@@ -5106,6 +5106,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   is given back unsent. A kept own line that says a point or a plan carries `About` (its people) and `From` (its messages):
   marks, removals, opt-outs and the day writer's sources all read them. Without mood and point the request is byte for byte as before
   (`TestRitualUnchanged`).
+- Months (`chat_days_month.go`). Once every day of the week is settled, the walk offers `month` under `days:month:<date>`: the oldest
+  calendar month whose last day is over 90 days old (`daymem.MonthDue`) is folded into one row of up to 15 points, at most one a day.
+  The points' notes are the input; the answer's points carry their links, and a name can link only to somebody the input points are
+  linked to (names from the log, else `users`). The key is set for 48 hours once the provider was asked or nothing is due, so a failed
+  call waits a day; a fold stopped before a call is tried again after 10 minutes. An answer with no usable point is a failure.
+  `daymem.StoreMonth` is one transaction that writes only while the month holds exactly the rows and point IDs that were read (a
+  removal during the call, or another replica, stores nothing), folds an earlier row of the same month in, deletes the month's gone
+  rows and keeps the highest `last_log_id` of what it deletes. A month with no points is folded without a call.
 - Group plans (`chat_days_plans.go`, `chat_plan_worker.go`, `db/groupplan`). While `presence.PlansEnabled`, the writer is shown the open
   plans and its answer is the whole list, synced only after a won write: no list or an unreadable entry changes nothing; a plan left out
   was called off unless its day has passed; a new one needs 2 members, a date from today to 60 days on and no member's name; 5 at most,

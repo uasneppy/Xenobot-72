@@ -312,6 +312,20 @@ func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point,
 		r.lines = append(r.lines, said[i])
 	}
 
+	for _, l := range r.lines {
+		r.writer.Items = append(r.writer.Items, l.item)
+	}
+	j.frame(ctx, &r, people)
+	r.writer.Date = dayStart(date, j.loc).Format(dayShownShape)
+	return r
+}
+
+// dayShownShape is a date as the writer is shown it.
+const dayShownShape = "Monday, 2 January 2006"
+
+// frame adds what every request holds beside its lines: the people in the order the lines number them, the
+// group, its language and today's date.
+func (j *dayJob) frame(ctx context.Context, r *dayRequest, people []chatLogEntry) {
 	labels := chatBriefLabels(people)
 	r.numbered = map[string]string{}
 	for _, e := range people {
@@ -321,17 +335,11 @@ func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point,
 			r.numbered[labels[e.UserID]] = plain
 		}
 	}
-	for _, l := range r.lines {
-		r.writer.Items = append(r.writer.Items, l.item)
-	}
 	if chat := chats.GetChatSettings(j.chatID); chat != nil {
 		r.writer.Title = chat.ChatName
 	}
 	_, r.writer.Language = chatLanguageName(ctx, j.chatID)
-	const shape = "Monday, 2 January 2006"
-	r.writer.Date = dayStart(date, j.loc).Format(shape)
-	r.writer.Today = chatDaysNow().In(j.loc).Format(shape)
-	return r
+	r.writer.Today = chatDaysNow().In(j.loc).Format(dayShownShape)
 }
 
 // prepare reads the notes a close shows beside its lines and reserves the budget of the call. Only
@@ -401,7 +409,11 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 
 	r := j.request(j.ctx, in.date, notes, members, own, botIDs)
 	j.addPlans(&r)
-	answer, out := j.ask(provider, model, in.closing, r)
+	static, most := chatprompt.DayNotesStatic(r.plans != nil), chatprompt.DayNotesMaxPoints
+	if in.closing {
+		static, most = chatprompt.DayCloseStatic(r.plans != nil), chatprompt.DayMaxPoints
+	}
+	answer, out := j.ask(provider, model, static, most, r)
 	if out != dayWritten {
 		return out
 	}
@@ -410,7 +422,7 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 	if err != nil {
 		return dayStopped
 	}
-	points, mood := j.accept(r, answer, kept)
+	points, mood := j.accept(r, answer, kept, j.ringPeople())
 	if !in.closing {
 		mood = ""
 	}
@@ -422,11 +434,7 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 }
 
 // ask sends the request. Only an answer that can be read is dayWritten.
-func (j *dayJob) ask(provider, model string, closing bool, r dayRequest) (chatprompt.DayAnswer, dayOutcome) {
-	static, most := chatprompt.DayNotesStatic(r.plans != nil), chatprompt.DayNotesMaxPoints
-	if closing {
-		static, most = chatprompt.DayCloseStatic(r.plans != nil), chatprompt.DayMaxPoints
-	}
+func (j *dayJob) ask(provider, model, static string, most int, r dayRequest) (chatprompt.DayAnswer, dayOutcome) {
 	ctx, cancel := context.WithTimeout(j.ctx, chatDaysCallTimeout)
 	defer cancel()
 	answer, err := chatConverse(ctx, j.root, chatCall{Lane: aiusage.LaneDays, ChatID: j.chatID}, provider, chatRequest{
@@ -451,10 +459,9 @@ func (j *dayJob) ask(provider, model string, closing bool, r dayRequest) (chatpr
 	return parsed, dayWritten
 }
 
-// accept turns the answer into points: the checked text with who it is about and where it came from. The
-// mood names nobody.
-func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptOut) ([]daymem.Point, string) {
-	people := j.ringPeople()
+// accept turns the answer into points: the checked text with who it is about and where it came from. people
+// are those a name in the text can stand for. The mood names nobody.
+func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptOut, people []dayPerson) ([]daymem.Point, string) {
 	byID := make(map[int64]int64, len(j.ring))
 	for _, e := range j.ring {
 		byID[e.MessageID] = e.At

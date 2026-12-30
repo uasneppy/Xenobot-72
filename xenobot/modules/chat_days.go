@@ -44,12 +44,12 @@ const (
 	chatDaysBudgetFamily = "day:b"
 )
 
-// The kinds of work of the lane. chatDaysMonth has no work yet: the months are folded by a later task.
+// The kinds of work of the lane.
 const (
 	chatDaysNotes   = "notes"
 	chatDaysClose   = "close"
 	chatDaysCatchup = "catchup"
-	chatDaysMonth   = "month" //nolint:unused // Task 11 folds the months
+	chatDaysMonth   = "month"
 )
 
 var (

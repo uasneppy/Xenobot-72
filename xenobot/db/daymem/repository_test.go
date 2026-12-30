@@ -565,3 +565,98 @@ func TestOldNotes(t *testing.T) {
 		t.Fatalf("OldNotes = %v, %v", got, err)
 	}
 }
+
+// TestStoreMonth: the days go only with their month, only while they are what was read, and once.
+func TestStoreMonth(t *testing.T) {
+	ctx, chatID := context.Background(), testChat(t)
+	closeDay(t, chatID, "2026-09-03", 10, Point{Text: "first", About: []int64{7}, Messages: []int64{3}})
+	closeDay(t, chatID, "2026-09-30", 30, Point{Text: "last"})
+	closeDay(t, chatID, "2026-09-10", 40, Point{Text: "deleted"})
+	closeDay(t, chatID, "2026-10-02", 50, Point{Text: "later"})
+	gone, ok := findDay(t, chatID, "2026-09-10")
+	if !ok {
+		t.Fatal("no day to delete")
+	}
+	if _, err := DeleteDay(ctx, chatID, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if month, days, err := MonthDue(ctx, chatID, "2026-09-30"); err != nil || month != "" || days != nil {
+		t.Fatalf("due before the month ended: %q %v %v", month, days, err)
+	}
+	read := func() (ids, points []int64) {
+		month, days, err := MonthDue(ctx, chatID, "2026-10-01")
+		if err != nil || month != "2026-09" || len(days) != 2 {
+			t.Fatalf("MonthDue = %q %+v %v", month, days, err)
+		}
+		for _, d := range days {
+			ids = append(ids, d.ID)
+			for _, p := range d.Points {
+				points = append(points, p.ID)
+			}
+		}
+		return ids, points
+	}
+
+	// A point removed since the read, or a day deleted, leaves everything as it is.
+	ids, points := read()
+	closeExtra := []Point{{Text: "month", About: []int64{7}, Messages: []int64{3}, Fit: true}}
+	if _, err := DeletePoint(ctx, chatID, points[1]); err != nil {
+		t.Fatal(err)
+	}
+	for _, stale := range [][2][]int64{{ids, points}, {ids[:1], points[:1]}} {
+		if ok, err := StoreMonth(ctx, chatID, "2026-09", stale[0], stale[1], closeExtra); ok || err != nil {
+			t.Fatalf("a stale month was stored: %v %v", ok, err)
+		}
+	}
+	if rows(t, chatID, "month") != 0 || rows(t, chatID, "day") != 3 {
+		t.Fatalf("a stale write changed the rows")
+	}
+
+	ids, points = read()
+	var won atomic.Int32
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			ok, err := StoreMonth(ctx, chatID, "2026-09", ids, points, closeExtra)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				won.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if won.Load() != 1 || rows(t, chatID, "month") != 1 || rows(t, chatID, "day") != 1 || rows(t, chatID, "gone") != 0 {
+		t.Fatalf("winners %d, month %d, day %d, gone %d", won.Load(), rows(t, chatID, "month"),
+			rows(t, chatID, "day"), rows(t, chatID, "gone"))
+	}
+	stored, err := Older(ctx, chatID, "2026-10-01", 100)
+	if err != nil || len(stored) != 1 || stored[0].Date != "2026-09-01" || !slices.Equal(texts(stored), []string{"month"}) ||
+		!slices.Equal(stored[0].Points[0].About, []int64{7}) {
+		t.Fatalf("stored %+v %v", stored, err)
+	}
+	// The deleted day's row held the highest position of the month: it must not fall back.
+	var month models.ChatDay
+	if err := db.DB.Where("chat_id = ? AND kind = ?", chatID, models.ChatDayMonth).First(&month).Error; err != nil {
+		t.Fatal(err)
+	}
+	if month.Days != 2 || month.LastLogID != 40 {
+		t.Fatalf("month row: days %d, covered %d", month.Days, month.LastLogID)
+	}
+}
+
+func findDay(t *testing.T, chatID int64, date string) (Day, bool) {
+	t.Helper()
+	days, err := Recent(context.Background(), chatID, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range days {
+		if d.Date == date {
+			return d, true
+		}
+	}
+	return Day{}, false
+}

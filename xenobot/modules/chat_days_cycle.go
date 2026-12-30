@@ -95,6 +95,8 @@ func chatDaysProcessTask(task dayTask) {
 		if j.closeThrough(dayShift(j.today, -1), false) {
 			j.notes()
 		}
+	case chatDaysMonth:
+		j.month(task.date)
 	}
 }
 
@@ -340,9 +342,9 @@ func runDaysCycle(ctx context.Context) {
 	}
 }
 
-// chatDaysCycleChat offers the close of a chat's past days from 04:00 plus its offset, and marks the days of a
-// chat whose messages self-destruct as never to be written. A chat with everything closed costs one MGET
-// beside the cached zone and deletion rules.
+// chatDaysCycleChat offers the close of a chat's past days from 04:00 plus its offset, then once a day the
+// fold of an old month, and marks the days of a chat whose messages self-destruct as never to be written. A
+// chat with everything done costs one MGET beside the cached zone and deletion rules.
 func chatDaysCycleChat(ctx context.Context, client *redis.Client, chatID int64) {
 	ctx, cancel := context.WithTimeout(ctx, chatDaysReadTimeout)
 	defer cancel()
@@ -353,15 +355,16 @@ func chatDaysCycleChat(ctx context.Context, client *redis.Client, chatID int64) 
 	offset := time.Duration(showsUpRitualOffset(chatID)) * time.Minute
 	// The day is over for the writer only once the offset has passed.
 	today := dayDateOf(chatDaysNow().Add(-offset), loc)
-	keys := make([]string, 0, chatDaysBack)
+	keys := make([]string, 0, chatDaysBack+1)
 	for i := chatDaysBack; i > 0; i-- {
 		keys = append(keys, chatDaysKey(chatID, "done:"+dayShift(today, -i)))
 	}
+	keys = append(keys, chatDaysKey(chatID, "month:"+today))
 	done, err := client.MGet(ctx, keys...).Result()
 	if err != nil {
 		return
 	}
-	open := slices.Index(done, nil)
+	open := slices.Index(done[:chatDaysBack], nil)
 	destructs, err := chatDaysSelfDestruct(ctx, chatID)
 	if err != nil {
 		return
@@ -371,6 +374,9 @@ func chatDaysCycleChat(ctx context.Context, client *redis.Client, chatID int64) 
 		return
 	}
 	if open < 0 {
+		if _, _, ok, _ := chatDaysPermit(ctx, chatID); ok && done[chatDaysBack] == nil {
+			chatDaysOffer(dayTask{chatID: chatID, date: today, kind: chatDaysMonth})
+		}
 		return
 	}
 	if n, err := client.Exists(ctx, chatDaysKey(chatID, "wait:"+dayShift(today, open-chatDaysBack))).Result(); err != nil || n > 0 {
