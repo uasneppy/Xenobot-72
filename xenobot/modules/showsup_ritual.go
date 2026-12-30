@@ -867,7 +867,7 @@ func chatRitualRequest(ctx context.Context, task chatRitualTask, conv chatconv.S
 	loreLines := showsUpRitualLore(ctx, task.chatID, conv, settings)
 	topics := chatFilterLexClean(settings.ChimeTopicList())
 	user := chatprompt.RitualUserWithContext(task.kind, title, replyLanguage, local.Format("15:04"), loreLines, topics)
-	user = chatprompt.RitualUserWithDay(user, day.mood, day.point.Text, day.said)
+	user = chatprompt.RitualUserWithDay(user, day.mood, day.point.Text, day.noted, day.said)
 	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 		user += "\n\n" + reminder
 	}

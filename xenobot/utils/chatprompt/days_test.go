@@ -199,6 +199,11 @@ func TestParseDayJSON(t *testing.T) {
 		t.Errorf("answer = %#v", got)
 	}
 
+	// A code fence around the object is taken off, as the other parsers do.
+	if got := ok("```json\n"+points(point("kept", "[]", "[1]"))+"\n```", 12); len(got.Points) != 1 {
+		t.Errorf("fenced: %#v", got)
+	}
+
 	// Entries that are dropped.
 	for name, entry := range map[string]string{
 		"blank":         point("  ", "[]", "[1]"),
@@ -267,7 +272,6 @@ func TestParseDayJSON(t *testing.T) {
 	for name, raw := range map[string]string{
 		"empty":           "",
 		"prose":           "Nothing happened.",
-		"fence":           "```json\n{\"points\":[]}\n```",
 		"trailing":        `{"points":[]} done`,
 		"two objects":     `{"points":[]}{"points":[]}`,
 		"array":           `[]`,

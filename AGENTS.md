@@ -5077,7 +5077,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   minutes apart), `close` (the Shows Up tick's walk of `chatconv.ListDays`, from 04:00 plus the chat's 0..29 minute offset) and `catchup`
   (offered by whoever turns Daily memory on); `month` is the Months bullet below. Days are written oldest first, each run one date only, because
   the covered position (`daymem.Basis.Covered`) is one number per chat: a day that waits holds back every later one. A past date with
-  notes is closed by the notes task too; notes older than the 7 days become their days (`daymem.OldNotes`, `KeepNotes`). A day under 10
+  notes is closed by the notes task too; notes older than the 7 days become their days (`daymem.OldNotes`, `KeepNotes`). A date without notes whose start the log does not hold is written only when the log was never trimmed (under
+  `chatLogMax`) and holds 10 lines of it; else it is done with no row. A day under 10
   messages is quiet whatever else is stored, and a day's first notes need 10 unread lines. The zone is read with its error
   (`chatDaysClock`, never `chatClock`'s silent default). Writing needs `chatDaysAllowed` (switches read fresh, writer equal to
   `DaysWriter`, no readable or unreadable self-destruct rule), and a call also needs the breaker (`chatDaysPermit`); the write after a

@@ -550,8 +550,9 @@ func TestDaySelfDestruct(t *testing.T) {
 
 func TestDayCatchup(t *testing.T) {
 	env := newChatDaysEnv(t)
+	chatSwap(t, &chatLogMax, 48) // full after the four days
 	alice := uniqueLinkOwnerID()
-	env.chatter(12, alice, env.at(3, 12)) // the log reaches only into the middle of day -3
+	env.chatter(12, alice, env.at(3, 12)) // the log is trimmed: it reaches only into the middle of day -3
 	env.chatter(12, alice, env.at(2, 12))
 	env.chatter(12, alice, env.at(1, 12))
 	env.chatter(12, alice, env.at(0, 9))

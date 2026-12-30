@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
@@ -40,6 +41,8 @@ type showsUpDay struct {
 	mood  string
 	said  []string
 	point daymem.Point
+	// noted is the date of the point's day.
+	noted time.Time
 }
 
 // showsUpDayOf reads what the line of this task takes; with Daily memory off it takes nothing and reads
@@ -130,11 +133,14 @@ func (d *showsUpDay) stands(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	stored := slices.ContainsFunc(days, func(day daymem.Day) bool {
+	i := slices.IndexFunc(days, func(day daymem.Day) bool {
 		return slices.ContainsFunc(day.Points, func(p daymem.Point) bool { return p.ID == d.point.ID })
 	})
-	if !stored {
+	if i < 0 {
 		return false, nil
+	}
+	if d.noted, err = time.Parse(chatDaysDateShape, days[i].Date); err != nil {
+		return false, err
 	}
 	job := &dayJob{chatID: d.chatID, client: d.client}
 	gone, err := job.takenBack(ctx, []daymem.Point{d.point}, d.since)

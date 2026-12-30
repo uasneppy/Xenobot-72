@@ -117,7 +117,14 @@ func TestRitualDayPoint(t *testing.T) {
 		})
 		env.cycle()
 		user := env.asked()
-		for _, want := range []string{"Olena is repainting the kitchen", "do not ask or say this again", "kitchen", "write the plain line"} {
+		noted, err := time.Parse(time.DateOnly, env.date(2))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"Olena is repainting the kitchen", "do not ask or say this again", "kitchen", "write the plain line",
+			"noted on " + noted.Format("Monday, 2 January 2006"),
+		} {
 			if !strings.Contains(user, want) {
 				t.Errorf("the morning request lacks %q:\n%s", want, user)
 			}

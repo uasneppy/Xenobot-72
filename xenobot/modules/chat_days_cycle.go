@@ -179,7 +179,9 @@ func (j *dayJob) closeDate(date string, withLines bool) bool {
 	if withLines && len(lines) == 0 && basis.NotesID == 0 {
 		return true
 	}
-	if basis.NotesID == 0 && !j.covers(date) {
+	// A log that was never trimmed started this day late, when it was switched on: what it holds is true, only
+	// not the whole day. A trimmed one has lost the start.
+	if basis.NotesID == 0 && !j.covers(date) && (len(j.ring) >= chatLogMax || len(lines) < chatDaysQuiet) {
 		j.markDone(date)
 		return true
 	}

@@ -838,7 +838,7 @@ func TestDayLeaveWithOnlyTheLog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	env.chatter2(12, bob, env.at(2, 12)) // the oldest date of a log is never a whole day
+	env.chatter2(12, bob, env.at(2, 12))
 	env.say(alice, "Alice", "my secret allergy", env.at(1, 12))
 	chatForgetMemberAt(ctx, env.chatID, alice, env.at(1, 13))
 	env.chatter2(12, bob, env.at(1, 14))
@@ -850,10 +850,12 @@ func TestDayLeaveWithOnlyTheLog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	env.provider.script(chatAnswerText(dayReply("Alice has an allergy")))
+	for range 2 { // one call for each of the two days the log holds
+		env.provider.script(chatAnswerText(dayReply("Alice has an allergy")))
+	}
 	env.run(chatDaysCatchup, "")
 	calls := env.provider.calls()
-	if len(calls) == 0 {
+	if len(calls) != 2 {
 		t.Fatal("nothing was asked")
 	}
 	for _, req := range calls {
