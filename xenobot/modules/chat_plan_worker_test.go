@@ -358,9 +358,17 @@ func TestPlanLines(t *testing.T) {
 	wantSends("after", 1)
 	env.wantRow("after", "")
 
-	// An hour late: nothing is said before, the line after stays.
+	// An hour late still goes out: the group's gap may have held it.
 	env.seed()
 	env.clock(0, 16, 5)
+	env.provider.script(line)
+	env.cycle()
+	wantSends("an hour late", 1)
+	env.wantRow("an hour late", models.ChatPlanAfter)
+
+	// Two hours late: nothing is said before, the line after stays.
+	env.seed()
+	env.clock(0, 17, 5)
 	calls := len(env.provider.calls())
 	env.cycle()
 	wantSends("late", 0)
@@ -519,6 +527,28 @@ func TestPlanLogsCarryIDsOnly(t *testing.T) {
 		for _, bad := range []string{secret, "game night", "Olena", "Taras"} {
 			if strings.Contains(l, bad) {
 				t.Errorf("a log line holds %q: %s", bad, l)
+			}
+		}
+	}
+}
+
+// A line before a plan that is still sent late never goes once the plan has begun, whatever its time.
+func TestPlanLateLineNeverAfterTheStart(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/Kyiv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, date := range []string{"2027-03-28", "2027-07-15", "2027-10-31"} {
+		day, err := time.Parse(chatDaysDateShape, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for minute := range 24 * 60 {
+			clock := fmt.Sprintf("%02d:%02d", minute/60, minute%60)
+			moment, ok := planMoment(date, clock, loc)
+			start := time.Date(day.Year(), day.Month(), day.Day(), minute/60, minute%60, 0, 0, loc)
+			if !ok || !moment.Add(planLate).Before(start) {
+				t.Fatalf("%s %s: the latest send %v is not before the start %v", date, clock, moment.Add(planLate), start)
 			}
 		}
 	}

@@ -207,7 +207,7 @@ type raidAIImageResult struct {
 
 // raidAIProcessImage runs one image job. Before any provider call it passes, in order: the
 // album gate (a picture of the album already settled it), the fire-latch skip (a lockdown was just attempted, so
-// more checks are wasted), the verdict cache (one image is judged once an hour), the budgets
+// a check that only counts is wasted), the verdict cache (one image is judged once an hour), the budgets
 // (20 calls per account, 150 per group and 500 in all per hour, D-20), and only then the download and the
 // call. Every refusal is no verdict and is counted, and a Redis error on any guard sends
 // nothing. ctx derives from the pool's context, so the shutdown drain aborts both the
@@ -250,7 +250,7 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 		"media":      job.media.Kind,
 	}
 
-	if !raidAIAlbumOpen(redisClient, job) || !raidAINoFire(redisClient, job) {
+	if !raidAIAlbumOpen(redisClient, job) || !raidAINoFire(redisClient, &job) {
 		return false
 	}
 
@@ -289,8 +289,8 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 // raidAIApplyImageVerdict acts on one image verdict: it deletes the picture when the picture switch
 // asked and the verdict reaches the higher of the group's image bar and aispamPictureBar (in practice
 // it records that instead), and counts a spam verdict toward the lockdown when the raid trigger asked.
-// It reports whether it removed, and whether the album needs no further look: its deletion is
-// confirmed, practice posted it, or it was spam for the only trigger that asked.
+// It reports whether it removes, and whether the album needs no further look: practice posted it, or
+// it was spam for the only trigger that asked. A confirmed deletion settles the album itself.
 func raidAIApplyImageVerdict(
 	ctx context.Context, job raidAIJob, result raidAIImageResult, fields log.Fields,
 ) (remove, settled bool) {
@@ -322,10 +322,15 @@ func raidAIApplyImageVerdict(
 		view: job.view, fingerprint: spamFingerprint(job.view), repeatOn: job.repeatOn,
 		category: modrecords.CategoryPicture, certainty: aispamCertainty(result.probability, max(bar, aispamPictureBar)),
 	}
-	var removed modRemoval
 	if remove {
-		removed = aispamRemove(task)
-		aispamDeleteRefused(ctx, task, removed.err)
+		// What depends on the deletion happens when it is settled, which may be after this job.
+		aispamRemoveRetrying(ctx, &raidAIJobs, task, func(removed modRemoval) {
+			aispamDeleteRefused(ctx, task, removed.err)
+			if removed.confirmed {
+				raidAIAlbumSettle(raidRedis(), job)
+			}
+			aispamReportRemoval(ctx, task, removed)
+		})
 	}
 	if mode == aispam.ModePractice {
 		// Judged and recorded: an edit that keeps this picture needs no second look.
@@ -341,10 +346,7 @@ func raidAIApplyImageVerdict(
 	if !job.noRaid {
 		raidAIRecordVerdict(job.bot, job.chat, job.userID, job.itemKey)
 	}
-	if remove {
-		aispamReportRemoval(ctx, task, removed)
-	}
-	return remove, removed.confirmed || mode == aispam.ModePractice || !job.deletePicture
+	return remove, mode == aispam.ModePractice || !job.deletePicture
 }
 
 // raidAIPictureStillDue is asked right before a picture is deleted, because the check took a while:
@@ -396,10 +398,10 @@ func raidAIAlbumSettle(client *redis.Client, job raidAIJob) {
 	}
 }
 
-// raidAINoFire reports false while the chat's fire latch is set: a trigger just attempted a
-// lockdown, so another check is wasted. The skipped check counts as cached; a Redis error is
-// no verdict.
-func raidAINoFire(client *redis.Client, job raidAIJob) bool {
+// raidAINoFire reports false while the chat's fire latch is set and the job only counts toward a
+// lockdown: a trigger just attempted one, so another check is wasted. The skipped check counts as
+// cached; a Redis error is no verdict. A job of the picture switch goes on, counting nothing.
+func raidAINoFire(client *redis.Client, job *raidAIJob) bool {
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
 	latched, err := client.Exists(ctx, raidKey(job.chat.Id, raidPartFire)).Result()
@@ -409,6 +411,10 @@ func raidAINoFire(client *redis.Client, job raidAIJob) bool {
 		return false
 	}
 	if latched > 0 {
+		if job.deletePicture {
+			job.noRaid = true
+			return true
+		}
 		raidAICached.Add(1)
 		return false
 	}

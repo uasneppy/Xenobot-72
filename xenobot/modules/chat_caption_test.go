@@ -117,6 +117,19 @@ func TestChatCaptionRef(t *testing.T) {
 }
 
 func TestChatCaptionLane(t *testing.T) {
+	t.Run("an answer made without the picture is not stored", func(t *testing.T) {
+		env := newChatCaptionEnv(t)
+		chatCaptionStubDownload(t)
+		chatCaptionSeed(t, env, 50, "[photo]")
+		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+			return chatAnswer{Text: `{"caption": "a cat on a mat"}`, TextOnly: true}, nil
+		})
+		chatCaptionProcessTask(chatCaptionTaskFor(env, 50))
+		if got := chatCaptionMedia(t, env, 50); got != "[photo]" {
+			t.Fatalf("media = %q, want the bare tag", got)
+		}
+	})
+
 	t.Run("happy path rewrites the tag", func(t *testing.T) {
 		env := newChatCaptionEnv(t)
 		chatCaptionStubDownload(t)

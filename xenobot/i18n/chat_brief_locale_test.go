@@ -36,6 +36,8 @@ var chatBriefLocaleLimits = map[string]chatBriefLimit{
 	"brief_malfunction":  {80, 120},
 	"brief_allowance":    {90, 130},
 	"brief_refused":      {70, 100},
+	// The name a brief gives a member whose own name the word guard blocks; a number follows it.
+	"brief_member_label":    {16, 24},
 	"brief_usage_long":      {200, 280},
 	"brief_header_long":     {60, 80},
 	"brief_empty":           {80, 120},
@@ -44,9 +46,9 @@ var chatBriefLocaleLimits = map[string]chatBriefLimit{
 	"brief_note_pm":         {80, 120},
 	"brief_pm_blocked":      {140, 200},
 	"judge_usage":           {200, 280},
-	"judge_header":       {60, 80},
-	"judge_header_other": {100, 140},
-	"judge_ai_notice":    {180, 240},
+	"judge_header":          {60, 80},
+	"judge_header_other":    {100, 140},
+	"judge_ai_notice":       {180, 240},
 	// judge_unscored_note and judge_unscored_more are plain text spliced into the verdict's closing
 	// block; the names are escaped by the code.
 	"judge_unscored_note":      {120, 160},

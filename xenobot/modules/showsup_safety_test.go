@@ -173,7 +173,8 @@ func TestShowsUpLogsCarryIDsOnly(t *testing.T) {
 		env.client.mu.Lock()
 		env.client.errors["sendMessage"] = &gotgbot.TelegramError{Method: "sendMessage", Code: 500, Description: "Internal " + showsUpSentinelError}
 		env.client.mu.Unlock()
-		env.at(env.clock().Add(time.Minute))
+		env.mr.FastForward(showsUpRitualRetryWait)
+		env.at(env.clock().Add(showsUpRitualRetryWait))
 		env.cycle()
 		showsUpWantLines(t, *lines, "ritual: provider error", "the ritual line could not be sent")
 		showsUpWantWarning(t, *lines, "morning ritual: the provider call failed: transport error")

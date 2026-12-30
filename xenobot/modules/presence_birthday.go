@@ -45,6 +45,7 @@ var (
 	birthdayGet    = birthdays.Get
 	birthdayDelete = birthdays.Delete
 	birthdaySwitch = presence.GetFresh
+	birthdayClaim  = birthdays.ClaimYear
 )
 
 // birthdayButton is the one-button keyboard of a reply: Remove, which only the member can use. It is false when
@@ -249,7 +250,11 @@ func birthdaySetDate(ctx context.Context, c *helpers.CommandContext, userID int6
 		birthdayReply(c, birthdayKey(c, "birthday_failed"), nil)
 		return
 	}
-	text, err := c.Tr.GetString("birthday_set_done", i18n.TranslationParams{"date": birthdayDateText(c.Tr, date)})
+	key := "birthday_set_done"
+	if birthdayClaimToday(ctx, c.Chat.Id, userID, date, settings.BirthdayHour) {
+		key = "birthday_set_today"
+	}
+	text, err := c.Tr.GetString(key, i18n.TranslationParams{"date": birthdayDateText(c.Tr, date)})
 	if err != nil {
 		return
 	}
@@ -261,6 +266,28 @@ func birthdaySetDate(ctx context.Context, c *helpers.CommandContext, userID int6
 		return
 	}
 	birthdayReply(c, text, nil)
+}
+
+// birthdayClaimToday takes the member's greeting of this year for the answer to a date saved on its own day, once
+// the greeting's moment has come: the daily greeting may be over by then, so the answer congratulates at once. It
+// reports false before that moment, on another day and when this year's greeting is already taken.
+func birthdayClaimToday(ctx context.Context, chatID, userID int64, date birthdayDate, hour int) bool {
+	if !presence.ValidBirthdayHour(hour) {
+		hour = presence.DefaultBirthdayHour
+	}
+	local := showsUpNow().In(chatClock(ctx, chatID))
+	month, day, feb29 := showsUpBirthdayCelebrationDay(local)
+	today := date.month == month && date.day == day || feb29 && date.month == 2 && date.day == 29
+	slot := time.Date(local.Year(), local.Month(), local.Day(), hour, showsUpRitualOffset(chatID), 0, 0, local.Location())
+	if !today || local.Before(slot) {
+		return false
+	}
+	claimed, err := birthdayClaim(ctx, chatID, userID, local.Year())
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debugf("[Presence] /birthday could not claim the year: %s", birthdayErrClass(err))
+		return false
+	}
+	return claimed
 }
 
 // birthdayCommand answers /birthday. A private chat is told to use a group; a sender that is not a real member

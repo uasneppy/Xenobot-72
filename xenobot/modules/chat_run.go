@@ -690,7 +690,7 @@ const (
 // chatRunPrepareReply filters the initial answer, applies the optional language retry, and runs
 // the post-generation lexical guard using activeReq so any lexical retry preserves the language cue.
 func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fields, languageCode, languageOwn string, request chatRequest, answer *chatAnswer, recentBot []string) (string, chatRunOutcome) {
-	text := chatFilterReply(answer.Text)
+	text := chatFilterAnswer(*answer)
 	if job.activeFloor && chatIsSilenceReply(text) {
 		return "", chatRunSilence
 	}
@@ -714,7 +714,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 				return "", chatRunShed
 			}
 			if retryErr == nil && retry.Outcome != chatRefused {
-				if retried := chatFilterReply(retry.Text); retried != "" {
+				if retried := chatFilterAnswer(retry); retried != "" {
 					text = retried
 					activeReq = langReq
 					answer.InputTokens += retry.InputTokens
@@ -736,7 +736,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		Req:      activeReq,
 		Initial:  text,
 		Texts:    []string{text},
-		Parse:    chatGuardParsePlain(func(a chatAnswer) string { return chatFilterReply(a.Text) }),
+		Parse:    chatGuardParsePlain(chatFilterAnswer),
 		Salvage:  chatGuardSalvageReply,
 	})
 	switch status {
@@ -800,7 +800,7 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 	if err != nil || second.Outcome == chatRefused || second.Outcome == chatTruncated {
 		return guarded, chatRunSend
 	}
-	text := chatFilterReply(second.Text)
+	text := chatFilterAnswer(second)
 	if text == "" || (job.activeFloor && chatIsSilenceReply(text)) {
 		return guarded, chatRunSend
 	}
@@ -814,7 +814,7 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 		Req:      styleReq,
 		Initial:  text,
 		Texts:    []string{text},
-		Parse:    chatGuardParsePlain(func(a chatAnswer) string { return chatFilterReply(a.Text) }),
+		Parse:    chatGuardParsePlain(chatFilterAnswer),
 	})
 	if status == chatGuardShutdown {
 		return "", chatRunShed

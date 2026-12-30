@@ -101,7 +101,7 @@ func dayAcceptPoint(text string) bool {
 	if chatreply.HasLink(text) || chatMemoryHasLink(text) || strings.ContainsAny(text, "@<>[]【】［］") {
 		return false
 	}
-	return !chatSummaryHasIDShape(text) && !chatLoreInstructionPattern.MatchString(text) && !lexguard.Check(text).Blocked
+	return !chatSummaryHasIDShape(text) && !chatOrderPattern.MatchString(text) && !lexguard.Check(text).Blocked
 }
 
 // dayKeptOut are the members the memory must not name: opted out, or forgotten lately (with when).
@@ -500,7 +500,7 @@ func (j *dayJob) ask(provider, model, static string, most int, r dayRequest) (ch
 	j.sent, j.unusable, j.class = ctx.Err() == nil, false, ""
 	answer, err := chatConverse(ctx, j.root, chatCall{Lane: aiusage.LaneDays, ChatID: j.chatID}, provider, chatRequest{
 		Static: static, Dynamic: chatprompt.DayDynamic(r.writer), User: chatprompt.DayWriterUser(r.writer),
-		MaxTokens: chatprompt.DayMaxTokens, Model: model,
+		MaxTokens: chatprompt.DayMaxTokens, Model: model, Timeout: chatDaysCallTimeout,
 	})
 	fields := log.Fields{"chat_id": j.chatID}
 	j.sent = j.sent && (err == nil || !aiNeverSent(err))

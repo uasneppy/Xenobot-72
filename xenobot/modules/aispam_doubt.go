@@ -48,11 +48,14 @@ func aispamTaken(ctx context.Context, task aispamTask) bool {
 	return task.taken != nil && task.taken.Load() || chatIsModerated(ctx, chatRedisClient(), task.chatID, task.messageID)
 }
 
-// aispamSenderNew reports a member who joined in the last 24 hours, as far as the raid counters know, or is
-// still new by a setting on the Newcomers page. What cannot be read is no newcomer.
+// aispamSenderNew reports a member who joined in the last 24 hours, whoever let them in, as far as the raid
+// counters and the arrivals list know, or is still new by a setting on the Newcomers page. What cannot be read is no newcomer.
 func aispamSenderNew(ctx context.Context, chatID, userID int64) bool {
 	if client := raidRedis(); client != nil {
 		if joined, _, err := raidAICheckCandidateWithin(client, chatID, userID, "", raidRecentWindow); err == nil && joined {
+			return true
+		}
+		if raidArrivedRecently(client, chatID, userID) {
 			return true
 		}
 	}

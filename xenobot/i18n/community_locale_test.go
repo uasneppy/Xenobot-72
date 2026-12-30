@@ -68,6 +68,7 @@ var communityLocaleLimits = map[string]communityLimit{
 	"birthday_view":        {110, 150},
 	"birthday_view_none":   {110, 150},
 	"birthday_set_done":    {110, 150},
+	"birthday_set_today":   {150, 200},
 	"birthday_set_feb29":   {110, 150},
 	"birthday_removed":     {110, 150},
 	"birthday_none":        {110, 150},

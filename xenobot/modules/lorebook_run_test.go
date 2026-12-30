@@ -392,3 +392,32 @@ func TestLorebookSaveTimingWritesOnlyChangedFields(t *testing.T) {
 		t.Fatalf("timing hash = %v, want u:2=50 kept, u:1 dropped, c:1=20 added", got)
 	}
 }
+
+// An active topic keeps its Delay: the timing hash lives as long as the counter that its delay base refers to.
+func TestLorebookTimingOutlivesAQuietField(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	key := lorebookTimingKey(env.chatID, 0)
+	t.Cleanup(func() { env.rc.Del(ctx, key, lorebookCounterKey(env.chatID, 0)) })
+	chatSwap(t, &lorebookGetFor, func(context.Context, int64) (lorebook.Book, error) {
+		return lorebook.Book{HasTimed: true}, nil
+	})
+	lorebookTimedMemoMu.Lock()
+	delete(lorebookTimedMemoMap, env.chatID)
+	lorebookTimedMemoMu.Unlock()
+	t.Cleanup(func() {
+		lorebookTimedMemoMu.Lock()
+		delete(lorebookTimedMemoMap, env.chatID)
+		lorebookTimedMemoMu.Unlock()
+	})
+	lorebookSaveTiming(ctx, env.rc, env.chatID, 0, lorebookTiming{},
+		lorebookTiming{Base: map[int64]string{1: "3:x"}})
+
+	for range 3 {
+		env.mr.FastForward(lorebookTimingTTL - time.Hour)
+		lorebookCountChatMessage(ctx, env.rc, env.chatID, 0)
+	}
+	if got, err := env.rc.HGet(ctx, key, "b:1").Result(); err != nil || got != "3:x" {
+		t.Fatalf("delay base = %q, %v after 69 hours of traffic, want it kept", got, err)
+	}
+}

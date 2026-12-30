@@ -50,10 +50,10 @@ func SummaryUser(current string, turns []Turn) string {
 	return b.String()
 }
 
-// ParseSummaryJSON strictly parses the summary writer's answer: one bare JSON object (markdown code
-// fences are refused) whose only key is "summary", a non-blank string of at most SummaryMaxRunes runes.
+// ParseSummaryJSON strictly parses the summary writer's answer: one JSON object, bare or in a markdown
+// code fence, whose only key is "summary", a non-blank string of at most SummaryMaxRunes runes.
 func ParseSummaryJSON(raw string) (string, bool) {
-	obj, ok := decodeSingleJSONObject(strings.TrimSpace(raw))
+	obj, ok := decodeSingleJSONObject(stripReactionCodeFence(raw))
 	if !ok || len(obj) != 1 {
 		return "", false
 	}

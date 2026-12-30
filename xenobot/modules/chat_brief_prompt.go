@@ -2,6 +2,7 @@ package modules
 
 import (
 	"html"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // The prompt of a brief (/unrollshort and its siblings): pure builders over the logged entries. A
@@ -164,6 +166,58 @@ func chatBriefLabels(entries []chatLogEntry) map[int64]string {
 		labels[id] = label
 	}
 	return labels
+}
+
+// chatBriefNeutralNames returns the entries with every name the word guard blocks ("Dick", "Козел") replaced
+// by memberWord and a number, one per person in order of first appearance. A brief names people as its
+// transcript does, so one such name would block every brief of the group.
+func chatBriefNeutralNames(entries []chatLogEntry, memberWord string) []chatLogEntry {
+	newest := map[int64]string{}
+	var order []int64
+	for _, e := range entries {
+		if _, seen := newest[e.UserID]; !seen {
+			order = append(order, e.UserID)
+		}
+		newest[e.UserID] = e.Name
+	}
+	neutral := map[int64]string{}
+	for _, id := range order {
+		if lexguard.Check(chatBriefLabelBase(newest[id])).Blocked {
+			neutral[id] = memberWord + " " + strconv.Itoa(len(neutral)+1)
+		}
+	}
+	if len(neutral) == 0 {
+		return entries
+	}
+	out := slices.Clone(entries)
+	for i := range out {
+		if name, ok := neutral[out[i].UserID]; ok {
+			out[i].Name = name
+		}
+	}
+	return out
+}
+
+// chatBriefSalvage keeps what is clean of a brief or verdict the word guard still blocks: the sentences
+// that pass, as a reply does. A verdict line whose first sentence is blocked goes whole, or the rest of
+// it would read as the person above.
+func chatBriefSalvage(kind chatBriefKind) func([]string) ([]string, bool) {
+	return func(parts []string) ([]string, bool) {
+		var kept []string
+		for _, part := range parts {
+			if kind == chatBriefJudge {
+				lines := slices.DeleteFunc(strings.Split(part, "\n"), func(line string) bool {
+					sentences := chatSentences(line)
+					return len(sentences) > 0 && lexguard.Check(sentences[0]).Blocked
+				})
+				part = strings.Join(lines, "\n")
+			}
+			if clean := chatCleanSentences(part); clean != "" {
+				kept = append(kept, clean)
+			}
+		}
+		return kept, len(kept) > 0
+	}
 }
 
 // chatBriefStretch returns the entries from fromID on that sit in the same topic as the entry at

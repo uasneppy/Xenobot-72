@@ -42,10 +42,11 @@ const (
 	planEarliestHour = 10
 	planLatestHour   = 21
 	planEveningHour  = 19
-	// A plan made less than planNotice before its line's moment gets none, and a line planLate past its
-	// moment is not sent. The line after may wait planAfterDays.
+	// A plan made less than planNotice before its line's moment gets none, and a line before that is planLate
+	// past its moment is not sent. planLate is under planLead, so a late one never goes once the plan has
+	// begun. The line after may wait planAfterDays.
 	planNotice    = 6 * time.Hour
-	planLate      = time.Hour
+	planLate      = 2 * time.Hour
 	planAfterDays = 2
 	// planMaxAttempts is the failed tries after which a line counts as silent.
 	planMaxAttempts = 3
@@ -190,7 +191,7 @@ func (r *planRun) shutdown() followupVerdict { return r.later(0, "shutdown") }
 func planProcessRow(b *gotgbot.Bot, plan groupplan.Plan, token string) {
 	defer error_handling.RecoverFromPanic("planProcessRow", "Chat")
 	root := chatContext()
-	ctx, cancel := context.WithTimeout(root, followupJobTimeout)
+	ctx, cancel := context.WithTimeout(ratelimit.ShortChatWait(root), followupJobTimeout)
 	defer cancel()
 	run := &planRun{b: b, plan: plan, token: token, root: root, ctx: ctx, client: chatRedisClient()}
 	run.finish(run.decide())
@@ -221,7 +222,7 @@ func (r *planRun) decide() followupVerdict {
 	return r.deliver(text)
 }
 
-// checkLate moves a line before whose moment passed an hour ago on to the line after, without a word, and
+// checkLate moves a line before whose moment passed more than planLate ago on to the line after, without a word, and
 // drops a line after that is more than two days late. A moment still ahead, as after a change of the group's
 // zone, is waited for.
 func (r *planRun) checkLate() followupVerdict {

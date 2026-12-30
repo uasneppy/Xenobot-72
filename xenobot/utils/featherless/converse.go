@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // ErrNoReply is wrapped by every conversation answer that carries no usable
@@ -64,6 +65,8 @@ type ConverseRequest struct {
 	User       string
 	MaxTokens  int
 	Images     []Image
+	// Timeout bounds this call, retry included, instead of the client's own limit; 0 is the client's.
+	Timeout time.Duration
 }
 
 // Reply is what the bot reads from a conversation answer.
@@ -191,10 +194,18 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 		return nil, notSent(errors.New("featherless: encode request"))
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, ConverseTimeout)
+	timeout, hc := ConverseTimeout, c.httpClient(conversationHTTP)
+	if in.Timeout > 0 {
+		// The transport carries a limit of its own, which would cut the call first.
+		timeout = in.Timeout
+		long := *hc
+		long.Timeout = timeout
+		hc = &long
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	body, err := c.exec(ctx, c.httpClient(conversationHTTP), c.completionsURL(), payload)
+	body, err := c.exec(ctx, hc, c.completionsURL(), payload)
 	if err != nil {
 		return nil, err
 	}

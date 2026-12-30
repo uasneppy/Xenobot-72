@@ -7,6 +7,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/raiddetection"
@@ -64,6 +65,7 @@ func raidJoinCounts(in lockdownJoinInput, approved bool) bool {
 // recent-joins tracker never ask Telegram a second time about the same join.
 func raidMemberJoinPerformer(b *gotgbot.Bot, chat *gotgbot.Chat, update *gotgbot.ChatMemberUpdated) (settings *models.ChatRaidDetection, in lockdownJoinInput, looked bool) {
 	in = lockdownMemberJoinInput(b, update)
+	raidNoteArrivals(chat, in)
 	settings, ok := raidJoinSettings(chat)
 	if !ok {
 		return nil, in, false
@@ -104,6 +106,7 @@ func raidCountMemberJoin(b *gotgbot.Bot, chat *gotgbot.Chat, settings *models.Ch
 // message.
 func raidMessageJoinsPerformer(b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message) (settings *models.ChatRaidDetection, inputs []lockdownJoinInput, performerID int64, looked bool) {
 	inputs, performerID = lockdownMessageJoinInputs(b, chat, msg)
+	raidNoteArrivals(chat, inputs...)
 	settings, ok := raidJoinSettings(chat)
 	if !ok {
 		return nil, inputs, performerID, false
@@ -178,6 +181,28 @@ func raidJoinSettings(chat *gotgbot.Chat) (*models.ChatRaidDetection, bool) {
 		return nil, false
 	}
 	return settings, true
+}
+
+// raidNoteArrivals notes every person who joined, whoever let them in, while the chat's AI spam
+// filter is on (or in practice): the picture check and the filter's newcomer test are about all who
+// joined lately, not about raid evidence. Both updates of one join name the same account, so it
+// is noted once. Bots, join requests and the bot itself are left out. It asks Telegram nothing.
+func raidNoteArrivals(chat *gotgbot.Chat, inputs ...lockdownJoinInput) {
+	if chat.Type != "supergroup" || raidRedis() == nil {
+		return
+	}
+	ids := make([]int64, 0, len(inputs))
+	for _, in := range inputs {
+		if !in.MemberIsBot && in.MemberID != in.BotID && in.Path != models.JoinPathRequest {
+			ids = append(ids, in.MemberID)
+		}
+	}
+	if len(ids) == 0 || aispamModeNow(context.Background(), chat.Id) == aispam.ModeOff {
+		return
+	}
+	if _, err := recordRaidAccounts(chat.Id, raidPartArrived, ids, raidJoinWindow, raidRecentWindow); err != nil {
+		log.Debugf("[RaidDetection] the arrivals of chat %d could not be noted: %v", chat.Id, err)
+	}
 }
 
 // raidJoinsCountedFor applies raidJoinCounts to one join. The approved-user read is made

@@ -16,6 +16,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
 )
@@ -214,8 +215,8 @@ func TestChatAudioMediaNotes(t *testing.T) {
 	if len(gone) != 2 || gone[0] != chatprompt.UnseenPictureNote || gone[1] != chatprompt.UnheardAudioNote {
 		t.Fatalf("no-media notes = %q", gone)
 	}
-	if got := (chatDownloadedMedia{Attachments: []chatAttachment{{MIMEType: "application/pdf"}}}).noMediaNotes(0); len(got) != 0 {
-		t.Fatalf("a PDF alone got no-media notes %q", got)
+	if got := (chatDownloadedMedia{Attachments: []chatAttachment{{MIMEType: "application/pdf"}}}).noMediaNotes(0); len(got) != 1 || got[0] != chatprompt.UnseenFileNote {
+		t.Fatalf("a PDF alone got no-media notes %q, want the file note", got)
 	}
 }
 
@@ -310,8 +311,11 @@ func TestChatConverseRetriesWithoutRejectedMedia(t *testing.T) {
 		req      chatRequest
 		err      error
 	}{
-		{"a 400 on a request with only pictures is not a media rejection", chatconv.ProviderGoogle,
-			chatRequest{Static: "s", User: "u", Attachments: []chatAttachment{image}}, badRequest},
+		{"a rejected Anthropic key is never retried", chatconv.ProviderAnthropic,
+			chatRequest{Static: "s", User: "u", Attachments: []chatAttachment{image}},
+			&claude.HTTPError{Status: http.StatusForbidden, Type: "permission_error"}},
+		{"an Anthropic 500 is not a media rejection", chatconv.ProviderAnthropic,
+			chatRequest{Static: "s", User: "u", Attachments: []chatAttachment{image}}, &claude.HTTPError{Status: http.StatusInternalServerError}},
 		{"a rejected key is never retried", chatconv.ProviderGoogle,
 			chatRequest{Static: "s", User: "u", Attachments: []chatAttachment{audio}},
 			&gemini.HTTPError{Status: http.StatusBadRequest, Reason: "API_KEY_INVALID"}},
@@ -327,6 +331,42 @@ func TestChatConverseRetriesWithoutRejectedMedia(t *testing.T) {
 			}
 		})
 	}
+
+	// A password-protected or broken file is a 400 from every provider: it must never count as an outage.
+	pdf := chatAttachment{MIMEType: "application/pdf", Data: []byte("%PDF-1.4 broken")}
+	for _, tc := range []struct {
+		name     string
+		provider string
+		att      chatAttachment
+		err      error
+	}{
+		{"Anthropic 400 for a PDF", chatconv.ProviderAnthropic, pdf,
+			&claude.HTTPError{Status: http.StatusBadRequest, Type: "invalid_request_error"}},
+		{"Anthropic 413 for a picture", chatconv.ProviderAnthropic, image,
+			&claude.HTTPError{Status: http.StatusRequestEntityTooLarge, Type: "request_too_large"}},
+		{"Gemini 400 for a picture", chatconv.ProviderGoogle, image, badRequest},
+		{"Gemini 413 for a PDF", chatconv.ProviderGoogle, pdf, &gemini.HTTPError{Status: http.StatusRequestEntityTooLarge}},
+		{"Featherless 413 for a picture", chatconv.ProviderFeatherless, image,
+			&featherless.HTTPError{Status: http.StatusRequestEntityTooLarge}},
+	} {
+		t.Run(tc.name+" is retried without the attachment", func(t *testing.T) {
+			req := chatRequest{Static: "s", User: "with file", UserNoMedia: "file unavailable", Attachments: []chatAttachment{tc.att}}
+			answer, calls, err := run(t, tc.provider, req, chatAnswerErr(tc.err), chatAnswerText("ok"))
+			if err != nil || !answer.TextOnly || len(calls) != 2 {
+				t.Fatalf("answer = %+v, err = %v, calls = %d, want the retry's answer marked TextOnly", answer, err, len(calls))
+			}
+			if len(calls[1].Attachments) != 0 || calls[1].User != "file unavailable" {
+				t.Errorf("retry = %+v, want no attachment and the unavailable prompt", calls[1])
+			}
+		})
+	}
+
+	t.Run("the prompt without attachments says a PDF is not available", func(t *testing.T) {
+		notes := chatDownloadedMedia{Attachments: []chatAttachment{pdf}}.noMediaNotes(0)
+		if len(notes) != 1 || !strings.Contains(notes[0], "not available") {
+			t.Fatalf("notes = %q, want one note that the file is not available", notes)
+		}
+	})
 
 	t.Run("Featherless keeps its image retry and now sends the prompt without media notes", func(t *testing.T) {
 		req := chatRequest{Static: "s", User: "with frame note", UserNoMedia: "picture unavailable", Attachments: []chatAttachment{image}}

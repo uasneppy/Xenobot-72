@@ -192,6 +192,106 @@ func chatRecallChunkText(entries []chatLogEntry) string {
 	return strings.Join(lines, "\n")
 }
 
+// chatRecallSyncAttempts bounds the read-rebuild-write retries of one chunk against concurrent edits.
+const chatRecallSyncAttempts = 3
+
+// chatRecallAfterEdit runs after the message log took an edit: the chunks that carry the message are
+// brought up to date, so an old text is not quoted for the rest of the retention. No provider is called.
+func chatRecallAfterEdit(chatID int64, entry chatLogEntry, settings chatconv.Settings, client *redis.Client) {
+	if !settings.Enabled || !settings.LogEnabled || !settings.RecallEnabled || client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatEmbedWriteTimeout)
+	defer cancel()
+	chunks, err := recall.Holding(ctx, chatID, entry.MessageID)
+	if err != nil {
+		log.WithField("chat_id", chatID).Warn("[Chat] the recall chunks of an edited message could not be read")
+		return
+	}
+	for _, chunk := range chunks {
+		chatRecallSync(ctx, client, chatID, chunk, &entry)
+	}
+}
+
+// chatRecallSync rebuilds one stored chunk from the message log when a line of it no longer matches: the
+// line of an entry still in the log, or of edited, the edit's own entry for a message that already left
+// it. The chunk is deleted when not all its messages are in the log, when the new text does not fit, and
+// when it cannot be settled (unknown never keeps text). It reports whether the chunk was left in place.
+func chatRecallSync(ctx context.Context, client *redis.Client, chatID int64, chunk recall.Chunk, edited *chatLogEntry) bool {
+	fields := log.Fields{"chat_id": chatID}
+	for range chatRecallSyncAttempts {
+		text, ok := chatRecallRebuilt(ctx, client, chatID, chunk, edited)
+		if ok && text == chunk.Text {
+			return true
+		}
+		if !ok || text == "" || utf8.RuneCountInString(text) > recall.MaxTextRunes {
+			break
+		}
+		written, err := recall.ReplaceText(ctx, chatID, chunk.ID, chunk.Text, text)
+		if err != nil {
+			break
+		}
+		if written {
+			return true
+		}
+		// Another edit rewrote the chunk between the read and the write: start again from what it holds now.
+		current, err := recall.Holding(ctx, chatID, chunk.MsgIDs[0])
+		if err != nil {
+			break
+		}
+		at := slices.IndexFunc(current, func(c recall.Chunk) bool { return c.ID == chunk.ID })
+		if at < 0 {
+			return false
+		}
+		chunk = current[at]
+	}
+	if err := recall.DeleteByID(ctx, chatID, chunk.ID); err != nil {
+		log.WithFields(fields).Warn("[Chat] a recall chunk with an outdated text could not be deleted")
+	}
+	return false
+}
+
+// chatRecallRebuilt is the text a chunk should hold now. The chunk's own text when no line of it changed;
+// false when it changed and cannot be rebuilt.
+func chatRecallRebuilt(ctx context.Context, client *redis.Client, chatID int64, chunk recall.Chunk, edited *chatLogEntry) (string, bool) {
+	if len(chunk.MsgIDs) == 0 {
+		return "", false
+	}
+	logged, err := chatLogSince(ctx, client, chatID, slices.Min(chunk.MsgIDs))
+	if err != nil {
+		return "", false
+	}
+	byID := make(map[int64]chatLogEntry, len(logged))
+	for _, entry := range logged {
+		byID[entry.MessageID] = entry
+	}
+	// A chunk holds one line per message, in the order of its IDs (a cleaned text has no line breaks).
+	lines := strings.Split(chunk.Text, "\n")
+	if len(lines) != len(chunk.MsgIDs) {
+		return "", false
+	}
+	entries := make([]chatLogEntry, 0, len(chunk.MsgIDs))
+	changed := false
+	for i, id := range chunk.MsgIDs {
+		entry, found := byID[id]
+		if found {
+			entries = append(entries, entry)
+		} else if edited != nil && edited.MessageID == id {
+			entry = *edited
+		} else {
+			continue
+		}
+		changed = changed || chatRecallLine(entry) != lines[i]
+	}
+	if !changed {
+		return chunk.Text, true
+	}
+	if len(entries) != len(chunk.MsgIDs) {
+		return "", false
+	}
+	return chatRecallChunkText(entries), true
+}
+
 // chatRecallStacks stacks one topic's entries (oldest first, as read) into filled chunks:
 // a stack is offered whole once it reaches the chunk target, and a stack that would pass
 // the storage cap is flushed first. A trailing partial stack waits for later messages.
@@ -587,7 +687,13 @@ func chatEmbedStoreStack(ctx, root context.Context, client *redis.Client, chatID
 
 	writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(root), chatEmbedWriteTimeout)
 	defer writeCancel()
-	id, inserted, err := chatRecallInsert(writeCtx, chatID, chatRecallChunkOf(threadID, kept, vec))
+	// The owner may have switched recall, the log or conversations off while the provider was thinking.
+	if !chatRecallSwitchesOn(writeCtx, chatID, chatRecallConvFresh) {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		return false
+	}
+	chunk := chatRecallChunkOf(threadID, kept, vec)
+	id, inserted, err := chatRecallInsert(writeCtx, chatID, chunk)
 	if err != nil {
 		showsUpCount(&chatEmbedFailedCount, "embed", "failed")
 		log.WithFields(fields).Debug("[Chat] the recall chunk could not be stored")
@@ -605,16 +711,19 @@ func chatEmbedStoreStack(ctx, root context.Context, client *redis.Client, chatID
 	undoCtx, undoCancel := context.WithTimeout(context.WithoutCancel(root), chatEmbedWriteTimeout)
 	defer undoCancel()
 	keptAfter, ok := chatSummaryCheckInputMarkers(undoCtx, client, chatID, kept, true)
-	if !ok || len(keptAfter) != len(kept) {
+	if !ok || len(keptAfter) != len(kept) || !chatRecallSwitchesOn(undoCtx, chatID, chatRecallConvFresh) {
 		if delErr := recall.DeleteByID(undoCtx, chatID, id); delErr != nil {
-			log.WithFields(fields).Debug("[Chat] a chunk written across a forget could not be deleted")
+			log.WithFields(fields).Debug("[Chat] a chunk written across a forget or a switch-off could not be deleted")
 		} else {
-			log.WithFields(fields).Debug("[Chat] a chunk written across a forget was deleted")
+			log.WithFields(fields).Debug("[Chat] a chunk written across a forget or a switch-off was deleted")
 		}
 		showsUpCount(&chatEmbedShedCount, "embed", "shed")
 		return false
 	}
-	return true
+	// An edit that landed while the chunk was being stored found no row to rewrite: read the log once more.
+	chunk.ID = id
+	// A chunk the sync dropped stops the task here, so its stack is formed again (review B15).
+	return chatRecallSync(undoCtx, client, chatID, chunk, nil)
 }
 
 func chatEmbedProcessKnowledge(ctx, root context.Context, client *redis.Client, task chatEmbedTask) {

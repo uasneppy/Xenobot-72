@@ -88,6 +88,9 @@ func TestParseCaptionJSON(t *testing.T) {
 	if got, ok := ParseCaptionJSON("  {\"caption\": \"a dog\"}  "); !ok || got != "a dog" {
 		t.Fatalf("padded caption = %q, %v", got, ok)
 	}
+	if got, ok := ParseCaptionJSON("```json\n{\"caption\": \"a cat\"}\n```"); !ok || got != "a cat" {
+		t.Fatalf("fenced caption = %q, %v", got, ok)
+	}
 	refused := map[string]string{
 		"extra key": `{"caption": "a cat", "extra": 1}`,
 		"wrong key": `{"description": "a cat"}`,
@@ -96,7 +99,6 @@ func TestParseCaptionJSON(t *testing.T) {
 		"bracket":   `{"caption": "a [photo] of a cat"}`,
 		"blank":     `{"caption": "   "}`,
 		"not json":  `a cat on a mat`,
-		"fenced":    "```json\n{\"caption\": \"a cat\"}\n```",
 	}
 	for name, raw := range refused {
 		if got, ok := ParseCaptionJSON(raw); ok {

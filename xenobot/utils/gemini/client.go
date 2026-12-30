@@ -137,7 +137,17 @@ func (c *Client) Generate(ctx context.Context, in Request) (*Reply, error) {
 		return nil, notSent(errors.New("gemini: encode request"))
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	timeout := Timeout
+	if in.Timeout > 0 {
+		// The transport carries a limit of its own, which would cut the call first.
+		timeout = in.Timeout
+		hc := *c.httpClient()
+		hc.Timeout = timeout
+		long := *c
+		long.HTTP = &hc
+		c = &long
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	target := c.baseURL() + "/v1beta/models/" + url.PathEscape(c.Model) + ":generateContent"

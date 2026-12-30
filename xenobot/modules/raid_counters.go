@@ -24,6 +24,10 @@ const (
 	// raidPartJoined is the sorted set of the accounts that joined a chat, scored by the
 	// time of their latest join.
 	raidPartJoined = "joined"
+	// raidPartArrived is the sorted set of every person who joined, those an admin let in
+	// included, kept while the AI spam filter is on. Only the newcomer tests read it, never a
+	// raid counter.
+	raidPartArrived = "arrived"
 	// raidPartFire is the latch that sheds load while one trigger is starting a lockdown.
 	raidPartFire = "fire"
 
@@ -107,6 +111,11 @@ func recordRaidJoins(chatID int64, userIDs []int64) (int, error) {
 // joinedTTL = max(raidJoinedTTL, trimWindow+time.Hour) so entries inside either window are never
 // trimmed or expired prematurely.
 func recordRaidJoinsWith(chatID int64, userIDs []int64, joinWindow, recentWindow time.Duration) (int, error) {
+	return recordRaidAccounts(chatID, raidPartJoined, userIDs, joinWindow, recentWindow)
+}
+
+// recordRaidAccounts runs raidJoinScript on the chat's sorted set named part.
+func recordRaidAccounts(chatID int64, part string, userIDs []int64, joinWindow, recentWindow time.Duration) (int, error) {
 	client := raidRedis()
 	if client == nil || len(userIDs) == 0 {
 		return 0, nil
@@ -129,5 +138,14 @@ func recordRaidJoinsWith(chatID int64, userIDs []int64, joinWindow, recentWindow
 
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
-	return raidJoinScript.Run(ctx, client, []string{raidKey(chatID, raidPartJoined)}, args...).Int()
+	return raidJoinScript.Run(ctx, client, []string{raidKey(chatID, part)}, args...).Int()
+}
+
+// raidArrivedRecently reports whether userID is noted as having joined the chat within the last
+// raidRecentWindow (raidNoteArrivals). What cannot be read is no.
+func raidArrivedRecently(client *redis.Client, chatID, userID int64) bool {
+	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
+	defer cancel()
+	joinedAt, err := client.ZScore(ctx, raidKey(chatID, raidPartArrived), strconv.FormatInt(userID, 10)).Result()
+	return err == nil && int64(joinedAt) > raidNow().Add(-raidRecentWindow).UnixMilli()
 }

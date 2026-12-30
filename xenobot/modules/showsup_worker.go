@@ -260,7 +260,7 @@ func showsUpRemindDropStep(why string) showsUpRemindStep {
 func showsUpRemindProcessRow(b *gotgbot.Bot, row models.ChatReminder, token string) {
 	defer error_handling.RecoverFromPanic("showsUpRemindProcessRow", "Presence")
 	root := chatContext()
-	ctx, cancel := context.WithTimeout(root, showsUpRemindJobTimeout)
+	ctx, cancel := context.WithTimeout(ratelimit.ShortChatWait(root), showsUpRemindJobTimeout)
 	defer cancel()
 	job := &showsUpRemindJob{b: b, row: row, token: token, root: root, ctx: ctx, client: chatRedisClient()}
 	if job.client == nil {
@@ -439,7 +439,8 @@ func (j *showsUpRemindJob) line(copied *gotgbot.Message) {
 	if markup := showsUpRemindKeyboard(j.row.ChatID, j.row.MessageID); markup != nil {
 		opts.ReplyMarkup = *markup
 	}
-	err := chatPaced(j.ctx, j.row.UserID, func(callCtx context.Context) error {
+	// The line has no second chance, so a short limit of the member's own chat is waited out.
+	err := chatPaced(ratelimit.WaitForChat(j.ctx), j.row.UserID, func(callCtx context.Context) error {
 		_, sendErr := j.b.SendMessageWithContext(callCtx, j.row.UserID, text, opts)
 		return sendErr
 	})

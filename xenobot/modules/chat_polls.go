@@ -261,7 +261,7 @@ func (moduleStruct) referendumCommand(c *helpers.CommandContext) error {
 	if msg.IsTopicMessage {
 		threadID = msg.MessageThreadId
 	}
-	replyTurn, replyMsgID := chatReferendumReplyTurn(msg)
+	replyTurn, replyMsgID := chatReferendumReplyTurn(c.Bot, msg)
 	topic := strings.TrimSpace(chatprompt.StripMention(chatCommandArgument(chatMessageText(msg)), c.Bot.Username))
 	recent := chatReferendumRecentTurns(chat.Id, threadID, msg.MessageId, replyMsgID, gate.logEnabled)
 
@@ -311,10 +311,35 @@ func chatReferendumRecentTurns(chatID, threadID, msgID, replyMsgID int64, logEna
 	return chatReferendumTurnsFromLog(entries, msgID, replyMsgID)
 }
 
-func chatReferendumReplyTurn(msg *gotgbot.Message) (*chatprompt.Turn, int64) {
+// chatQuotedSender returns the name a replied message is quoted to the provider under, and whether it may
+// be quoted at all. As in conversations (chatPopulateQuoted), a message of this bot is context only when the
+// conversation feature sent it: /id, /info and moderation notices carry IDs and usernames, which never go to
+// a provider. A set that cannot be read counts as not holding the message.
+func chatQuotedSender(b *gotgbot.Bot, chatID int64, reply *gotgbot.Message) (string, bool) {
+	switch {
+	case reply.From == nil:
+		return "", true
+	case b == nil || reply.From.Id != b.Id:
+		return reply.From.FirstName, true
+	}
+	own, relay := chatOwnMessageKind(chatRedisClient(), chatID, reply.MessageId)
+	if !own {
+		return "", false
+	}
+	if relay {
+		return chatRelayQuoteName, true
+	}
+	return reply.From.FirstName, true
+}
+
+func chatReferendumReplyTurn(b *gotgbot.Bot, msg *gotgbot.Message) (*chatprompt.Turn, int64) {
 	reply := extraction.ReplyTarget(msg)
 	if reply == nil {
 		return nil, 0
+	}
+	name, ok := chatQuotedSender(b, msg.Chat.Id, reply)
+	if !ok {
+		return nil, reply.MessageId
 	}
 	text := strings.TrimSpace(chatMessageText(reply))
 	mediaLabel := chatMediaLabel(reply)
@@ -327,11 +352,7 @@ func chatReferendumReplyTurn(msg *gotgbot.Message) (*chatprompt.Turn, int64) {
 	if text == "" {
 		return nil, reply.MessageId
 	}
-	turn := chatprompt.Turn{Text: text}
-	if reply.From != nil {
-		turn.Name = reply.From.FirstName
-	}
-	return &turn, reply.MessageId
+	return &chatprompt.Turn{Name: name, Text: text}, reply.MessageId
 }
 
 func chatReferendumTurnsFromLog(entries []chatLogEntry, cmdMsgID, replyMsgID int64) []chatprompt.Turn {
@@ -409,6 +430,7 @@ func chatReferendumProcess(job chatReferendumJob) {
 		chatToyShedCount.Add(1)
 		return
 	case chatGuardDropped:
+		chatSayGated(ctx, job.bot, client, job.asChat(), chatReferendumSaidMalfunction, "referendum_malfunction", chatMalfunctionGate)
 		return
 	}
 
@@ -515,6 +537,8 @@ func chatReferendumSendPoll(ctx, root context.Context, client *redis.Client, job
 		}
 		chatToyFailedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Warnf("[Chat] referendum sendPoll failed: %s", chatSendErrClass(err))
+		// Polls can be forbidden in a group where the bot may still write: say so rather than nothing.
+		chatSayGated(ctx, job.bot, client, job.asChat(), chatReferendumSaidMalfunction, "referendum_malfunction", chatMalfunctionGate)
 		return
 	}
 	chatToyAnsweredCount.Add(1)
@@ -769,7 +793,8 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 	if answer.Outcome == chatRefused {
 		return "", "", chatTieFallback
 	}
-	cleaned := chatFilterReply(chatprompt.ParseTieBreakerText(answer.Text))
+	answer.Text = chatprompt.ParseTieBreakerText(answer.Text)
+	cleaned := chatFilterAnswer(answer)
 	if cleaned == "" {
 		return "", "", chatTieFallback
 	}
@@ -782,7 +807,8 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 		Texts:    []string{cleaned},
 		JSONMode: false,
 		Parse: chatGuardParsePlain(func(a chatAnswer) string {
-			return chatFilterReply(chatprompt.ParseTieBreakerText(a.Text))
+			a.Text = chatprompt.ParseTieBreakerText(a.Text)
+			return chatFilterAnswer(a)
 		}),
 	})
 	switch guardStatus {

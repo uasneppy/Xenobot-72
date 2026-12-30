@@ -100,11 +100,13 @@ func chatReactStatsSection() string {
 
 // chatReactJob is one unaddressed group message queued for background contextual AI reaction.
 type chatReactJob struct {
-	bot        *gotgbot.Bot
-	chatID     int64
-	chatTitle  string
-	userID     int64
-	messageID  int64
+	bot       *gotgbot.Bot
+	chatID    int64
+	chatTitle string
+	userID    int64
+	messageID int64
+	// sentAt is the message's Telegram date, for the marks that take it back (chatTakenBack).
+	sentAt     int64
 	threadID   int64
 	provider   string
 	logEnabled bool
@@ -351,6 +353,7 @@ func chatReactBuildJob(
 		chatTitle:  tgChat.Title,
 		userID:     userID,
 		messageID:  msg.MessageId,
+		sentAt:     msg.Date,
 		provider:   conv.Provider,
 		logEnabled: conv.LogEnabled,
 		turn:       chatprompt.Turn{Text: turnText},
@@ -365,20 +368,22 @@ func chatReactBuildJob(
 	if msg.IsTopicMessage {
 		job.threadID = msg.MessageThreadId
 	}
-	if reply := extraction.ReplyTarget(msg); reply != nil {
+	reply := extraction.ReplyTarget(msg)
+	var quotedName string
+	quotable := true
+	if reply != nil {
+		quotedName, quotable = chatQuotedSender(b, tgChat.Id, reply)
+	}
+	if reply != nil && quotable {
 		quotedText := strings.TrimSpace(chatMessageText(reply))
 		if quotedText == "" {
 			quotedText = chatMediaLabel(reply)
 		}
 		if quotedText != "" {
-			quoted := chatprompt.Turn{Text: quotedText}
-			if reply.From != nil {
-				quoted.Name = reply.From.FirstName
-			}
-			job.quoted = &quoted
+			job.quoted = &chatprompt.Turn{Name: quotedName, Text: quotedText}
 		}
 	}
-	if msg.Quote != nil {
+	if msg.Quote != nil && quotable {
 		job.quoteText = strings.TrimSpace(msg.Quote.Text)
 	}
 	if hasMedia {
@@ -400,7 +405,7 @@ func chatReactWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		}
 	}
 	userID, ok := presenceMessageAllowed(b, ctx)
-	if !ok {
+	if !ok || updateRemovedByModeration(ctx) {
 		return
 	}
 	msg := ctx.EffectiveMessage
@@ -468,10 +473,10 @@ func chatReactWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	}
 }
 
-func chatIsFeatherlessVisionReject(err error) bool {
+func chatIsFeatherlessMediaReject(err error) bool {
 	var fErr *featherless.HTTPError
 	return errors.As(err, &fErr) &&
-		(fErr.Status == http.StatusBadRequest || fErr.Status == http.StatusUnprocessableEntity) &&
+		(chatIsRefusedRequest(fErr.Status) || fErr.Status == http.StatusUnprocessableEntity) &&
 		!fErr.KeyRejected()
 }
 
@@ -505,6 +510,11 @@ func chatReactDownloadVision(ctx context.Context, job chatReactJob) chatDownload
 	return chatDownloadMedia(ctx, job.bot, job.chatID, job.userID, job.provider, []chatMediaRef{*job.media})
 }
 
+// chatReactTakenBack is chatTakenBack for a reaction job's message.
+func chatReactTakenBack(ctx context.Context, job chatReactJob) bool {
+	return chatTakenBack(ctx, chatRedisClient(), job.chatID, job.userID, job.sentAt, job.messageID)
+}
+
 // chatReactApplyAnswer acts on the model's answer and reports whether the job used its turn: a
 // reaction was set, or the model deliberately chose none. A refusal, a parse error and a failed
 // set are not a turn, so the caller gives the cooldowns back.
@@ -535,8 +545,8 @@ func chatReactApplyAnswer(ctx context.Context, job chatReactJob, palette []strin
 
 // chatReactProcessJob runs one background contextual AI reaction job under chatContext().
 // It enforces the lazy fail-closed quiet and lockdown checks, read-only breaker status, dedicated "react:b" budgets,
-// allowed chat palette, same-thread context + photo/sticker vision with Featherless 400/422
-// text-only fallback, and silent non-tripping error shedding (never mutating chatBreakers).
+// allowed chat palette, same-thread context + photo/sticker vision with a
+// text-only fallback (chatMediaRejected), and silent non-tripping error shedding (never mutating chatBreakers).
 func chatReactProcessJob(job chatReactJob) {
 	root := chatContext()
 	ctx, cancel := context.WithTimeout(root, chatReactJobTimeout)
@@ -572,6 +582,11 @@ func chatReactProcessJob(job chatReactJob) {
 		chatReactShedCount.Add(1)
 		return
 	}
+	// Taken back while the job waited (/aiforget, /forgetme, moderation): nothing of it leaves the bot.
+	if chatReactTakenBack(ctx, job) {
+		chatReactShedCount.Add(1)
+		return
+	}
 	switch chatReserveWith(client, job.chatID, job.userID, "react:b",
 		chatReactUserHourlyBudget, chatReactChatHourlyBudget, chatReactGlobalHourlyBudget) {
 	case chatBudgetCapped:
@@ -584,7 +599,7 @@ func chatReactProcessJob(job chatReactJob) {
 
 	recentTurns := chatReactRecentTurns(ctx, client, job)
 	media := chatReactDownloadVision(ctx, job)
-	if root.Err() != nil {
+	if root.Err() != nil || chatReactTakenBack(ctx, job) {
 		chatReactShedCount.Add(1)
 		return
 	}

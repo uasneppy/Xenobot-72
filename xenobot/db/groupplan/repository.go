@@ -220,8 +220,8 @@ func checkToken(token string) error {
 	return nil
 }
 
-// ClaimDue claims up to limit pending plans due at or before now, oldest first, with one conditional
-// update, so each row has one winner. Use a fresh token for every call.
+// ClaimDue claims up to limit pending plans due at or before now, lines before a plan first and then oldest
+// first, with one conditional update, so each row has one winner. Use a fresh token for every call.
 func ClaimDue(ctx context.Context, now time.Time, limit int, token string) ([]Plan, error) {
 	if err := checkToken(token); err != nil {
 		return nil, err
@@ -239,7 +239,7 @@ func ClaimDue(ctx context.Context, now time.Time, limit int, token string) ([]Pl
 		 WHERE id IN (
 		   SELECT id FROM chat_plans
 		   WHERE state = ? AND due_at <= ?
-		   ORDER BY due_at, id LIMIT ?
+		   ORDER BY `+claimOrder+` LIMIT ?
 		 ) AND state = ?`,
 		models.ChatPlanActing, token, at,
 		models.ChatPlanPending, at, limit,
@@ -249,11 +249,15 @@ func ClaimDue(ctx context.Context, now time.Time, limit int, token string) ([]Pl
 		return nil, xenoerrors.Wrap(err, "claim due plans")
 	}
 	var rows []models.ChatPlan
-	if err := s.Where("claim_token = ? AND state = ?", token, models.ChatPlanActing).Order("due_at, id").Find(&rows).Error; err != nil {
+	if err := s.Where("claim_token = ? AND state = ?", token, models.ChatPlanActing).Order(claimOrder).Find(&rows).Error; err != nil {
 		return nil, xenoerrors.Wrap(err, "read claimed plans")
 	}
 	return plansOf(rows), nil
 }
+
+// claimOrder puts the lines before a plan ahead of the lines after one: a line before is skipped once it is
+// late, a line after may wait for days.
+const claimOrder = "CASE next WHEN '" + models.ChatPlanBefore + "' THEN 0 ELSE 1 END, due_at, id"
 
 // held scopes a query to the row while it still carries token in state acting.
 func held(tx *gorm.DB, id int64, token string) *gorm.DB {

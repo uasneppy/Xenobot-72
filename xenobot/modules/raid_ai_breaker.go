@@ -3,6 +3,7 @@ package modules
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,7 +19,7 @@ import (
 // a per-chat breaker (five provider failures pause that chat's image checks) and a
 // provider-wide pause (a rejected key or account, or a long rate limit, pauses every chat's).
 // Only provider answers count: a getFile or download failure is a failure of one job and never
-// trips either. No notice is ever posted anywhere; a pause is one log line and the Shed
+// trips either, and neither does an answer that refuses the one image sent (400, 413, 422). No notice is ever posted anywhere; a pause is one log line and the Shed
 // counter. All times come from raidNow, so a test moves them.
 
 const (
@@ -107,6 +108,9 @@ func raidAIImagePaused(chatID int64) bool {
 // already paused counts nothing more, so the checks still in flight when it tripped do not
 // pause it again.
 func raidAIImageRecordFailure(chatID int64, err error) {
+	if raidAIImageRefused(err) {
+		return
+	}
 	now := raidNow()
 	raidAIImagePauseProvider(now, err)
 
@@ -151,6 +155,23 @@ func raidAIImageRecordFailure(chatID int64, err error) {
 	log.WithField("chat_id", chatID).Warnf(
 		"[RaidDetection] AI image checks paused for this chat after %d provider failures, until %s",
 		raidAIImageFailures, till.UTC().Format(time.RFC3339))
+}
+
+// raidAIImageRefused reports an answer that is about the image sent and not about the provider: a
+// broken or oversized file must not let one account switch a group's image checks off. A rejected
+// key or account is never one, whatever its status. The hourly budgets still bound the calls.
+func raidAIImageRefused(err error) bool {
+	var status int
+	var claudeErr *claude.HTTPError
+	var featherlessErr *featherless.HTTPError
+	switch {
+	case errors.As(err, &claudeErr) && !claudeErr.KeyRejected():
+		status = claudeErr.Status
+	case errors.As(err, &featherlessErr) && !featherlessErr.KeyRejected():
+		status = featherlessErr.Status
+	}
+	return status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge ||
+		status == http.StatusUnprocessableEntity
 }
 
 // raidAIImagePauseProvider pauses every chat's image checks when err says the key or its

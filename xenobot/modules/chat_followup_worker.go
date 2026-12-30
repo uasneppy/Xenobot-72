@@ -318,7 +318,8 @@ func (r *followupRun) shutdown() followupVerdict {
 func followupProcessRow(b *gotgbot.Bot, row models.ChatFollowup, token string) {
 	defer error_handling.RecoverFromPanic("followupProcessRow", "Chat")
 	root := chatContext()
-	ctx, cancel := context.WithTimeout(root, followupJobTimeout)
+	// The row's calls do not wait out its group's limit either: the rows behind it are of other groups.
+	ctx, cancel := context.WithTimeout(ratelimit.ShortChatWait(root), followupJobTimeout)
 	defer cancel()
 	run := &followupRun{b: b, row: row, token: token, root: root, ctx: ctx, client: chatRedisClient()}
 	if run.client == nil {

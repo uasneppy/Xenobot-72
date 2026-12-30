@@ -240,7 +240,12 @@ func (f *finder) days(said spoken, month, year int) {
 	}
 	f.day(said.first, said.last, said.d, month, year, back)
 	if said.isRange && len(f.found) == before+2 {
-		f.found[before].r.To = f.found[before+1].r.To
+		from, to := &f.found[before].r, f.found[before+1].r.To
+		// An end still to come was read as last year's: the range has begun and runs to today.
+		if to.Before(from.From) {
+			to, from.ComesSoon = f.today, false
+		}
+		from.To = to
 		f.found = f.found[:before+1]
 	}
 }

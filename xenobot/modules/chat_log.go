@@ -588,6 +588,8 @@ func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 			return
 		}
 		_, err = chatLogEdit(client, chat.Id, entry)
+		// Also when the log write failed or the message already left the log: an old text is not kept.
+		chatRecallAfterEdit(chat.Id, entry, settings, client)
 	} else {
 		// A redelivered update can arrive after /aiforget removed the entry: the tombstone holds for it too.
 		if forgotten, fErr := chatSummaryAIForgotten(lookupCtx, client, chat.Id, entry.MessageID); fErr != nil || forgotten {

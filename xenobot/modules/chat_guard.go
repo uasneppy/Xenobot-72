@@ -245,7 +245,9 @@ func chatGuardEnforce[T any](ctx, root context.Context, spec chatGuardSpec[T]) (
 
 	chatGuardRetriedCount.Add(1)
 	chatGuardLogEvent(spec.Lane, spec.ChatID, res, "retry")
-	retryAns, err := chatConverse(ctx, root, chatCall{Lane: spec.Lane, ChatID: spec.ChatID}, spec.Provider, chatWithGuardRetry(spec.Req, spec.JSONMode))
+	callCtx, cancel := chatOptionalCallContext(ctx)
+	retryAns, err := chatConverse(callCtx, root, chatCall{Lane: spec.Lane, ChatID: spec.ChatID}, spec.Provider, chatWithGuardRetry(spec.Req, spec.JSONMode))
+	cancel()
 	if err != nil {
 		if chatGuardIsShutdown(ctx, root, err) {
 			chatGuardLogEvent(spec.Lane, spec.ChatID, res, "shutdown")

@@ -11,12 +11,22 @@ import (
 
 // Range is whole calendar days, both ends included, each at 00:00 UTC. Near is the day meant most ("two weeks
 // ago", a weekday) and is zero when every day of the range counts the same.
-type Range struct{ From, To, Near time.Time }
+type Range struct {
+	From, To, Near time.Time
+	// ComesSoon marks a day named with no year whose latest occurrence is more than comesSoonAfter days ago:
+	// it comes round again within weeks, so it may well be the coming one that is meant.
+	ComesSoon bool
+}
 
 const maxRanges = 3
 
+// comesSoonAfter is the age past which a day named with no year is about to come round again.
+const comesSoonAfter = 300 * 24 * time.Hour
+
 // Find returns at most three past ranges named in text, in the order they are named. today is the caller's
 // current date; a date without a year is its most recent past match, and nothing after today is returned.
+// Such a date is no past day at all in a sentence about what is to come, or after a deadline word when the
+// past match comes round again soon.
 func Find(text string, today time.Time) []Range {
 	text = strings.Map(normalize, text)
 	y, m, d := today.Date()
@@ -170,6 +180,8 @@ func (f *finder) day(first, last, d, m, year, back int) {
 	if m < 1 || m > 12 || d < 1 || d > 31 || back > 0 {
 		return
 	}
+	// No year written or said: the sentence decides whether the past day is the one meant.
+	yearless := year == 0 && back == 0
 	if year == 0 && back < 0 {
 		year = f.today.Year() + back
 	}
@@ -183,9 +195,25 @@ func (f *finder) day(first, last, d, m, year, back int) {
 	}
 	for _, y := range years {
 		got := date(y, time.Month(m), d)
-		if got.Day() == d && !got.After(f.today) {
-			f.add(first, last, got, got, time.Time{})
+		if got.Day() != d || got.After(f.today) {
+			continue
+		}
+		soon := yearless && f.today.Sub(got) > comesSoonAfter
+		// A number's dot ends a sentence, so both ends of the date are asked about.
+		if yearless && (f.future(first) || f.future(last)) || soon && f.afterDeadline(first) {
 			return
 		}
+		f.add(first, last, got, got, time.Time{})
+		f.found[len(f.found)-1].r.ComesSoon = soon
+		return
 	}
+}
+
+// afterDeadline reports a deadline word before word i: "на 31 грудня", "by the 5th".
+func (f *finder) afterDeadline(i int) bool {
+	prev := f.at(i - 1).s
+	if prev == "the" {
+		prev = f.at(i - 2).s
+	}
+	return deadline[prev]
 }

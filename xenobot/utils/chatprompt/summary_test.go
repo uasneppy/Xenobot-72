@@ -72,7 +72,7 @@ func TestParseSummaryJSON(t *testing.T) {
 		{"plain", `{"summary":"A member scheduled Saturday play."}`, "A member scheduled Saturday play.", true},
 		{"exact max runes", `{"summary":"` + exactMax + `"}`, exactMax, true},
 		{"newlines collapsed", `{"summary":"line1\nline2"}`, "line1 line2", true},
-		{"fenced refused", "```json\n{\"summary\":\"Short summary.\"}\n```", "", false},
+		{"fenced", "```json\n{\"summary\":\"Short summary.\"}\n```", "Short summary.", true},
 		{"empty summary refused", `{"summary":""}`, "", false},
 		{"blank cleans to empty refused", `{"summary":"   \n  "}`, "", false},
 		{"1501 runes refused", `{"summary":"` + tooLong + `"}`, "", false},
