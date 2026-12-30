@@ -5198,6 +5198,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Without a proved membership the screen and the wish work only where a point is linked to the presser or they opted out
   (`memoriesHoldsDays`; a name alone never opens a group), nothing of the notes is shown, and the count and the removal go by links
   alone (`chatDaysForgetLinked`).
+- `chat_admin_guard` and `chat_admin_guard_pauses` (migration `20270102120000_add_admin_guard.sql`; `xenobot/db/adminguard`)
+  hold a chat's admin guard switch (no row is off) and the admins the bot does not obey there until the owner decides. They
+  live in the database so that a restart or a Redis flush frees nobody. Read `adminguard.IsPaused` (cached under
+  `admin_guard:<chat>`, in `skipLocal`; an unreadable state is no pause). `AddPause` reports `added` to one caller only,
+  who alerts, and locks the switch row, so none lands after the guard was turned off; off deletes the chat's pauses. No
+  foreign keys. Neither table is ever in a backup, import, reset or Copy Settings.
 
 ## Migrations
 

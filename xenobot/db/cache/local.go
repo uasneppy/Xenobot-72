@@ -53,6 +53,7 @@ var (
 	chatConvPrefix          = CacheKey("chat_conv") + ":"
 	filterOptionsPrefix     = CacheKey("filter_options") + ":"
 	newcomerSettingsPrefix  = CacheKey("newcomer_settings") + ":"
+	adminGuardPrefix        = CacheKey("admin_guard") + ":"
 
 	eventMessagesPrefix = CacheKey("event_messages") + ":"
 
@@ -132,6 +133,8 @@ func skipLocal(key string) bool {
 	// switch turned off must stop acting on every replica at the next message.
 	// The newcomer_settings key holds a group's newcomer rules: a rule switched off must stop
 	// acting on every replica at the next message.
+	// The admin_guard key holds a group's admin guard switch and paused admins, read wherever an
+	// admin's authority is judged: a pause must hold, and end, on every replica at once.
 	// The reaction_rules key holds per-rule static reaction options: option edits in private
 	// settings must reach every replica on the next message, not after CACHE_LOCAL_TTL seconds.
 	//
@@ -147,6 +150,7 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, chatConvPrefix) ||
 		strings.HasPrefix(key, filterOptionsPrefix) ||
 		strings.HasPrefix(key, newcomerSettingsPrefix) ||
+		strings.HasPrefix(key, adminGuardPrefix) ||
 		strings.HasPrefix(key, eventMessagesPrefix) ||
 		strings.HasPrefix(key, chatEscalationPrefix) ||
 		strings.HasPrefix(key, chatManualDefaultsPrefix) ||
