@@ -581,11 +581,15 @@ func TestStoreMonth(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if month, days, err := MonthDue(ctx, chatID, "2026-09-30"); err != nil || month != "" || days != nil {
+	if month, days, err := MonthDue(ctx, chatID, "", "2026-09-30"); err != nil || month != "" || days != nil {
 		t.Fatalf("due before the month ended: %q %v %v", month, days, err)
 	}
+	// A lower bound passes a month over.
+	if month, _, err := MonthDue(ctx, chatID, "2026-10-01", "2026-11-01"); err != nil || month != "2026-10" {
+		t.Fatalf("MonthDue from October = %q %v", month, err)
+	}
 	read := func() (ids, points []int64) {
-		month, days, err := MonthDue(ctx, chatID, "2026-10-01")
+		month, days, err := MonthDue(ctx, chatID, "", "2026-10-01")
 		if err != nil || month != "2026-09" || len(days) != 2 {
 			t.Fatalf("MonthDue = %q %+v %v", month, days, err)
 		}

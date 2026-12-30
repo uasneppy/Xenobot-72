@@ -70,7 +70,7 @@ Return every open plan in the list, changed if it was moved. A plan whose day ha
 	dayPlanJSON  = `,"plans":[{"plan":1,"what":"...","date":"2026-12-27","time":"18:00","lines":[41]}]`
 	dayNotesTask = `The day is still running. Note what is new in these lines: at most 6 points. When nothing is worth keeping, answer with "points": [].`
 	dayCloseTask = `The day is over. Merge the earlier notes and the other lines into the final memory of the day: at most 12 points, the ones most worth remembering, with repeats merged. A point that comes from an earlier note gives that note's line number. In "mood" put one line of at most 120 characters, in the same language as the points, on how the day felt, naming nobody, or "" when nothing stands out.`
-	dayMonthTask = `You are given the points of one month's daily memories, each as an earlier note. Merge them into the memory of the month: at most 15 points, the ones worth remembering for years, with repeats merged.`
+	dayMonthTask = `You are given the points of one month's daily memories, each as an earlier note. Merge them into the memory of the month: at most 15 points, the ones worth remembering for years, with repeats merged. In "lines" give the number of every note the point draws on, every repeat you merged included: a point made from notes 2, 5 and 9 has "lines":[2,5,9]. A note's date stands after its label.`
 )
 
 // DayNotesStatic is the instruction of a run of notes during the day; plans also asks for the open plans.

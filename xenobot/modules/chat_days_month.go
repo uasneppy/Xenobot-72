@@ -2,14 +2,18 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordrank"
 )
 
 // Folding old days into months: one call over a month's points, and the days go only in the transaction that
@@ -20,14 +24,27 @@ const (
 	chatDaysMonthAfter = 90
 	// chatDaysMonthTTL outlives the day its key stands for.
 	chatDaysMonthTTL = 48 * time.Hour
+	// chatDaysMonthLeast is the fewest points an answer must bring to replace a month's days.
+	chatDaysMonthLeast = 5
+	// A month whose answer could not be used chatDaysMonthMaxTries times is passed over until its count,
+	// which lives chatDaysMonthTryTTL from the last try, expires.
+	chatDaysMonthMaxTries = 3
+	chatDaysMonthTryTTL   = 30 * 24 * time.Hour
 )
 
 // month folds the chat's oldest due month, at most one month and one call a day: today's key is set once
 // nothing is due or the provider was asked. A fold that stopped before that is tried again after
 // chatDaysRetryWait, under the same key.
 func (j *dayJob) month(today string) {
+	key := chatDaysKey(j.chatID, "month:"+today)
+	ctx, cancel := context.WithTimeout(j.ctx, chatRedisTimeout)
+	defer cancel()
+	// A task queued before another replica was done with the day finds the key.
+	if n, err := j.client.Exists(ctx, key).Result(); err != nil || n > 0 {
+		return
+	}
 	out, asked := dayStopped, false
-	month, days, err := daymem.MonthDue(j.ctx, j.chatID, dayShift(today, -chatDaysMonthAfter))
+	month, days, err := j.monthDue(dayShift(today, -chatDaysMonthAfter))
 	switch {
 	case err != nil:
 		showsUpCount(&chatDaysShedCount, "days", "shed")
@@ -36,7 +53,9 @@ func (j *dayJob) month(today string) {
 	default:
 		out, asked = j.fold(month, days)
 	}
-	key := chatDaysKey(j.chatID, "month:"+today)
+	if out == dayFailed || out == dayUnreadable {
+		j.countMonthTry(month)
+	}
 	switch {
 	case asked || out == dayWritten:
 		j.set(key, chatDaysMonthTTL)
@@ -45,8 +64,47 @@ func (j *dayJob) month(today string) {
 	}
 }
 
+// monthDue is the oldest due month that has not failed chatDaysMonthMaxTries times.
+func (j *dayJob) monthDue(before string) (string, []daymem.Day, error) {
+	from := ""
+	for {
+		month, days, err := daymem.MonthDue(j.ctx, j.chatID, from, before)
+		if err != nil || month == "" {
+			return "", nil, err
+		}
+		ctx, cancel := context.WithTimeout(j.ctx, chatRedisTimeout)
+		tries, err := j.client.Get(ctx, chatDaysKey(j.chatID, "month:try:"+month)).Int()
+		cancel()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return "", nil, err
+		}
+		if tries < chatDaysMonthMaxTries {
+			return month, days, nil
+		}
+		first, err := time.Parse("2006-01", month)
+		if err != nil {
+			return "", nil, err
+		}
+		from = first.AddDate(0, 1, 0).Format("2006-01-02")
+	}
+}
+
+// countMonthTry counts a call that brought nothing to store for the month.
+func (j *dayJob) countMonthTry(month string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(j.ctx), chatRedisTimeout)
+	defer cancel()
+	key := chatDaysKey(j.chatID, "month:try:"+month)
+	pipe := j.client.TxPipeline()
+	pipe.Incr(ctx, key)
+	pipe.Expire(ctx, key, chatDaysMonthTryTTL)
+	if _, err := pipe.Exec(ctx); err != nil {
+		log.WithField("chat_id", j.chatID).Debugf("[Chat] a month's try could not be counted: %s", chatRedisErrClass(err))
+	}
+}
+
 // fold writes the month and replaces its days with it. asked reports that the provider was called. A month
-// with no points is stored without a call; a call that brings no usable point leaves the days.
+// of no more notes than it may hold points is stored as it is, without a call; a call that brings too few
+// usable points leaves the days.
 func (j *dayJob) fold(month string, days []daymem.Day) (out dayOutcome, asked bool) {
 	provider, model, ok, err := chatDaysPermit(j.ctx, j.chatID)
 	switch {
@@ -90,8 +148,9 @@ func (j *dayJob) fold(month string, days []daymem.Day) (out dayOutcome, asked bo
 			})
 		}
 	}
-	if len(r.lines) == 0 {
-		return j.storeMonth(month, dayIDs, pointIDs, nil), false
+	// Few enough already: a model could only lose some of them, or their links.
+	if len(r.lines) <= chatprompt.MonthMaxPoints {
+		return j.storeMonth(month, dayIDs, pointIDs, asPoints(r.lines)), false
 	}
 	switch chatReserveChat(j.client, j.chatID, chatDaysBudgetFamily, chatDaysChatHourlyBudget, chatDaysGlobalHourlyBudget) {
 	case chatBudgetCapped:
@@ -113,17 +172,56 @@ func (j *dayJob) fold(month string, days []daymem.Day) (out dayOutcome, asked bo
 	if err != nil {
 		return dayStopped, true
 	}
+	citeMerged(&answer, r.lines)
 	points, _ := j.accept(r, answer, kept, named)
-	if len(points) == 0 {
+	if len(points) < chatDaysMonthLeast {
 		showsUpCount(&chatDaysFailedCount, "days", "failed")
-		log.WithField("chat_id", j.chatID).Debug("[Chat] a month's answer held no usable point")
+		log.WithField("chat_id", j.chatID).Debug("[Chat] a month's answer held too few usable points")
 		return dayUnreadable, true
 	}
 	return j.storeMonth(month, dayIDs, pointIDs, points), true
 }
 
-// monthPeople frames the request of a month with everybody its points are linked to, most of whom are no
-// longer in the log: their names come from the users table. It returns them for matching names in the answer.
+// asPoints keeps a month's notes as its points, each with its own links.
+func asPoints(lines []dayLine) []daymem.Point {
+	points := make([]daymem.Point, len(lines))
+	for i, l := range lines {
+		points[i] = daymem.Point{
+			Text: l.item.Text, About: l.about, Sources: l.sources, Messages: l.messages, Own: l.own, Fit: l.fit,
+		}
+	}
+	return points
+}
+
+// citeMerged gives every note that no point cites to each point that shares a rare word with it, as if the
+// point had cited it: a model that merged a repeat without citing it would leave nothing to remove it by.
+func citeMerged(answer *chatprompt.DayAnswer, lines []dayLine) {
+	cited := map[int]bool{}
+	for _, p := range answer.Points {
+		for _, n := range p.Lines {
+			cited[n] = true
+		}
+	}
+	var numbers []int
+	var notes []string
+	for i, l := range lines {
+		if !cited[i+1] {
+			numbers = append(numbers, i+1)
+			notes = append(notes, l.item.Text)
+		}
+	}
+	for i, p := range answer.Points {
+		for _, hit := range wordrank.Rank(p.Text, notes) {
+			if hit.Rare {
+				answer.Points[i].Lines = append(answer.Points[i].Lines, numbers[hit.Index])
+			}
+		}
+	}
+}
+
+// monthPeople frames the request of a month with everybody its notes are about, most of whom are no longer
+// in the log: their first names come from the users table. It returns everybody the notes are linked to,
+// by their full names too, for matching names in the answer.
 func (j *dayJob) monthPeople(r *dayRequest, month string, linked []int64) ([]dayPerson, error) {
 	slices.Sort(linked)
 	linked = slices.Compact(linked)
@@ -131,26 +229,39 @@ func (j *dayJob) monthPeople(r *dayRequest, month string, linked []int64) ([]day
 	if err != nil {
 		return nil, err
 	}
-	names := make(map[int64]string, len(linked))
-	for _, id := range linked {
-		names[id] = rows[id].Name
-	}
-	// The name in the log is the one the group knows.
+	logged := map[int64]string{}
 	for _, e := range j.ring {
-		if _, ok := names[e.UserID]; ok {
-			names[e.UserID] = e.Name
+		logged[e.UserID] = e.Name
+	}
+	about := map[int64]bool{}
+	for _, l := range r.lines {
+		for _, id := range l.about {
+			about[id] = true
 		}
 	}
 	var people []chatLogEntry
 	var named []dayPerson
 	number := map[int64]int{}
 	for _, id := range linked {
-		if names[id] == "" {
+		full := rows[id].Name
+		// The name in the log is the one the group knows; the users table also holds surnames.
+		shown := logged[id]
+		if first := strings.Fields(full); shown == "" && len(first) > 0 {
+			shown = first[0]
+		}
+		if shown == "" {
 			continue
 		}
-		people = append(people, chatLogEntry{UserID: id, Name: names[id]})
-		named = append(named, dayPerson{ID: id, Name: names[id]})
-		number[id] = len(people)
+		if full != "" {
+			named = append(named, dayPerson{ID: id, Name: full})
+		}
+		if shown != full {
+			named = append(named, dayPerson{ID: id, Name: shown})
+		}
+		if about[id] {
+			people = append(people, chatLogEntry{UserID: id, Name: shown})
+			number[id] = len(people)
+		}
 	}
 	for _, l := range r.lines {
 		for _, id := range l.about {

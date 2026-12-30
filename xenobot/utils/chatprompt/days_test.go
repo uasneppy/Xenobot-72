@@ -42,7 +42,9 @@ func TestDayPrompts(t *testing.T) {
 		t.Error("the point limits are not stated")
 	}
 	month := MonthStatic()
-	for _, want := range append([]string{"at most 15 points"}, shared...) {
+	for _, want := range append([]string{
+		"at most 15 points", "every repeat you merged", `"lines":[2,5,9]`, "A note's date stands after its label",
+	}, shared...) {
 		if !strings.Contains(month, want) {
 			t.Errorf("MonthStatic lacks %q", want)
 		}

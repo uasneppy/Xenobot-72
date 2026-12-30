@@ -688,9 +688,9 @@ func monthRows(tx *gorm.DB, chatID int64, first time.Time) ([]models.ChatDay, er
 }
 
 // MonthDue returns the oldest calendar month (YYYY-MM) that holds a stored day and ended before the date
-// before, with what StoreMonth would replace, points included; "" when no month is due. Gone rows are not
-// days.
-func MonthDue(ctx context.Context, chatID int64, before string) (month string, days []Day, err error) {
+// before, with what StoreMonth would replace, points included; "" when no month is due. Days before the date
+// from are not looked at, "" for no such bound. Gone rows are not days.
+func MonthDue(ctx context.Context, chatID int64, from, before string) (month string, days []Day, err error) {
 	if !validDate(before) {
 		return "", nil, ErrInvalidEntry
 	}
@@ -699,7 +699,7 @@ func MonthDue(ctx context.Context, chatID int64, before string) (month string, d
 		return "", nil, err
 	}
 	var oldest []string
-	if err := tx.Model(&models.ChatDay{}).Where("chat_id = ? AND kind = ? AND day < ?", chatID, models.ChatDayDay, before).
+	if err := tx.Model(&models.ChatDay{}).Where("chat_id = ? AND kind = ? AND day >= ? AND day < ?", chatID, models.ChatDayDay, from, before).
 		Order("day").Limit(1).Pluck("day", &oldest).Error; err != nil {
 		return "", nil, xenoerrors.Wrapf(err, "find the month due of chat %d", chatID)
 	}

@@ -5107,13 +5107,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   marks, removals, opt-outs and the day writer's sources all read them. Without mood and point the request is byte for byte as before
   (`TestRitualUnchanged`).
 - Months (`chat_days_month.go`). Once every day of the week is settled, the walk offers `month` under `days:month:<date>`: the oldest
-  calendar month whose last day is over 90 days old (`daymem.MonthDue`) is folded into one row of up to 15 points, at most one a day.
-  The points' notes are the input; the answer's points carry their links, and a name can link only to somebody the input points are
-  linked to (names from the log, else `users`). The key is set for 48 hours once the provider was asked or nothing is due, so a failed
-  call waits a day; a fold stopped before a call is tried again after 10 minutes. An answer with no usable point is a failure.
-  `daymem.StoreMonth` is one transaction that writes only while the month holds exactly the rows and point IDs that were read (a
-  removal during the call, or another replica, stores nothing), folds an earlier row of the same month in, deletes the month's gone
-  rows and keeps the highest `last_log_id` of what it deletes. A month with no points is folded without a call.
+  calendar month whose last day is over 90 days old (`daymem.MonthDue`) is folded into one row, at most one a day. A month of 15 notes or
+  fewer is stored as it is, without a call. A larger one is one call for up to 15 points; fewer than 5 usable points is a failure. A note
+  no point cites gives its links to every point sharing a rare word with it (`citeMerged`; days do not do this). The People list holds only
+  whom notes are about, by first name (the log's, else the first word of `users.name`); a name in the answer can link to anybody the
+  notes are linked to. The key is set for 48 hours once the provider was asked or nothing is due, so a failed call waits a day; a fold
+  stopped before a call is tried again after 10 minutes. Failed calls are counted per month (`days:month:try:<YYYY-MM>`, 30 days); after
+  3 the month is passed over until the count expires. `daymem.StoreMonth` is one transaction that writes only while the month holds
+  exactly the rows and point IDs that were read (a removal during the call, or another replica, stores nothing), folds an earlier row of
+  the same month in, deletes the month's gone rows and keeps the highest `last_log_id` of what it deletes.
 - Group plans (`chat_days_plans.go`, `chat_plan_worker.go`, `db/groupplan`). While `presence.PlansEnabled`, the writer is shown the open
   plans and its answer is the whole list, synced only after a won write: no list or an unreadable entry changes nothing; a plan left out
   was called off unless its day has passed; a new one needs 2 members, a date from today to 60 days on and no member's name; 5 at most,

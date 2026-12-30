@@ -374,7 +374,11 @@ func chatDaysCycleChat(ctx context.Context, client *redis.Client, chatID int64) 
 		return
 	}
 	if open < 0 {
-		if _, _, ok, _ := chatDaysPermit(ctx, chatID); ok && done[chatDaysBack] == nil {
+		// The month's key first: the permit reads the database.
+		if done[chatDaysBack] != nil {
+			return
+		}
+		if _, _, ok, _ := chatDaysPermit(ctx, chatID); ok {
 			chatDaysOffer(dayTask{chatID: chatID, date: today, kind: chatDaysMonth})
 		}
 		return
