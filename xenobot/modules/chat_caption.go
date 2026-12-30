@@ -261,6 +261,12 @@ func chatCaptionDescribe(ctx, root context.Context, client *redis.Client, task c
 		showsUpCount(&chatCaptionSameCount, "caption", "same")
 		return "", false
 	}
+	if answer.TextOnly {
+		// The picture was dropped, so whatever the model says about it is made up.
+		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
+		log.WithFields(fields).Debug("[Chat] the provider could not take the picture, so it was not described")
+		return "", false
+	}
 	desc, ok := chatprompt.ParseCaptionJSON(answer.Text)
 	if !ok || lexguard.Check(desc).Blocked {
 		showsUpCount(&chatCaptionFailedCount, "caption", "failed")

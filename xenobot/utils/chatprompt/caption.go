@@ -7,7 +7,7 @@ import (
 
 const (
 	// CaptionMaxTokens is the output cap of one picture description. Thinking counts against it.
-	CaptionMaxTokens = 500
+	CaptionMaxTokens = 1500
 	// CaptionMaxWords is the longest accepted description, in words.
 	CaptionMaxWords = 20
 	// CaptionMaxRunes is the longest accepted description, in runes.
@@ -31,11 +31,11 @@ func CaptionUser(kind string) string {
 	return "Describe " + kind + " in at most 20 words.\nReturn only {\"caption\": \"...\"}."
 }
 
-// ParseCaptionJSON strictly parses the describer's answer: one bare JSON object (markdown
-// fences are refused) whose only key is "caption", a non-blank single-line string of at
+// ParseCaptionJSON strictly parses the describer's answer: one JSON object, bare or in a markdown
+// code fence, whose only key is "caption", a non-blank single-line string of at
 // most CaptionMaxWords words and CaptionMaxRunes runes, holding no bracket.
 func ParseCaptionJSON(raw string) (string, bool) {
-	obj, ok := decodeSingleJSONObject(strings.TrimSpace(raw))
+	obj, ok := decodeSingleJSONObject(stripReactionCodeFence(raw))
 	if !ok || len(obj) != 1 {
 		return "", false
 	}

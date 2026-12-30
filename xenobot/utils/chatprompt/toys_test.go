@@ -16,6 +16,7 @@ func TestToyTokenFloors(t *testing.T) {
 	for name, got := range map[string]int{
 		"ReferendumMaxTokens": ReferendumMaxTokens, "InspectMaxTokens": InspectMaxTokens,
 		"TieBreakerMaxTokens": TieBreakerMaxTokens, "ReactionMaxTokens": ReactionMaxTokens,
+		"CaptionMaxTokens": CaptionMaxTokens,
 	} {
 		if got < 1500 {
 			t.Fatalf("%s = %d, want >= 1500 so thinking cannot use the whole budget", name, got)
