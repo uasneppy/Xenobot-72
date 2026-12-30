@@ -191,34 +191,14 @@ func (f *finder) yearWord(first, last int) (int, []int) {
 // yearsAgo reads "a year ago" just before or just after the words first to last, so that "in May two years
 // ago" is that May and not two ranges.
 func (f *finder) yearsAgo(first, last int) (int, []int) {
-	// gap reports that the words from to to may stand between a date and the words about its year.
-	gap := func(from, to int) bool {
-		if to-from > 1 {
-			return false
-		}
-		for i := from; i <= to; i++ {
-			s := f.at(i).s
-			if !beforeDate[s] && !afterDate[s] && !seasonCues[s] && !seasonSkips[s] {
-				return false
-			}
-		}
-		return true
-	}
-	for i, w := range f.words {
-		n, start := 0, i
-		switch {
-		case f.used[i] || (i >= first && i <= last):
-			continue
-		case joined[w.s] == years:
-			n = 1
-		case units[w.s] == years:
-			n, start = f.amount(i)
-		}
-		if n < 1 || n > maxAgo[years] || !f.isAgo(start, i) || f.notJustThat(start, i) {
+	for i := range f.words {
+		if f.used[i] || (i >= first && i <= last) {
 			continue
 		}
-		from, to := f.agoSpan(start, i)
-		if !(to < first && gap(to+1, first-1)) && !(from > last && gap(last+1, from-1)) {
+		n, from, to := f.yearsAgoAt(i)
+		before := to < first && f.gap(to+1, first-1)
+		after := from > last && f.gap(last+1, from-1)
+		if n == 0 || (!before && !after) {
 			continue
 		}
 		var words []int
@@ -228,6 +208,37 @@ func (f *finder) yearsAgo(first, last int) (int, []int) {
 		return -n, words
 	}
 	return 0, nil
+}
+
+// yearsAgoAt is the number of years ago said with the unit at word i, and the words from to to that say it;
+// 0 when that word says none.
+func (f *finder) yearsAgoAt(i int) (n, from, to int) {
+	s, start := f.words[i].s, i
+	switch {
+	case joined[s] == years:
+		n = 1
+	case units[s] == years:
+		n, start = f.amount(i)
+	}
+	if n < 1 || n > maxAgo[years] || !f.isAgo(start, i) || f.notJustThat(start, i) {
+		return 0, 0, 0
+	}
+	from, to = f.agoSpan(start, i)
+	return n, from, to
+}
+
+// gap reports that the words from to to may stand between a date and the words about its year.
+func (f *finder) gap(from, to int) bool {
+	if to-from > 1 {
+		return false
+	}
+	for i := from; i <= to; i++ {
+		s := f.at(i).s
+		if !beforeDate[s] && !afterDate[s] && !seasonCues[s] && !seasonSkips[s] {
+			return false
+		}
+	}
+	return true
 }
 
 // agoSpan widens the amount at the words start to end by the words that say "ago".
