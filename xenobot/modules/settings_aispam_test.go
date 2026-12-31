@@ -380,24 +380,24 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 				for _, notice := range notices {
 					label := fmt.Sprintf("%s %s %+v", code, variant.name, state)
 					for name, screen := range map[string]settingsScreen{
-						"page": renderSettingsAISpam(variant.view, state, notice),
+						"page":    renderSettingsAISpam(variant.view, state, notice),
 						"checked": renderSettingsAIChecked(variant.view, state, notice),
 					} {
-					label := label + " " + name
-					if rows := len(screen.Keyboard.InlineKeyboard); rows > 8 {
-						t.Errorf("%s has %d rows", label, rows)
-					}
-					if units := panelUTF16Len(screen.Text); units > 3800 || units == 0 {
-						t.Errorf("%s is %d UTF-16 units", label, units)
-					}
-					if screen.Omitted != 0 || strings.Contains(screen.Text, "{state}") || strings.Contains(screen.Text, "%!") {
-						t.Errorf("%s: omitted %d, text %q", label, screen.Omitted, screen.Text)
-					}
-					for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
-						if button.Text == "" || utf8.RuneCountInString(button.Text) > 40 || len(button.CallbackData) > 64 {
-							t.Errorf("%s button %+v", label, button)
+						label := label + " " + name
+						if rows := len(screen.Keyboard.InlineKeyboard); rows > 8 {
+							t.Errorf("%s has %d rows", label, rows)
 						}
-					}
+						if units := panelUTF16Len(screen.Text); units > 3800 || units == 0 {
+							t.Errorf("%s is %d UTF-16 units", label, units)
+						}
+						if screen.Omitted != 0 || strings.Contains(screen.Text, "{state}") || strings.Contains(screen.Text, "%!") {
+							t.Errorf("%s: omitted %d, text %q", label, screen.Omitted, screen.Text)
+						}
+						for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
+							if button.Text == "" || utf8.RuneCountInString(button.Text) > 40 || len(button.CallbackData) > 64 {
+								t.Errorf("%s button %+v", label, button)
+							}
+						}
 					}
 				}
 			}
