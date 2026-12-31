@@ -601,8 +601,8 @@ func TestSettingsRemembersPageFitsEveryLocale(t *testing.T) {
 // the two controls are registered with the Phase 37 toggle shape, and the page and Main row counts are
 // unchanged.
 func TestPhase38Codes(t *testing.T) {
-	if len(settingsPages) != 38 {
-		t.Errorf("registered pages = %d, want 38 (Phase 49 added lb, Phase 50 added kb)", len(settingsPages))
+	if len(settingsPages) != 39 {
+		t.Errorf("registered pages = %d, want 39 (Phase 49 added lb, Phase 50 added kb)", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 18 {
 		t.Errorf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)
