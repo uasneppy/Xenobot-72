@@ -308,7 +308,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, hist
 		Days: job.days.View, TodayNotes: job.days.Today, OlderDays: job.days.Older,
 		Summary: job.summary, Lore: job.lore, LorebookAlways: job.lorebookAlways,
 		MemoryNotes: job.memoryNotes, RecallChunks: job.recallChunks, KnowledgeChunks: job.kbChunks,
-		LorebookHits: job.lorebookHits, History: history, Quoted: job.quoted, Message: job.turn,
+		Rules: job.rules, LorebookHits: job.lorebookHits, History: history, Quoted: job.quoted, Message: job.turn,
 		Files: media.Files, ActiveFloor: job.activeFloor, MediaNotes: media.mediaNotes(job.audioSeen),
 	}
 	if len(media.Attachments) > 0 {

@@ -22,7 +22,7 @@ off in every chat until an admin turns it on.
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
-| `/aispam` | Show whether the filter is on, and exactly what is sent to the model | ✅ |
+| `/aispam` | Show whether the filter is on, and what is sent to the model | ✅ |
 | `/aispam on` | Turn the filter on for this chat | ✅ |
 | `/aispam off` | Turn the filter off for this chat | ✅ |
 | `/aispam practice` | Judge messages but delete nothing (needs a log channel) | ✅ |
@@ -225,6 +225,14 @@ For each checked message:
   chat's title.
 - The sender's few most recent messages in this chat, and how many messages they
   posted in the last hour.
+- For a reply, the text or caption of the message replied to in the same group (500 characters at most), as
+  context: it is not judged. No name, ID or username goes with it. A reply to one of the bot's own messages,
+  to another chat, or to a message that was taken back with `/aiforget` or `/forgetme` or removed by a filter
+  sends none, and neither does one the bot cannot check (no Redis).
+- With **Learn from corrections** on (the AI spam page of `/settings`, off by default), up to 3 messages this
+  group's admins called fine and 3 they called spam, cut to 300 characters, with user IDs, @names and phone
+  numbers removed. Only texts the bot still keeps are used (7 days, 90 with Help improve), never a picture
+  verdict or a text whose member used `/forgetme`. Off sends none.
 
 The sender window is kept in Redis for one hour, keyed per chat and user, and
 expires on its own. About a message that stays the filter stores nothing else, apart

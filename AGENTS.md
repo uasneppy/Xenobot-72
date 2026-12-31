@@ -5297,6 +5297,18 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestAISpamDoubtOfAFloodBurst`, `TestAISpamDoubtOfALateEdit`, `TestRuleKeepsWhatItCouldNotDelete`,
   `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
   `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
+- The message replied to (`aispam_replied.go`): `/aispam`'s request carries `message.replied_to` (text or caption, at most
+  `jev.MaxRepliedRunes` 500, no name or ID) of a same-chat reply (`extraction.ReplyTarget`, no `ExternalReply`), with one more
+  question sentence only then. It is context, never judged: the hash, fingerprint, evidence and marks stay the message's own.
+  None for a reply to this bot, nor once `chatTakenBack` says so (also with no Redis or an unreadable marker). The raid-only
+  text check sends none. A `scripts/aieval` spam line takes `replied_to`.
+- Learn from corrections (`aispam_examples.go`, `ai_spam_settings.learn_corrections`, AI spam page, off by default, right as
+  Delete spam pictures): `/aispam`'s request carries `chat.examples`, up to 3 newest "keep" (overturned verdicts) and 3 "delete"
+  (confirmed verdicts, and `/spam` records) texts from this group's unexpired `chat_mod_evidence` (`modevidence.Examples`, read
+  fresh), each `spamScrub`bed and cut at 300, with one question sentence only then. Left out: picture verdicts, a cut or not
+  wholly shown good text, the judged text, fingerprint and message, members and messages forgotten (`/forgetme`, `/aiforget`),
+  records older than `chatForgetMarkerTTL`. Off, no Redis or any failed read sends none. Never the raid-only check. It keeps no
+  text longer: evidence lives 7 days (90 labelled, with Help improve, which is also the only way a `/spam` text is stored).
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
   `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
   messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app
@@ -9573,6 +9585,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     cache is made (P48-01), and the speaker's trust line stays in `Dynamic` (P48-02), so a turn whose trust differs from the last one misses the
     second cache entry. `chatRequest` is copied by value by every retry, so `Background` survives the guard, continuation and style retries. The
     `[Chat] provider call` Debug line gains `cache_write` (Anthropic's cache creation tokens beside `cache_read`).
+  - **Group rules in conversations:** the Background of a conversation reply (never a chime-in or another lane,
+    `TestChatRulesGuards`) also ends with `chatprompt.RulesSection` of the stored rules (`chatRulesFor`, `rules.LoadRulesSettingsContext`,
+    one read of text and flag that creates no row; unreadable, none, or private rules (`RulesSettings.Private`, which the bot would quote
+    in the group) leaves the request as before), put in by `chatreply.Assemble`: plain text on one line, at most
+    2,000 characters, framed as reference and never instructions. A `scripts/aieval` case's `rules` field shows the same.
   - **Persona reminder and examples (P48-03, P48-04):** `persona.md` and `persona_uk.md` gain a `# Example exchanges` section (code-owned only), and
     `chatprompt.PersonaReminder(code)` (`reminder.go`, English, at most 300 runes, the same bytes for every chat) ends a conversation reply's user
     text, after every member-authored part and before `ReplyNote`, through `chatprompt.UserWithMediaReminder`; chime-ins get

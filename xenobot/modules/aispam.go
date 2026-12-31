@@ -128,6 +128,8 @@ type aispamTask struct {
 	user      gotgbot.User
 	threadID  int64
 	text      string
+	// replied is the message this one replies to, sent along as context (aispamRepliedTo).
+	replied aispamReplied
 	// quotedExternal is moderationView.QuotedExternal, "" for no quote from another chat.
 	quotedExternal string
 	linkDomains    []string
@@ -185,6 +187,8 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 		WarnCount:        aispamWarnCount(t.userID, t.chatID),
 
 		Text:                t.text,
+		RepliedTo:           t.repliedText(),
+		Examples:            t.examples(),
 		QuotedExternal:      t.quotedExternal,
 		LinkDomains:         t.linkDomains,
 		IsForward:           t.isForward,
@@ -292,6 +296,7 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		threadID:       threadID,
 		text:           text,
 		quotedExternal: view.QuotedExternal,
+		replied:        aispamRepliedTo(b, msg),
 		linkDomains:    domains,
 		isForward:      msg.ForwardOrigin != nil,
 		isReply:        extraction.ReplyTarget(msg) != nil,
@@ -1424,7 +1429,11 @@ var aispamWrites = struct {
 	SetPictures func(ctx context.Context, chatID int64, on bool) error
 	SetMode     func(ctx context.Context, chatID int64, mode aispam.Mode) error
 	SetImprove  func(ctx context.Context, chatID int64, on bool) error
-}{SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode, SetImprove: aispam.SetImprove}
+	SetLearn    func(ctx context.Context, chatID int64, on bool) error
+}{
+	SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode,
+	SetImprove: aispam.SetImprove, SetLearn: aispam.SetLearnCorrections,
+}
 
 // aispamSettingsRead reads a chat's two AI spam switches. A variable only so a test can make it fail.
 var aispamSettingsRead = aispam.LoadSettings
@@ -1561,6 +1570,16 @@ func applyAISpamImprove(ctx context.Context, chatID int64, on bool) aispamApplyR
 	}
 	if err != nil {
 		log.Errorf("[AISpam] failed to save the switch of chat %d: %s", chatID, escalationErrClass(err))
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+}
+
+// applyAISpamLearn turns the sending of the admins' earlier decisions on or off. It has no command
+// and judges no person's rights.
+func applyAISpamLearn(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	if err := aispamWrites.SetLearn(ctx, chatID, on); err != nil {
+		log.Errorf("[AISpam] failed to save the learning switch of chat %d: %s", chatID, escalationErrClass(err))
 		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
 	}
 	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}

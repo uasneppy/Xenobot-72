@@ -272,3 +272,36 @@ func TestSpamSamples(t *testing.T) {
 		t.Errorf("%d samples, want 120", len(examples))
 	}
 }
+
+// A line's replied_to reaches the request as the bot sends it.
+func TestSpamRepliedTo(t *testing.T) {
+	examples, err := parseExamples(strings.NewReader(
+		`{"text":"так, працює","label":"spam","language":"uk","replied_to":"Заробіток щодня, питайте"}` + "\n" +
+			`{"text":"yes it works","label":"good","language":"en"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := stateOf(examples[0]).Message; !m.IsReply || m.RepliedTo != "Заробіток щодня, питайте" {
+		t.Errorf("message = %+v", m)
+	}
+	if m := stateOf(examples[1]).Message; m.IsReply || m.RepliedTo != "" {
+		t.Errorf("a line without replied_to = %+v", m)
+	}
+}
+
+// A line's examples reach the request as the bot sends them, and only keep and delete are labels.
+func TestSpamExamples(t *testing.T) {
+	examples, err := parseExamples(strings.NewReader(
+		`{"text":"hello","label":"good","language":"en","examples":[{"text":"buy now","label":"delete"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := stateOf(examples[0]).Chat.Examples
+	if len(got) != 1 || got[0].Text != "buy now" || got[0].Label != "delete" {
+		t.Errorf("examples = %+v", got)
+	}
+	if _, err := parseExamples(strings.NewReader(
+		`{"text":"hello","label":"good","language":"en","examples":[{"text":"buy now","label":"spam"}]}`)); err == nil {
+		t.Error("an example labelled neither keep nor delete was read")
+	}
+}
