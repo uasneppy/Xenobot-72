@@ -9846,7 +9846,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (New Year 00:00, else 09:00, never over 30 minutes late) run on the ritual lane from `showsUpTickOnce`, one-shot timer for
   the exact minute. Keys: claims `rit:holiday-prep:<day>` and `rit:holiday:<day>`, prepared text `hol:<day>` (2 h) under
   `xenobot:presence:{<chat>}:`. Sources: message log (7 days), fit daily-memory points, group lore, each only while its switch
-  is on; never member notes (`/memories`), anybody forgotten or opted out; no tags, silent, not in a Staff Group, `/quiet` or
+  is on; never member notes (`/memories`), anything of or naming anybody forgotten or opted out; no tags, silent, not in a Staff Group, `/quiet` or
   lockdown. Settings: page `yo` from a row of Rituals & Digest, controls `yh` (switch; On needs Conversations and a country)
   and `yc` (country), `can_change_info`; `/features` lists it. Tests: `TestSettingsHolidays*`, `TestSettingsAuthorityHolidays`,
   `TestShowsUpHoliday*`, `TestOn`, `TestEaster`, `showsup_holiday_test.go`. No new drain, goroutine pool or handler group.

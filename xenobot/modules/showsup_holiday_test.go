@@ -15,6 +15,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 )
@@ -192,6 +193,7 @@ func TestShowsUpHoliday(t *testing.T) {
 		env.logOn()
 		env.say(7001, "Olena", "the tree is up")
 		env.say(7002, "Taras", "I brought mandarins")
+		env.say(7002, "Taras", "Olena lit the candles")
 		env.tick(-5 * time.Minute)
 		chatMarkForgotten(context.Background(), env.chatID, 7001, 0)
 		env.provider.script(chatAnswerText("Happy New Year, Taras."))
@@ -226,6 +228,37 @@ func TestShowsUpHoliday(t *testing.T) {
 		}
 		if !strings.Contains(env.asked(), "200 to 400") || strings.Contains(env.asked(), "Olena") {
 			t.Fatalf("not a plain greeting:\n%s", env.asked())
+		}
+	})
+
+	t.Run("lore switched off after the prep is not sent", func(t *testing.T) {
+		env := newHolidayEnv(t)
+		env.logOn()
+		if err := presence.SetLoreEnabled(context.Background(), env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		mreqSwap(t, &chatLoreRead, func(context.Context, int64) (grouplore.Lore, error) {
+			return grouplore.Lore{Items: []string{"the toaster is sacred"}}, nil
+		})
+		env.tick(-5 * time.Minute)
+		if err := presence.SetLoreEnabled(context.Background(), env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.tick(time.Second)
+		if len(env.provider.calls()) != 2 || strings.Contains(env.asked(), "toaster") || len(env.lines()) != 1 {
+			t.Fatalf("calls %d, lines %d:\n%s", len(env.provider.calls()), len(env.lines()), env.asked())
+		}
+	})
+
+	t.Run("a greeting written past the window is not sent", func(t *testing.T) {
+		env := newHolidayEnv(t)
+		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+			env.at(env.slot.Add(showsUpHolidayWindow))
+			return chatAnswer{Text: "Happy New Year."}, nil
+		})
+		env.tick(showsUpHolidayWindow - time.Minute)
+		if len(env.lines()) != 0 || !env.mr.Exists(showsUpRitualClaimKey(env.chatID, chatHolidayKind, "20270101")) {
+			t.Fatalf("lines %v", env.lines())
 		}
 	})
 

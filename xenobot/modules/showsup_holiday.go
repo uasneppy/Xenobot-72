@@ -78,6 +78,7 @@ type holidayText struct {
 	// Log and Points say the text was written from the message log and from the daily memory.
 	Log    bool `json:"log,omitempty"`
 	Points bool `json:"points,omitempty"`
+	Lore   bool `json:"lore,omitempty"`
 }
 
 func showsUpHolidayTextKey(chatID int64, day string) string {
@@ -209,7 +210,7 @@ func chatHolidayRun(ctx, root context.Context, client *redis.Client, task chatRi
 		return showsUpRitualGiveBack, why
 	}
 	if !prep {
-		if stored, ok := showsUpHolidayStored(ctx, client, task, conv); ok {
+		if stored, ok := showsUpHolidayStored(ctx, client, task, conv, settings); ok {
 			return showsUpHolidaySend(ctx, root, client, task, stored)
 		}
 	}
@@ -247,7 +248,9 @@ func chatHolidayAllowed(ctx context.Context, task *chatRitualTask) (chatconv.Set
 }
 
 // showsUpHolidayStored is the prepared greeting, when everything it was written from may still be used.
-func showsUpHolidayStored(ctx context.Context, client *redis.Client, task chatRitualTask, conv chatconv.Settings) (holidayText, bool) {
+func showsUpHolidayStored(ctx context.Context, client *redis.Client, task chatRitualTask, conv chatconv.Settings,
+	settings presence.Settings,
+) (holidayText, bool) {
 	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
 	raw, err := client.Get(rCtx, showsUpHolidayTextKey(task.chatID, task.day)).Result()
@@ -255,7 +258,7 @@ func showsUpHolidayStored(ctx context.Context, client *redis.Client, task chatRi
 	if err != nil || json.Unmarshal([]byte(raw), &stored) != nil || stored.Text == "" || stored.Country != task.country {
 		return holidayText{}, false
 	}
-	if stored.Log && !conv.LogEnabled {
+	if stored.Log && !conv.LogEnabled || stored.Lore && (!conv.LogEnabled || !settings.LoreEnabled) {
 		return holidayText{}, false
 	}
 	if stored.Points {
@@ -266,13 +269,43 @@ func showsUpHolidayStored(ctx context.Context, client *redis.Client, task chatRi
 	return stored, showsUpHolidayStands(ctx, client, task.chatID, stored)
 }
 
-// showsUpHolidayStands reports that nobody and nothing the text came from was taken back since it was written.
-// What cannot be read counts as taken back.
+// showsUpHolidayStands reports that the text may still be sent: nobody and nothing it came from was taken back
+// since it was written, and it neither comes from nor names anybody left out now. What cannot be read refuses it.
 func showsUpHolidayStands(ctx context.Context, client *redis.Client, chatID int64, text holidayText) bool {
 	from := daymem.Point{About: text.Users, Messages: text.Messages}
 	job := &dayJob{chatID: chatID, client: client}
 	gone, err := job.takenBack(ctx, []daymem.Point{from}, text.Made)
-	return err == nil && !gone(from)
+	if err != nil || gone(from) {
+		return false
+	}
+	k, err := showsUpHolidayKeptOut(ctx, client, chatID)
+	return err == nil && !showsUpHolidayNames(k, text.Text) &&
+		!slices.ContainsFunc(text.Users, func(id int64) bool { return showsUpHolidayLeftOut(k, id) })
+}
+
+// showsUpHolidayKeptOut is who was forgotten or opted out, with their names, as the daily memory reads it.
+func showsUpHolidayKeptOut(ctx context.Context, client *redis.Client, chatID int64) (dayKeptOut, error) {
+	ring, err := showsUpHolidayRing(ctx, client, chatID)
+	if err != nil {
+		return dayKeptOut{}, err
+	}
+	job := &dayJob{chatID: chatID, client: client, ring: ring}
+	return job.keptOut(ctx)
+}
+
+func showsUpHolidayLeftOut(k dayKeptOut, id int64) bool {
+	_, forgotten := k.forgotten[id]
+	return forgotten || k.optedOut[id]
+}
+
+// showsUpHolidayNames reports whether text names anybody left out.
+func showsUpHolidayNames(k dayKeptOut, text string) bool {
+	for id := range k.named.Candidates(text) {
+		if slices.ContainsFunc(k.names[id], func(name string) bool { return dayNamed(text, name, nil) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func showsUpHolidayStore(ctx context.Context, client *redis.Client, task chatRitualTask, text holidayText) (showsUpRitualEnd, string) {
@@ -290,9 +323,14 @@ func showsUpHolidayStore(ctx context.Context, client *redis.Client, task chatRit
 
 func showsUpHolidaySend(ctx, root context.Context, client *redis.Client, task chatRitualTask, text holidayText) (showsUpRitualEnd, string) {
 	// A removal while the text was written or waited still counts.
-	if len(text.Users)+len(text.Messages) > 0 && !showsUpHolidayStands(ctx, client, task.chatID, text) {
+	if !showsUpHolidayStands(ctx, client, task.chatID, text) {
 		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualGiveBack, "material taken back"
+	}
+	// Writing may have run past the window.
+	if _, slot, ok := holidayDue(showsUpNow(), chatClock(ctx, task.chatID), task.country); !ok || slot.Format("20060102") != task.day {
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		return showsUpRitualKeep, "too late"
 	}
 	task.about, task.from = text.Users, text.Messages
 	return chatRitualSend(ctx, root, client, task, text.Text, nil)
@@ -341,8 +379,7 @@ func showsUpHolidayRequest(ctx context.Context, client *redis.Client, task chatR
 		h.Names = append(h.Names, item.Name)
 		h.NewYear = h.NewYear || item.NewYear
 	}
-	showsUpHolidayMaterial(ctx, client, task, conv, &h, out)
-	h.Lore = showsUpRitualLore(ctx, task.chatID, conv, settings)
+	showsUpHolidayMaterial(ctx, client, task, conv, settings, &h, out)
 
 	code, language := chatLanguageName(ctx, task.chatID)
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
@@ -366,54 +403,62 @@ func showsUpHolidayRequest(ctx context.Context, client *redis.Client, task chatR
 	}
 }
 
-// showsUpHolidayMaterial fills the people, lines and points. Without the lists of who was forgotten or opted
-// out it takes nothing at all.
+// showsUpHolidayMaterial fills the people, lines, points and lore, without anything of or naming anybody
+// forgotten or opted out. When that cannot be read it takes nothing at all.
 func showsUpHolidayMaterial(ctx context.Context, client *redis.Client, task chatRitualTask, conv chatconv.Settings,
-	h *chatprompt.Holiday, out *holidayText,
+	settings presence.Settings, h *chatprompt.Holiday, out *holidayText,
 ) {
-	job := &dayJob{chatID: task.chatID, client: client}
-	forgotten, forgotErr := job.forgottenSince(ctx, time.Now().Add(-chatForgotSetTTL).Unix())
-	opted, optedErr := daymem.OptedOut(ctx, task.chatID)
-	if errors.Join(forgotErr, optedErr) != nil {
+	k, err := showsUpHolidayKeptOut(ctx, client, task.chatID)
+	if err != nil {
 		log.WithField("chat_id", task.chatID).Debug("[Chat] who is left out could not be read; the greeting is plain")
 		return
 	}
+	named := func(text string) bool { return showsUpHolidayNames(k, text) }
 	var entries []chatLogEntry
 	if conv.LogEnabled {
-		entries = showsUpHolidayLog(ctx, client, task.chatID, func(id int64) bool {
-			_, gone := forgotten[id]
-			return gone || opted[id]
-		})
+		entries = showsUpHolidayLog(ctx, client, task.chatID, func(id int64) bool { return showsUpHolidayLeftOut(k, id) })
 	}
-	people := showsUpHolidayPeopleOf(ctx, task, entries)
+	// A namesake of somebody left out is not greeted by name either.
+	people := slices.DeleteFunc(showsUpHolidayPeopleOf(ctx, task, entries), func(p showsUpHolidayPerson) bool { return named(p.name) })
 	for _, p := range people {
 		h.People = append(h.People, p.name)
 		out.Users = append(out.Users, p.id)
 	}
-	showsUpHolidayLinesOf(conv, entries, h, out)
-	showsUpHolidayPointsOf(ctx, client, task.chatID, conv, h, people, out)
+	showsUpHolidayLinesOf(conv, entries, named, h, out)
+	showsUpHolidayPointsOf(ctx, client, task.chatID, conv, named, h, people, out)
+	h.Lore = slices.DeleteFunc(showsUpRitualLore(ctx, task.chatID, conv, settings), named)
+	out.Lore = len(h.Lore) > 0
 	slices.Sort(out.Users)
 	out.Users = slices.Compact(out.Users)
 }
 
-// showsUpHolidayLog is the last week of the message log, newest first, without what may not be used.
-func showsUpHolidayLog(ctx context.Context, client *redis.Client, chatID int64, leftOut func(int64) bool) []chatLogEntry {
+// showsUpHolidayRing is the whole message log, newest first.
+func showsUpHolidayRing(ctx context.Context, client *redis.Client, chatID int64) ([]chatLogEntry, error) {
 	rCtx, cancel := context.WithTimeout(ctx, chatLogReadTimeout)
 	defer cancel()
 	raw, err := chatLogZRevRange(rCtx, client, chatID, 0, -1)
+	if err != nil {
+		return nil, err
+	}
+	ring := make([]chatLogEntry, 0, len(raw))
+	for _, item := range raw {
+		var e chatLogEntry
+		if json.Unmarshal([]byte(item), &e) == nil {
+			ring = append(ring, e)
+		}
+	}
+	return ring, nil
+}
+
+// showsUpHolidayLog is the last week of the message log, newest first, without what may not be used.
+func showsUpHolidayLog(ctx context.Context, client *redis.Client, chatID int64, leftOut func(int64) bool) []chatLogEntry {
+	ring, err := showsUpHolidayRing(ctx, client, chatID)
 	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] the message log could not be read for a greeting: %s", chatRedisErrClass(err))
 		return nil
 	}
 	cutoff := showsUpNow().Add(-showsUpDigestLookback).Unix()
-	var entries []chatLogEntry
-	for _, item := range raw {
-		var e chatLogEntry
-		if json.Unmarshal([]byte(item), &e) != nil || e.UserID <= 0 || e.At < cutoff || leftOut(e.UserID) {
-			continue
-		}
-		entries = append(entries, e)
-	}
+	entries := slices.DeleteFunc(ring, func(e chatLogEntry) bool { return e.UserID <= 0 || e.At < cutoff || leftOut(e.UserID) })
 	kept, ok := chatSummaryCheckInputMarkers(ctx, client, chatID, entries, true)
 	if !ok {
 		return nil
@@ -458,14 +503,16 @@ func showsUpHolidayPeopleOf(ctx context.Context, task chatRitualTask, entries []
 }
 
 // showsUpHolidayLinesOf adds the newest lines that fit, oldest first.
-func showsUpHolidayLinesOf(conv chatconv.Settings, entries []chatLogEntry, h *chatprompt.Holiday, out *holidayText) {
+func showsUpHolidayLinesOf(conv chatconv.Settings, entries []chatLogEntry, named func(string) bool,
+	h *chatprompt.Holiday, out *holidayText,
+) {
 	maxLines, left := showsUpHolidayLines, showsUpHolidayChars
 	if conv.Provider == chatconv.ProviderFeatherless {
 		maxLines, left = showsUpHolidayFeatherLines, showsUpHolidayFeatherChars
 	}
 	for _, e := range entries {
 		line := showsUpDigestFormatEntry(e)
-		if line == "" {
+		if line == "" || named(line) {
 			continue
 		}
 		if left -= len([]rune(line)); left < 0 || len(h.Lines) == maxLines {
@@ -483,7 +530,7 @@ func showsUpHolidayLinesOf(conv chatconv.Settings, entries []chatLogEntry, h *ch
 // whole year). None with Daily memory off, while members' messages self-destruct, or when something cannot be
 // read.
 func showsUpHolidayPointsOf(ctx context.Context, client *redis.Client, chatID int64, conv chatconv.Settings,
-	h *chatprompt.Holiday, people []showsUpHolidayPerson, out *holidayText,
+	named func(string) bool, h *chatprompt.Holiday, people []showsUpHolidayPerson, out *holidayText,
 ) {
 	days, gone, ok := showsUpHolidayDays(ctx, client, chatID, conv, h.NewYear)
 	if !ok {
@@ -497,7 +544,7 @@ func showsUpHolidayPointsOf(ctx context.Context, client *redis.Client, chatID in
 			noted = "noted in " + day.Date[:len("2006-01")] + ": "
 		}
 		for _, p := range slices.Backward(day.Points) {
-			if !p.Fit || p.Own || gone(p) || lexguard.Check(p.Text).Blocked {
+			if !p.Fit || p.Own || gone(p) || named(p.Text) || lexguard.Check(p.Text).Blocked {
 				continue
 			}
 			switch mine, room := showsUpHolidayRoom(p, people, about); {
