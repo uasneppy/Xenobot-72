@@ -38,7 +38,7 @@ const (
 
 // guardAlert is one alert about an admin of chat.
 type guardAlert struct {
-	chat    *gotgbot.Chat
+	chat *gotgbot.Chat
 	// adminID is lockdownGroupAnonymousBot for the anonymous admin account, which is never paused.
 	adminID int64
 	// member is the admin's live record; zero for the anonymous admin account.
