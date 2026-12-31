@@ -25,6 +25,7 @@ func init() {
 		settingsPageNotes:      settingsAuditNames(func() settingsListReadFunc { return settingsNotesRead }),
 		settingsPageReasons:    settingsAuditNames(func() settingsListReadFunc { return settingsReasonsRead }),
 		settingsPageReactions:  settingsAuditReactions,
+		settingsPageTrusted:    settingsAuditNames(func() settingsListReadFunc { return settingsTrustedRead }),
 		settingsPageLorebook:   settingsAuditLorebook,
 		settingsPageKnowledge:  settingsAuditKnowledge,
 		settingsPageProtection: settingsAuditProtection,

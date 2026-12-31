@@ -199,7 +199,7 @@ Locks delete a kind of message. Admins and approved members are never affected. 
 | `/locks` | Show the active locks (anyone) |
 | `/locktypes` | List every lock type (anyone) |
 
-Lock types: `all`, `messages`, `media`, `other`, `previews`, `comments`, `sticker`, `audio`, `voice`, `document`, `video`, `videonote`, `contact`, `photo`, `gif`, `url`, `bots`, `forward`, `game`, `location`, `rtl`, `anonchannel`.
+Lock types: `all`, `messages`, `media`, `other`, `previews`, `comments`, `sticker`, `audio`, `voice`, `document`, `video`, `videonote`, `contact`, `photo`, `gif`, `url`, `bots`, `forward`, `game`, `location`, `rtl`, `anonchannel`, `programs`.
 See [lock types](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/api-reference/lock-types.md).
 
 </details>

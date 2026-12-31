@@ -735,7 +735,7 @@ func TestSettingsNavigation(t *testing.T) {
 			switch pg.Key {
 			case settingsPageLorebook, settingsPageDays:
 				wantEnd = settingsActPresencePersonality + "|" + settingsActClose
-			case settingsPageKnowledge, settingsPageAISpam, settingsPageNewcomers, settingsPageAdminGuard:
+			case settingsPageKnowledge, settingsPageAISpam, settingsPageNewcomers, settingsPageAdminGuard, settingsPageTrusted:
 				wantEnd = settingsActOpen + "|" + settingsActClose
 			}
 			if got, want := lastRow(t, keyboard), wantEnd; got != want {

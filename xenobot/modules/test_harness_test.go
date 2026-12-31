@@ -392,6 +392,7 @@ func TestMain(m *testing.M) {
 		&models.ChatReport{},
 		&models.ChatReportVote{},
 		&models.ChatFilterOptions{},
+		&models.ChatTrustedLink{},
 		&models.ChatAdminGuard{},
 		&models.ChatAdminGuardPause{},
 		&models.ChatNewcomerSettings{},

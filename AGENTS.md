@@ -2410,7 +2410,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit only, so it has no timed word. The largest button of the duration screen is the 30-day preset, 47 bytes private and 43
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
-- The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 38`, `settingsMainOwnerRows == 18`)
+- The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 39`, `settingsMainOwnerRows == 18`)
   shows whether a group is protected; `Hidden` in a Staff Group and when that cannot be read. `protection.go` is the one reader:
   `protectionRead` (fresh, creates nothing), the eight `protectionParts` (AI practice is not on; the admin guard is one and is never in the recommended set, because only the owner turns it on), `protectionKnownProblems` (no Telegram
   call, so Main can show `settings_state_prot_problem`) and `protectionLiveProblems` (at most two reads of the bot's own record, in the
@@ -2566,15 +2566,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of the anonymous-admin check) and the tests that follow hold it (`settings_anonadmin_test.go`).
 - The Locks page (`settings_locks.go`, page `k`, `Order` 44, icon 🔐, `settings_page_locks`, between Antiflood and Welcome, Phase 18,
   plans 18-11 and 18-12) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's own
-  menu shows it too. It is drawn from the one table `settingsLockRows` (22 locks: the two-letter control code a button carries,
-  the kind `/lock` takes, the name key and the page, 12 on page 1 and 10 on page 2) and every control, line and cell is built
-  from it. The 22 controls are `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with `Validate` exactly `0`
+  menu shows it too. It is drawn from the one table `settingsLockRows` (23 locks: the two-letter control code a button carries,
+  the kind `/lock` takes, the name key and the page, 12 on page 1 and 11 on page 2) and every control, line and cell is built
+  from it. The 23 controls are `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with `Validate` exactly `0`
   or `1` (`settingsEditSwitchValue`) and each declares `settingsRightRestrictConnectedBot`, because `/lock` and `/unlock` ask
   `IsUserConnected(true, true)` first (an administrator and the bot as an administrator): the press needs both, the bot part
   judged first, and the refusal is the notice `connections_is_user_connected_bot_not_admin`. A press goes through
   `settingsToggleSet`, writes exactly its own lock through `applyLock` (the function the commands call, with the row's `Kind`;
   no other lock is touched) and redraws the page the lock is on, so no page field travels with a toggle. A lock with no row
-  reads Unlocked, as the watchers read it, so the page lists all 22 locks while `/locks` lists only the ones that have a row;
+  reads Unlocked, as the watchers read it, so the page lists all 23 locks while `/locks` lists only the ones that have a row;
   the two never disagree on a value. The page reads through `locks.GetChatLocksCachedContext` (the `settingsLocksRead`
   seam: the `locks_map:<chat>` key the watchers read, its error returned, no row created) and a failed read is the cannot-open
   edit and the unknown mark on Main. Main's state is `settings_state_locks_on` with the number of the table's kinds stored
@@ -2594,7 +2594,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   request in step 1): `v` is the absolute page, clamped to 1..2 (`0` is page 1 and `9` page 2). Next (`staff_panel_next`) is
   drawn only on page 1 and Prev (`staff_panel_prev`) only on page 2, each sending the absolute page, and the page line reuses
   `staff_panel_page`, so no new key was needed and no button is dead. Page 1 is the rows `{2,2,2,2,2,2,1,2}` (the private
-  menu's row limit of 8, by design) and page 2 `{2,2,2,2,2,1,2}`; Refresh (`op`) opens page 1 and a toggle redraws the page its
+  menu's row limit of 8, by design) and page 2 `{2,2,2,2,2,1,1,2}`; Refresh (`op`) opens page 1 and a toggle redraws the page its
   lock is on. A failed write (`lockSaveFailed`) redraws the stored state with the command's own `locks_lock_failed` or
   `locks_unlock_failed` naming the lock by its localized name (`NameKey`), escaped, because the locale text is the command's
   printf template and the page is HTML. A press refused with a notice (the bot is not an administrator by the cached list,
@@ -5206,7 +5206,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatDaysMoveChat`) rekeys the days, drops the old chat's plans, lines and keys, and only after a successful rekey
   turns its switch off (a write in flight that finds it off deletes what the old chat holds).
 - The Days page (`settings_days.go`, page `wm`, `OffMain`, `PrivateOnly`, `Hidden` in a Staff Group or when that cannot be told; opened
-  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 38). Actions `wn`
+  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 39). Actions `wn`
   (Daily memory, `v`), `wa` (its card), `wk` (Delete everything), `we` (`t` `n` off or `k` all): owner; `wt`, `wz`, `wp` (one point, `r`),
   `wq`, `wu`: `can_change_info`; `wl` (`v` page), `wo` (`r` row, `v` page): any admin. `wn` asks again while the stored writer is not
   `dayWriterOf` (paused, with a second row that turns it off), and the card names the days that come back. Days stored while it is off (a
@@ -5328,6 +5328,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   like a new one, with the same exemptions judged at the edit. They read `ctx.EffectiveMessage` and pass the chat to
   `chat_status.CanBotDelete` themselves, because its context lookup reads only a new message
   (`TestLockWatchersSeeEditedMessages`, `locks_edited_test.go`, through the dispatcher as `LoadLocks` registers them).
+- Trusted links (`trusted_links.go`, `xenobot/utils/trustedlink`, `chat_trusted_links`, key `trusted_links:<chat>` in
+  `skipLocal`, no backup): a message passes the `url` lock and the newcomers' No links rule only when it has a link and every
+  one is trusted (`linksTrusted`, asked after a link was found; an unreadable list or target trusts nothing). A new form of
+  link in `moderationHasLink` must be added to `moderationLinksOf`. No other lock or rule, `aispamRisky` included, asks the
+  list. A link with user information, a `tg://` link and `name.t.me` are never trusted. Page `tl` (list engine, off Main,
+  opened from the Newcomers page because Locks has no row left, so a Staff Group cannot reach it; writes need restrict).
+- The `programs` lock (`locks_programs.go`) judges a document's file name (last extension, after control and invisible
+  characters and trailing dots and spaces are removed) or MIME type, also in a poll or a rich message; archives stay.
 - Antiflood first write (D-27): on a chat with no `antiflood_settings` row, the first `/setfloodmode` (pinned for ban; a timed
   `/setfloodmode tmute 30m` and the page's timed preset alike) or `/delflood` stores `flood_limit` 5, the model's `default:5`, because the repository's `FirstOrCreate` insert leaves
   the limit at its Go zero value; an admin who only picks an action or turns message deleting on therefore also turns
@@ -7510,9 +7518,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   re-recorded). The page reads `locks.GetChatLocksCachedContext`, which already returns its error. `locks_map` is cached for
   one hour and is not in `skipLocal`: another replica can lag until the key is dropped or expires, exactly as after the
   commands.
-  `settingsLockRows` (`settings_locks.go`) is the one table of the 22 locks the Locks page is drawn from: the two-letter
+  `settingsLockRows` (`settings_locks.go`) is the one table of the 23 locks the Locks page is drawn from: the two-letter
   control code a button carries (never the lock's name, never the pager's `kg` or a core action code), the kind, the name key
-  and the page (12 on page 1, 10 on page 2). `TestSettingsLocksTableMatchesCommand` holds it equal to `/locktypes` in both
+  and the page (12 on page 1, 11 on page 2). `TestSettingsLocksTableMatchesCommand` holds it equal to `/locktypes` in both
   directions (a lock added to `lockMap` or `restrMap` needs a row, and the reverse) and `TestSettingsLocksKeysExist`
   holds every name key, the Locks words, the six Phase 18 page titles and the log category names in all 8 languages,
   because `make check-translations` cannot see table fields. The page that draws the table is the Locks page (see the settings
@@ -8505,7 +8513,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   there). The locale files now hold 464 `settings_` keys and 31 `mreq_` keys, each `settings_` key one row of the limits table
   of `xenobot/i18n/settings_locale_test.go` (Phase 19 plan 19-02 added two, `settings_state_private_only` and `settings_entries_group_note`, and plan 19-03 seven for the Blacklist page in task 1, three for its delete card in task 2 and seven for its action screen in task 3, and plan 19-04 nine for the typed add in task 1 and seven (the wait-ended note, the five part words and the no-addable-word refusal) in task 2; the typed add's tests are `TestSettingsListDoor*` (`settings_list_door_test.go`: one step, refusals, authority with the live bot classification, replaced waits, expiry, Cancel, albums, no Redis), `TestSettingsParityBlacklistAdd` and the typed column of `TestSettingsAuthorityParityBlacklist` (`settings_blacklist_test.go`); the list toolkit is `settings_list_env_test.go`: `newSettingsListEnv`, `settingsListSeedBlacklist`, `settingsListCleanup`, `settingsListOpenPrivate`, `settingsListSentinel`; plan 19-06 adds four keys, rows 11 to 14 of the UI-SPEC (the step line, the closed step-1 prompt, the blank-entry refusal and the content limits), and `withTestSettingsList(t, def)`, which installs a test-only list page over the registries by saving the entries of its key, its list table and its action codes and replacing them, restoring every one in `t.Cleanup` (never `registerSettingsPage`, which panics on a duplicate key, so a test page may reuse key `i` or `e` before or after the real page exists); the two-step engine is proved on such a page, `settingsListTestTwoStepDef` with key `i` and codes `zg zx zy za zc`, by `TestSettingsListTwoStepFlow` and `TestSettingsListTwoStepBranches` (`settings_list_twostep_test.go`: every step-1 refusal including U+3000 alone, a `Check` error, the Add gate, the `q` guard, a poll, a `Check` that now refuses, a taken and a failed `Apply`, an album, Add at step 2, expiry and `/cancel`); plan 19-07 adds the Filters page's 14 keys, rows 40 to 53 of the UI-SPEC (the page name, the list page, the Add button, both prompts, the key line, the two refusals, the delete card and the two notices; the keys are read through table fields and `settingsListExtraKeys`, so `TestSettingsListKeysExist` and the limits rows are their guard) and the tests `TestSettingsFiltersOpens`, `TestSettingsFiltersDelete` (`settings_filters_test.go`), `TestSettingsListDoorTwoStep`, `TestSettingsListDoorTwoStepRefusals` and `TestSettingsListDoorTwoStepCap` (`settings_list_door_test.go`) on the toolkit `newSettingsFiltersFlow`, `settingsFiltersOwner` (a live creator, so `can_change_info` holds) and `settingsListSeedFilters`; plan 19-09 adds the Notes page's 14 keys, rows 54 to 67 of the UI-SPEC, 11 in task 1 and the refusal, delete card and removed notice in task 2, read through table fields and `settingsListExtraKeys`, and the tests `TestSettingsNotesOpens`, `TestSettingsListDoorTwoStepNotes`, `TestSettingsNotesDelete` and `TestSettingsListDoorNotesRefusals` in `settings_notes_test.go` on `newSettingsNotesFlow`, which wraps the Filters flow, and `settingsListSeedNotes`) and each `mreq_` key one row of `memberReqLocaleLimits`. Phase 18 added 55 `settings_`
   keys (four of them, the Warnings page's, in plan 18-01 and 51 in plan 18-02: the six page names, three Main state words,
-  the Warnings, Switches, Language, Log channel and Anonymous admins lines, and the Locks intro, two state words and 22 lock
+  the Warnings, Switches, Language, Log channel and Anonymous admins lines, and the Locks intro, two state words and 23 lock
   names), each one row of `settingsLocaleLimits` (`settings_sw_ai_unavailable` also in `settingsAlertKeys`, being the alert of
   a stale On press). The page names, the log category names and the 22 lock names are read through table fields that
   `make check-translations` cannot see, so the limits table, `TestSettingsLabelLengths` (the page cells, every lock name with

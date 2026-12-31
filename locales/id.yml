@@ -587,7 +587,7 @@ locks_help_msg: "*Admin saja*:
 
   **Contoh:**
 
-  `/lock media`: ini mengunci semua pesan media di obrolan.\n\nUntuk mengubah sesuatu dengan /lock, /unlock, Anda harus pemilik grup atau admin yang boleh membatasi anggota."
+  `/lock media`: ini mengunci semua pesan media di obrolan.\n\nUntuk mengubah sesuatu dengan /lock, /unlock, Anda harus pemilik grup atau admin yang boleh membatasi anggota.\n\nKunci programs menghapus aplikasi, installer, dan skrip yang dikirim sebagai file.\n\nTautan ke situs dan chat tepercaya tetap bisa lolos: /settings → Persyaratan → Anggota baru → Tautan tepercaya."
 misc_help_msg: |
   "× /info: Dapatkan info pengguna Anda, yang dapat digunakan sebagai balasan atau dengan melewatkan
   ID Pengguna atau Nama Pengguna.
@@ -3877,6 +3877,7 @@ settings_lock_contact: "Kontak"
 settings_lock_location: "Lokasi"
 settings_lock_game: "Gim"
 settings_lock_url: "Tautan"
+settings_lock_programs: "Program"
 settings_lock_forward: "Teruskan"
 settings_lock_rtl: "Teks RTL"
 settings_lock_anonchannel: "Kiriman kanal"
@@ -5191,3 +5192,19 @@ settings_ag_unpaused: "Jeda berakhir, hitungan dimulai lagi."
 settings_ag_already: "Admin itu sudah tidak dijeda."
 settings_btn_ag: "{state} Penjaga admin"
 settings_btn_ag_unpause: "▶️ {name}"
+settings_page_trusted: "Tautan tepercaya"
+settings_btn_nc_trusted: "🔗 Tautan tepercaya"
+settings_tlk_intro: "Tautan ke situs web dan chat Telegram ini lolos dari kunci tautan dan aturan \"tanpa tautan\" untuk anggota baru. Pesan hanya lolos jika semua tautannya ada di daftar."
+settings_tlk_count: "Tepercaya: {n} dari {max}"
+settings_tlk_empty: "Belum ada yang tepercaya."
+settings_btn_tlk_add: "➕ Tambah"
+settings_tlk_wait: "Kirim situs web atau chat Telegram yang dipercaya."
+settings_tlk_wait_rules: "Satu per pesan: <code>example.com</code> atau <code>t.me/nama</code>. Situs web juga mencakup subdomainnya. Tautan undangan tidak bisa ditambahkan."
+settings_tlk_refuse_one: "Kirim satu situs atau chat per pesan."
+settings_tlk_refuse_bad: "Itu tidak bisa dipercaya. Kirim situs seperti <code>example.com</code> atau chat publik seperti <code>t.me/nama</code>."
+settings_tlk_refuse_exists: "<code>{entry}</code> sudah ada di daftar."
+settings_tlk_refuse_cap: "Daftar penuh ({max}). Hapus satu entri dulu."
+settings_tlk_saved: "Ditambahkan: {entry}"
+settings_tlk_delete_ask: "Berhenti memercayai <code>{entry}</code>?"
+settings_tlk_removed: "Dihapus: {entry}"
+settings_entries_part_trusted: "tautan tepercaya"

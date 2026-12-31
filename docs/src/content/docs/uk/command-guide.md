@@ -199,7 +199,7 @@ description: "Усі команди: псевдоніми, хто може ко�
 | `/locks` | Показати активні замки (будь-хто) |
 | `/locktypes` | Список усіх типів замків (будь-хто) |
 
-Типи замків: `all`, `messages`, `media`, `other`, `previews`, `comments`, `sticker`, `audio`, `voice`, `document`, `video`, `videonote`, `contact`, `photo`, `gif`, `url`, `bots`, `forward`, `game`, `location`, `rtl`, `anonchannel`.
+Типи замків: `all`, `messages`, `media`, `other`, `previews`, `comments`, `sticker`, `audio`, `voice`, `document`, `video`, `videonote`, `contact`, `photo`, `gif`, `url`, `bots`, `forward`, `game`, `location`, `rtl`, `anonchannel`, `programs`.
 Див. [типи замків](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/api-reference/lock-types.md).
 
 </details>

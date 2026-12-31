@@ -93,10 +93,10 @@ func TestSettingsNewcomersOpens(t *testing.T) {
 		if strings.Contains(text, "settings_del_") {
 			t.Errorf("page %q has a right line while the bot can delete", text)
 		}
-		if got := settingsNCWidths(keyboard); !slices.Equal(got, []int{2, 2, 1, 1, 1, 2}) {
+		if got := settingsNCWidths(keyboard); !slices.Equal(got, []int{2, 2, 1, 1, 1, 1, 2}) {
 			t.Errorf("rows = %v", got)
 		}
-		if fields := settingsButtonFields(t, keyboard[5][0]); fields["p"] != settingsPageMreq {
+		if fields := settingsButtonFields(t, keyboard[6][0]); fields["p"] != settingsPageMreq {
 			t.Errorf("Back goes to %q, want the Requirements page", fields["p"])
 		}
 		if slicesHasKey(settingsMainEntries(env.bot, i18n.MustNewTranslator("en"), &env.chat, true, true), settingsPageNewcomers) {
@@ -381,7 +381,7 @@ func TestSettingsNewcomersPageFitsEveryLocale(t *testing.T) {
 				if screen.Omitted != 0 || strings.Contains(screen.Text, "{") || strings.Contains(screen.Text, "%!") {
 					t.Errorf("%s: omitted %d, text %q", label, screen.Omitted, screen.Text)
 				}
-				if rows := len(screen.Keyboard.InlineKeyboard); rows != 6 {
+				if rows := len(screen.Keyboard.InlineKeyboard); rows != 7 {
 					t.Errorf("%s: %d rows", label, rows)
 				}
 				for r, row := range screen.Keyboard.InlineKeyboard {

@@ -443,7 +443,7 @@ locks_help_msg: "*केवल एडमिन*:
 
   **उदाहरण:**
 
-  `/lock media`: यह चैट में सभी मीडिया संदेशों को लॉक करता है।\n\n/lock, /unlock से कुछ बदलने के लिए आपका समूह का मालिक या सदस्यों को प्रतिबंधित कर सकने वाला एडमिन होना ज़रूरी है।"
+  `/lock media`: यह चैट में सभी मीडिया संदेशों को लॉक करता है।\n\n/lock, /unlock से कुछ बदलने के लिए आपका समूह का मालिक या सदस्यों को प्रतिबंधित कर सकने वाला एडमिन होना ज़रूरी है।\n\nprograms लॉक फ़ाइल के रूप में भेजे गए ऐप, इंस्टॉलर और स्क्रिप्ट हटाता है।\n\nभरोसेमंद वेबसाइटों और चैट के लिंक फिर भी गुज़र सकते हैं: /settings → आवश्यकताएँ → नए सदस्य → भरोसेमंद लिंक।"
 
 misc_help_msg: "× /info: अपनी उपयोगकर्ता जानकारी प्राप्त करें, जिसे रिप्लाई के रूप में या उपयोगकर्ता Id या Username पास करके उपयोग किया जा सकता है।
 
@@ -3568,6 +3568,7 @@ settings_lock_contact: "संपर्क"
 settings_lock_location: "लोकेशन"
 settings_lock_game: "गेम"
 settings_lock_url: "लिंक"
+settings_lock_programs: "प्रोग्राम"
 settings_lock_forward: "फ़ॉरवर्ड"
 settings_lock_rtl: "RTL टेक्स्ट"
 settings_lock_anonchannel: "चैनल पोस्ट"
@@ -4882,3 +4883,19 @@ settings_ag_unpaused: "रोक हट गई है और गिनती फ
 settings_ag_already: "वह एडमिन अब रोका हुआ नहीं है।"
 settings_btn_ag: "{state} एडमिन गार्ड"
 settings_btn_ag_unpause: "▶️ {name}"
+settings_page_trusted: "भरोसेमंद लिंक"
+settings_btn_nc_trusted: "🔗 भरोसेमंद लिंक"
+settings_tlk_intro: "इन वेबसाइटों और Telegram चैट के लिंक, लिंक लॉक और नए सदस्यों के \"लिंक नहीं\" नियम से गुज़र जाते हैं। संदेश तभी गुज़रता है जब उसका हर लिंक सूची में हो।"
+settings_tlk_count: "भरोसेमंद: {max} में से {n}"
+settings_tlk_empty: "अभी कुछ भी भरोसेमंद नहीं है।"
+settings_btn_tlk_add: "➕ जोड़ें"
+settings_tlk_wait: "भरोसेमंद वेबसाइट या Telegram चैट भेजें।"
+settings_tlk_wait_rules: "हर संदेश में एक: <code>example.com</code> या <code>t.me/name</code>। वेबसाइट के सबडोमेन भी शामिल हैं। आमंत्रण लिंक नहीं जोड़े जा सकते।"
+settings_tlk_refuse_one: "हर संदेश में एक ही वेबसाइट या चैट भेजें।"
+settings_tlk_refuse_bad: "इस पर भरोसा नहीं किया जा सकता। <code>example.com</code> जैसी वेबसाइट या <code>t.me/name</code> जैसी सार्वजनिक चैट भेजें।"
+settings_tlk_refuse_exists: "<code>{entry}</code> पहले से सूची में है।"
+settings_tlk_refuse_cap: "सूची भर गई है ({max})। पहले कोई प्रविष्टि हटाएँ।"
+settings_tlk_saved: "जोड़ा गया: {entry}"
+settings_tlk_delete_ask: "<code>{entry}</code> पर भरोसा बंद करें?"
+settings_tlk_removed: "हटाया गया: {entry}"
+settings_entries_part_trusted: "भरोसेमंद लिंक"
