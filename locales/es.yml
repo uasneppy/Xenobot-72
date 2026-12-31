@@ -1863,6 +1863,7 @@ aispam_data_notice: |
   • El título, la descripción, las reglas y el idioma del chat
   • El perfil del remitente: días desde que el bot lo vio por primera vez, mensajes en la última hora, número de advertencias
   • El texto o pie de foto del mensaje, los dominios a los que enlaza y si es un reenvío o una respuesta
+  • Si responde a un mensaje que no es del bot: el texto o pie de foto de ese mensaje, hasta 500 caracteres
   • De una encuesta: la pregunta, las opciones, la descripción y la explicación del cuestionario
   • Si el mensaje cita otro chat: el texto citado, sus enlaces y el título de ese chat
   • Los pocos mensajes más recientes del remitente en este chat

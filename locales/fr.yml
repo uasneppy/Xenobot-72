@@ -1738,6 +1738,7 @@ aispam_data_notice: |
   • Le titre, la description, les règles et la langue du chat
   • Le profil de l'expéditeur : jours depuis la première fois que le bot l'a vu, messages de la dernière heure, nombre d'avertissements
   • Le texte ou la légende du message, les domaines vers lesquels il renvoie, et s'il s'agit d'un transfert ou d'une réponse
+  • Pour une réponse à un message qui n'est pas du bot : le texte ou la légende de ce message, 500 caractères au plus
   • Pour un sondage : la question, les options, la description et l'explication du quiz
   • Si le message cite un autre chat : le texte cité, ses liens et le titre de ce chat
   • Les quelques messages les plus récents de l'expéditeur dans ce chat

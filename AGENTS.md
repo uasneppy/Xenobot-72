@@ -446,7 +446,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
   memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Every item of an
   album is judged until one settles it (`TestAISpamPicturesLaterAlbumItem`). While `aispamPicturesOn`, `/aispam` and the Switches page add `aispam_pictures_notice` after the data notice
-  (`aispam_data_notice` is golden-held). The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
+  (`aispam_data_notice` is golden-held, so it says nothing about pictures). The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
   alone (`noRaid`, same members, judged at the edit, nothing older than `deletionDropAge`; an edited text is ignored). An
   edited album item skips the album gate, and the picture last judged per message (`xenobot:mod:pic:{<chat>}:<msg>`, 48 h)
   is not sent again (`TestAISpamPicturesEdited`).
@@ -5369,7 +5369,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `jev.MaxRepliedRunes` 500, no name or ID) of a same-chat reply (`extraction.ReplyTarget`, no `ExternalReply`), with one more
   question sentence only then. It is context, never judged: the hash, fingerprint, evidence and marks stay the message's own.
   None for a reply to this bot, nor once `chatTakenBack` says so (also with no Redis or an unreadable marker). The raid-only
-  text check sends none. A `scripts/aieval` spam line takes `replied_to`.
+  text check sends none. A `scripts/aieval` spam line takes `replied_to`. `aispam_data_notice` discloses it (`/aispam` and
+  the Switches page show the notice); What is checked says it with `settings_as_replied`.
 - Learn from corrections (`aispam_examples.go`, `ai_spam_settings.learn_corrections`, AI spam page, off by default, right as
   Delete spam pictures): `/aispam`'s request carries `chat.examples`, up to 3 newest "keep" (overturned verdicts) and 3 "delete"
   (confirmed verdicts, and `/spam` records) texts from this group's unexpired `chat_mod_evidence` (`modevidence.Examples`, read
@@ -8279,6 +8280,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestLegacyLogCategoryRequests`'s literals and `goldenLockdownCannotLockLog` in `TestLegacyLockdownMessageRequests`
   (new text, link preview off; `nolog_settings_itself` and `nolog_settings_with_another` now post, the two all-fail cases
   no longer do; both tests pin `logNow`).
+  A seventh, dated 2026-12-31 and approved by the owner: the `/locktypes` case of `TestLegacyLockRequests`, one line for the
+  new `programs` lock. An eighth, same date, approved by the owner: the notice text inside `TestLegacyAISpamRequests`'s
+  literals, because `aispam_data_notice` now says that a reply is sent with the message it replies to.
   The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,

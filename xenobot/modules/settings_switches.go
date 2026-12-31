@@ -187,8 +187,7 @@ var settingsSwAIModes = map[aispam.Mode]struct{ sentence, word string }{
 func settingsSwAIBlock(v settingsView, s settingsSwState) []string {
 	block := []string{settingsText(v.Tr, settingsSwAIModes[s.AI].sentence)}
 	if s.AIAvailable {
-		block = append(block, strings.TrimRight(settingsText(v.Tr, "aispam_data_notice"), "\n"),
-			settingsText(v.Tr, "settings_as_replied"))
+		block = append(block, strings.TrimRight(settingsText(v.Tr, "aispam_data_notice"), "\n"))
 	} else {
 		block = append(block, "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
 	}

@@ -1891,6 +1891,7 @@ aispam_data_notice: |
   • Judul, deskripsi, aturan, dan bahasa chat
   • Profil pengirim: berapa hari sejak bot pertama kali melihatnya, jumlah pesan dalam satu jam terakhir, jumlah peringatan
   • Teks atau keterangan pesan, domain yang ditautkan, dan apakah pesan diteruskan atau balasan
+  • Untuk balasan atas pesan yang bukan dari bot: teks atau keterangan pesan itu, maksimal 500 karakter
   • Untuk polling: pertanyaan, pilihan, deskripsi, dan penjelasan kuis
   • Jika pesan mengutip chat lain: teks yang dikutip, tautannya, dan judul chat itu
   • Beberapa pesan terbaru pengirim di chat ini
