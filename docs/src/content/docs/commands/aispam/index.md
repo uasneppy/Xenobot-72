@@ -225,6 +225,10 @@ For each checked message:
   chat's title.
 - The sender's few most recent messages in this chat, and how many messages they
   posted in the last hour.
+- For a reply, the text or caption of the message replied to in the same group (500 characters at most), as
+  context: it is not judged. No name, ID or username goes with it. A reply to one of the bot's own messages,
+  to another chat, or to a message that was taken back with `/aiforget` or `/forgetme` or removed by a filter
+  sends none, and neither does one the bot cannot check (no Redis).
 
 The sender window is kept in Redis for one hour, keyed per chat and user, and
 expires on its own. About a message that stays the filter stores nothing else, apart

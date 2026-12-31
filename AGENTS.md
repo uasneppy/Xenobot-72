@@ -5275,6 +5275,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestAISpamDoubtOfAFloodBurst`, `TestAISpamDoubtOfALateEdit`, `TestRuleKeepsWhatItCouldNotDelete`,
   `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
   `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
+- The message replied to (`aispam_replied.go`): `/aispam`'s request carries `message.replied_to` (text or caption, at most
+  `jev.MaxRepliedRunes` 500, no name or ID) of a same-chat reply (`extraction.ReplyTarget`, no `ExternalReply`), with one more
+  question sentence only then. It is context, never judged: the hash, fingerprint, evidence and marks stay the message's own.
+  None for a reply to this bot, nor once `chatTakenBack` says so (also with no Redis or an unreadable marker). The raid-only
+  text check sends none. A `scripts/aieval` spam line takes `replied_to`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
   `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
   messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app

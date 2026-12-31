@@ -11,6 +11,8 @@ const (
 	MaxTitleRunes       = 200
 	MaxDescriptionRunes = 500
 	MaxRulesRunes       = 1500
+	// MaxRepliedRunes is how much of the message replied to is sent.
+	MaxRepliedRunes = 500
 
 	// LanguageEnglish is the language answer that takes the lower bar.
 	LanguageEnglish = "english"
@@ -39,6 +41,8 @@ type Facts struct {
 	FirstSeenDaysAgo, MessagesLastHour, WarnCount int
 
 	Text string
+	// RepliedTo is the text or caption of the message this one replies to in the same chat, "" for none.
+	RepliedTo string
 	// QuotedExternal is what the message quotes from another chat.
 	QuotedExternal string
 	// LinkDomains are the domains (LinkDomains) of every link of the message, one behind a word or a button
@@ -65,6 +69,7 @@ func StateOf(f Facts) State {
 		},
 		Message: MessageState{
 			Text:           MessageText(f.Text),
+			RepliedTo:      Truncate(f.RepliedTo, MaxRepliedRunes),
 			QuotedExternal: Truncate(f.QuotedExternal, MaxMessageRunes),
 			HasLink:        len(f.LinkDomains) > 0,
 			LinkDomains:    f.LinkDomains,

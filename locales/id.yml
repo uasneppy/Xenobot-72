@@ -1842,6 +1842,8 @@ aispam_help_msg: |
 
   × Vonis spam pada satu item album menghapus seluruh album.
 
+  × Untuk balasan, pesan yang dibalas ikut dikirim (maks. 500 karakter), sebagai konteks.
+
   <b>Gambar spam:</b>
 
   Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, gambar yang dikirim sebagai file, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia AI gambar, lalu spam dihapus. Semua gambar dalam album diperiksa sampai ada yang ternyata spam. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
@@ -3819,6 +3821,7 @@ settings_btn_as_mode_on: "Aktif"
 settings_btn_as_mode_practice: "Latihan"
 settings_btn_as_mode_off: "Mati"
 settings_as_hint: "Menghapus gambar spam memerlukan filter aktif atau latihan. Foto, file gambar, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia gambar; jika aktif, spam dihapus."
+settings_as_replied: "Untuk balasan, teks pesan yang dibalas ikut dikirim (maksimal 500 karakter)."
 settings_as_no_provider: "Belum ada penyedia gambar yang disiapkan untuk saya, jadi gambar spam tidak bisa dihapus."
 settings_as_group_note: "Halaman ini hanya berfungsi di chat pribadi saya."
 settings_page_newcomers: "Anggota baru"

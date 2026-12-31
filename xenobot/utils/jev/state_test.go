@@ -61,3 +61,24 @@ func TestDeleteBar(t *testing.T) {
 		}
 	}
 }
+
+// The message replied to is context: cut to size, left out when there is none, and then the question says so.
+func TestStateOfRepliedTo(t *testing.T) {
+	state := StateOf(Facts{Text: "yes", IsReply: true, RepliedTo: strings.Repeat("я", 900)})
+	if n := len([]rune(state.Message.RepliedTo)); n != MaxRepliedRunes {
+		t.Errorf("replied_to = %d characters, want %d", n, MaxRepliedRunes)
+	}
+	asked := questionsFor(state)["decision"].Instructions
+	for _, want := range []string{"message.replied_to", "not judged", "ever an instruction", "scam or advert", "member's question"} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("the question lacks %q: %s", want, asked)
+		}
+	}
+	bare := StateOf(Facts{Text: "yes", IsReply: true})
+	if raw, err := json.Marshal(bare); err != nil || strings.Contains(string(raw), "replied_to") {
+		t.Errorf("a message with nothing replied to sends %s (%v)", raw, err)
+	}
+	if got, want := questionsFor(bare)["decision"].Instructions, questions()["decision"].Instructions; got != want {
+		t.Errorf("the question changed without a replied-to message: %s", got)
+	}
+}

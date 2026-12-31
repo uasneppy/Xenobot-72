@@ -272,3 +272,19 @@ func TestSpamSamples(t *testing.T) {
 		t.Errorf("%d samples, want 120", len(examples))
 	}
 }
+
+// A line's replied_to reaches the request as the bot sends it.
+func TestSpamRepliedTo(t *testing.T) {
+	examples, err := parseExamples(strings.NewReader(
+		`{"text":"так, працює","label":"spam","language":"uk","replied_to":"Заробіток щодня, питайте"}` + "\n" +
+			`{"text":"yes it works","label":"good","language":"en"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := stateOf(examples[0]).Message; !m.IsReply || m.RepliedTo != "Заробіток щодня, питайте" {
+		t.Errorf("message = %+v", m)
+	}
+	if m := stateOf(examples[1]).Message; m.IsReply || m.RepliedTo != "" {
+		t.Errorf("a line without replied_to = %+v", m)
+	}
+}

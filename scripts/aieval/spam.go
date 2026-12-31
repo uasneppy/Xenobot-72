@@ -43,6 +43,8 @@ type example struct {
 	Links   []string `json:"links,omitempty"`
 	Quote   string   `json:"quote,omitempty"`
 	Forward bool     `json:"forward,omitempty"`
+	// RepliedTo is the text of the message this one replies to in the same group.
+	RepliedTo string `json:"replied_to,omitempty"`
 
 	line int
 }
@@ -156,6 +158,8 @@ func stateOf(ex example) jev.State {
 		QuotedExternal:   ex.Quote,
 		LinkDomains:      jev.LinkDomains(links),
 		IsForward:        ex.Forward,
+		IsReply:          ex.RepliedTo != "",
+		RepliedTo:        ex.RepliedTo,
 		HasDisguisedLetters: lookalike.LooksDisguised(
 			strings.Join(slices.Concat([]string{ex.Text, ex.Quote}, ex.Links), "\n")),
 	})

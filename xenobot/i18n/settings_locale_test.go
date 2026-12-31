@@ -387,6 +387,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_as_review_empty":       {45, 55},
 	"settings_as_improve_text":       {300, 340},
 	"settings_as_line_week":          {105, 130},
+	"settings_as_replied":            {100, 120},
 	"settings_as_practice_no_log":    {100, 125},
 	"settings_as_doubt_no_log":       {120, 145},
 	"settings_as_operator_log":       {145, 175},

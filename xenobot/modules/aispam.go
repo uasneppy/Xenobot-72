@@ -128,6 +128,8 @@ type aispamTask struct {
 	user      gotgbot.User
 	threadID  int64
 	text      string
+	// replied is the message this one replies to, sent along as context (aispamRepliedTo).
+	replied aispamReplied
 	// quotedExternal is moderationView.QuotedExternal, "" for no quote from another chat.
 	quotedExternal string
 	linkDomains    []string
@@ -185,6 +187,7 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 		WarnCount:        aispamWarnCount(t.userID, t.chatID),
 
 		Text:                t.text,
+		RepliedTo:           t.repliedText(),
 		QuotedExternal:      t.quotedExternal,
 		LinkDomains:         t.linkDomains,
 		IsForward:           t.isForward,
@@ -292,6 +295,7 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		threadID:       threadID,
 		text:           text,
 		quotedExternal: view.QuotedExternal,
+		replied:        aispamRepliedTo(b, msg),
 		linkDomains:    domains,
 		isForward:      msg.ForwardOrigin != nil,
 		isReply:        extraction.ReplyTarget(msg) != nil,

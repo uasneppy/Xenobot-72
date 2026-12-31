@@ -1799,6 +1799,8 @@ aispam_help_msg: |
 
   × Um veredito de spam num item de álbum apaga o álbum inteiro.
 
+  × Numa resposta, vai também a mensagem respondida (até 500 caracteres), como contexto.
+
   <b>Imagens spam:</b>
 
   Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, imagens enviadas como arquivo, stickers, GIFs e vídeos (um quadro), novos ou editados, de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma opção da página Recém-chegados (até 30 dias), são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum, todas as imagens são verificadas até que uma seja spam. O operador do bot precisa ter configurado esse provedor.
@@ -3778,6 +3780,7 @@ settings_btn_as_mode_on: "Sim"
 settings_btn_as_mode_practice: "Treino"
 settings_btn_as_mode_off: "Não"
 settings_as_hint: "Para apagar imagens de spam, o filtro precisa estar ativo ou em treino. Fotos, arquivos de imagem, figurinhas, GIFs e vídeos (um quadro), novos ou editados, de membros das últimas 24 horas, ou ainda novos por uma opção da página Recém-chegados (até 30 dias), vão ao provedor de imagens; se ativo, o spam é apagado."
+settings_as_replied: "Numa resposta, vai também o texto da mensagem respondida (até 500 caracteres)."
 settings_as_no_provider: "Nenhum provedor de imagens está configurado para mim, então não posso apagar imagens de spam."
 settings_as_group_note: "Esta página só funciona no meu chat privado."
 settings_page_newcomers: "Recém-chegados"

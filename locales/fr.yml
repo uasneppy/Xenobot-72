@@ -1692,9 +1692,11 @@ aispam_help_msg: |
 
   × Un verdict de spam sur un élément d'album supprime tout l'album.
 
+  × Réponse : le message visé part aussi (500 car. max).
+
   <b>Images spam :</b>
 
-  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Toutes les images d'un album sont vérifiées jusqu'à ce que l'une soit du spam. L'opérateur du bot doit avoir configuré ce fournisseur.
+  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Chaque image d'un album est vérifiée jusqu'à en trouver une en spam. Mon opérateur doit l'avoir configuré.
 
 
   <b>Commandes d'administration :</b>
@@ -1703,10 +1705,10 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le canal de logs ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un canal de logs avec la catégorie des actions automatiques activée.
 
-  × /spam : En réponse, supprime un message comme spam et retient son texte (à partir de 20 caractères) pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Sous une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou le message un bouton avec un lien.
+  × /spam : En réponse, supprime un message comme spam et retient son texte (à partir de 20 caractères) pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Admins pouvant restreindre des membres. Sous une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou le message un bouton avec un lien.
 
 
-  Le filtre est désactivé tant qu'un admin ne l'active pas, et il faut que mon opérateur ait configuré une clé d'API.
+  Le filtre est désactivé tant qu'un admin ne l'active pas, et mon opérateur doit avoir configuré une clé d'API.
 
 
   <b>Vérifier le filtre :</b>
@@ -3761,6 +3763,7 @@ settings_btn_as_mode_on: "Oui"
 settings_btn_as_mode_practice: "Essai"
 settings_btn_as_mode_off: "Non"
 settings_as_hint: "Pour supprimer les images de spam, le filtre doit être activé ou à l'essai. Photos, fichiers image, stickers, GIF et vidéos (une image d'aperçu), nouveaux ou modifiés, des membres arrivés depuis 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), vont au fournisseur d'images ; s'il est activé, le spam est supprimé."
+settings_as_replied: "Pour une réponse, le texte du message visé est envoyé aussi (500 caractères au plus)."
 settings_as_no_provider: "Aucun fournisseur d'images n'est configuré pour moi : je ne peux pas supprimer les images spam."
 settings_as_group_note: "Cette page ne fonctionne que dans mon chat privé."
 settings_page_newcomers: "Nouveaux venus"

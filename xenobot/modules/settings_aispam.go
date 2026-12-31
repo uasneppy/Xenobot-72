@@ -187,7 +187,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	body = append(body,
 		line("settings_as_line_improve", s.Improve),
 		settingsText(v.Tr, "settings_as_line_week", week),
-		"", settingsText(v.Tr, "settings_as_hint"))
+		"", settingsText(v.Tr, "settings_as_hint"), "", settingsText(v.Tr, "settings_as_replied"))
 	switch {
 	case !s.NoLog:
 		body = append(body, "", settingsText(v.Tr, "aispam_doubt_notice"))
