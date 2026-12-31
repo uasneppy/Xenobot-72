@@ -862,7 +862,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   provider call. Sent: the newest 200 rows of 30 days within 24,000 runes (practice and overturned marked) and totals counted in
   Go over at most 5,000 rows. Never sent: IDs, usernames, evidence or message texts, an anonymous admin or a staff actor; reasons
   and the question are scrubbed of handles, links and long numbers (`spamScrub`); names are labelled as in briefs
-  (`chatBriefLabels`). A change to what `/history` shows of a staff row is made here too.
+  (`chatBriefLabels`). A change to what `/history` shows of a staff row is made here too. `settings_chat_data_notice` (where the
+  owner consents) and `chat_help_msg` disclose it.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
