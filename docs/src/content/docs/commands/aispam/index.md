@@ -22,7 +22,7 @@ off in every chat until an admin turns it on.
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
-| `/aispam` | Show whether the filter is on, and exactly what is sent to the model | ✅ |
+| `/aispam` | Show whether the filter is on, and what is sent to the model | ✅ |
 | `/aispam on` | Turn the filter on for this chat | ✅ |
 | `/aispam off` | Turn the filter off for this chat | ✅ |
 | `/aispam practice` | Judge messages but delete nothing (needs a log channel) | ✅ |

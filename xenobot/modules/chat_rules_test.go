@@ -53,8 +53,18 @@ func TestChatRequestCarriesGroupRules(t *testing.T) {
 		t.Error("the rules reached more than the background")
 	}
 
-	chatSwap(t, &chatRulesRead, func(context.Context, int64) (string, error) {
-		return "No ads", errors.New("database down")
+	if err := rules.SetPrivateRules(env.chatID, true); err != nil {
+		t.Fatal(err)
+	}
+	if private := ask(); private.Background != without.Background {
+		t.Errorf("rules sent in private only reached the conversation: %q", private.Background)
+	}
+	if err := rules.SetPrivateRules(env.chatID, false); err != nil {
+		t.Fatal(err)
+	}
+
+	chatSwap(t, &chatRulesRead, func(context.Context, int64) (*models.RulesSettings, error) {
+		return &models.RulesSettings{Rules: "No ads"}, errors.New("database down")
 	})
 	if failed := ask(); failed.Background != without.Background {
 		t.Errorf("an unreadable row changed the background: %q", failed.Background)

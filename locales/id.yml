@@ -1851,7 +1851,7 @@ aispam_help_msg: |
 
   <b>Perintah admin:</b>
 
-  × /aispam: Menampilkan apakah filter aktif dan persisnya data apa yang dikirim ke model.
+  × /aispam: Menampilkan apakah filter aktif dan data apa yang dikirim ke model.
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke kanal log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu kanal log dengan kategori tindakan otomatis yang aktif.
 

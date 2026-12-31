@@ -1808,7 +1808,7 @@ aispam_help_msg: |
 
   <b>Comandos de administrador:</b>
 
-  × /aispam: Mostra se o filtro está ativo e exatamente o que é enviado ao modelo.
+  × /aispam: Mostra se o filtro está ativo e o que é enviado ao modelo.
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Ativa ou desativa o filtro neste chat, ou o testa: <code>practice</code> não apaga nada e publica no canal de logs o que teria apagado, com os botões <b>Certo</b> e <b>Não é spam</b>. É preciso um canal de logs com a categoria de ações automáticas ligada.
 
