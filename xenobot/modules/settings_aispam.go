@@ -26,8 +26,12 @@ import (
 const (
 	// settingsPageAISpam is the p value of the AI spam page.
 	settingsPageAISpam = "sp"
+	// settingsActASChecked opens What is checked, the sub-page of the pictures, voice and abuse switches.
+	settingsActASChecked = "kw"
 	// settingsASPicturesKey and settingsASNoticeKey are the t values of the two toggles.
 	settingsASPicturesKey = "d"
+	// settingsASVoiceKey is the t value of Check voice messages.
+	settingsASVoiceKey = "s"
 	// settingsASLearnKey is the t value of Learn from corrections.
 	settingsASLearnKey   = "l"
 	settingsASNoticeKey  = "n"
@@ -45,6 +49,7 @@ type settingsASState struct {
 	Mode                      aispam.Mode
 	Pictures, Notice, Improve bool
 	Learn                     bool
+	Voice, VoiceAvailable     bool
 	ImageAvailable, Available bool
 	NoNotice, NoLog           bool
 	Abuse                     bool
@@ -80,25 +85,31 @@ func init() {
 			},
 			settingsASImproveKey: {
 				Right:    settingsRightOwner,
-				Set:      settingsASControl(settingsASApplyImprove),
+				Set:      settingsASControl(settingsASApplyImprove, settingsASDraw),
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
 			settingsASPicturesKey: {
 				Right:    settingsRightRestrict,
-				Set:      settingsASControl(settingsASApplyPictures),
+				Set:      settingsASControl(settingsASApplyPictures, settingsASDrawChecked),
+				Actions:  []string{settingsActToggle},
+				Validate: settingsEditSwitchValue,
+			},
+			settingsASVoiceKey: {
+				Right:    settingsRightRestrict,
+				Set:      settingsASControl(settingsASApplyVoice, settingsASDrawChecked),
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
 			settingsASLearnKey: {
 				Right:    settingsRightRestrict,
-				Set:      settingsASControl(settingsASApplyLearn),
+				Set:      settingsASControl(settingsASApplyLearn, settingsASDraw),
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
 			settingsASAbuseKey: {
 				Right:    settingsRightRestrict,
-				Set:      settingsASControl(settingsASApplyAbuse),
+				Set:      settingsASControl(settingsASApplyAbuse, settingsASDrawChecked),
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
@@ -110,6 +121,11 @@ func init() {
 			},
 		},
 		Actions: map[string]settingsPageAction{
+			settingsActASChecked: {
+				Right:    settingsRightRestrict,
+				Validate: func(fields map[string]string) bool { return fields["c"] != "" },
+				Run:      settingsASRunChecked,
+			},
 			settingsActASReview: {
 				Fields: []string{"v"}, Right: settingsRightRestrict,
 				Validate: func(fields map[string]string) bool {
@@ -140,6 +156,8 @@ func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, er
 		Improve:        switches.Improve,
 		Learn:          switches.LearnCorrections,
 		Abuse:          switches.AbuseAlerts,
+		Voice:          switches.VoiceChecks,
+		VoiceAvailable: aispamVoiceConfigured(),
 		Available:      aispamConfigured(),
 		ImageAvailable: raidAIImageConfigured(),
 		NoNotice:       settingsASStaffGroup(chatID),
@@ -182,17 +200,26 @@ func settingsASDraw(p *settingsPress, state settingsASState, notice string) sett
 	return renderSettingsAISpam(p.view(), state, notice)
 }
 
-// renderSettingsAISpam draws the page: the state lines (no notice line or toggle in a Staff Group)
-// and last week, what the picture switch and Help improve do and what stands in the way; then the
-// mode row, the toggles, the door to the review list and Back to the Switches page. The mode row is left out when the filter
-// cannot run on this bot and is off.
-func renderSettingsAISpam(v settingsView, s settingsASState, notice string) settingsScreen {
-	line := func(key string, on bool) string {
-		return settingsText(v.Tr, key, i18n.TranslationParams{"state": settingsStateWord(v.Tr, on)})
+// settingsASDrawChecked is settingsASDraw for What is checked.
+func settingsASDrawChecked(p *settingsPress, state settingsASState, notice string) settingsScreen {
+	if state.Mode == aispam.ModeOn && state.Available {
+		p.answer("", false)
+		state.Right = settingsDelReadRight(p)
 	}
+	return renderSettingsAIChecked(p.view(), state, notice)
+}
+
+// renderSettingsAISpam draws the page: the state lines (no notice line or toggle in a Staff Group) and
+// last week, the door to What is checked, what learning and Help improve do and what stands in the way;
+// then the mode row, the toggles, the door to the review list and Back to the Switches page. The mode row
+// is left out when the filter cannot run on this bot and is off.
+func renderSettingsAISpam(v settingsView, s settingsASState, notice string) settingsScreen {
+	line := settingsASLine(v)
 	body := []string{
 		settingsText(v.Tr, "settings_as_line_mode", i18n.TranslationParams{"state": settingsText(v.Tr, settingsSwAIModes[s.Mode].word)}),
 		line("settings_as_line_pictures", s.Pictures),
+		line("settings_as_line_voice", s.Voice),
+		line("settings_as_line_abuse", s.Abuse),
 	}
 	if !s.NoNotice {
 		body = append(body, line("settings_msg_line_notice", s.Notice))
@@ -206,9 +233,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	body = append(body,
 		line("settings_as_line_improve", s.Improve),
 		line("settings_as_line_learn", s.Learn),
-		settingsText(v.Tr, "settings_as_line_week", week),
-		line("settings_as_line_abuse", s.Abuse),
-		"", settingsText(v.Tr, "settings_as_hint"), "", settingsText(v.Tr, "settings_as_replied"))
+		settingsText(v.Tr, "settings_as_line_week", week))
 	switch {
 	case !s.NoLog:
 		body = append(body, "", settingsText(v.Tr, "aispam_doubt_notice"))
@@ -216,25 +241,12 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		body = append(body, "", settingsText(v.Tr, "settings_as_doubt_no_log"))
 	}
 	body = append(body, "", settingsText(v.Tr, "settings_as_improve_text"), "", settingsText(v.Tr, "settings_as_learn_text"))
-	body = append(body, "", settingsText(v.Tr, "settings_as_abuse_text"))
-	if s.Abuse && (!s.Available || s.Mode == aispam.ModeOff || s.NoLog) {
-		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_abuse_needs"))
-	}
-	body = append(body, "", settingsText(v.Tr, "settings_as_improve_text"))
 	if s.OperatorLog {
 		body = append(body, "", settingsText(v.Tr, "settings_as_operator_log"))
 	}
-	if !s.Available {
-		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
-	}
-	if s.Right != "" {
-		body = append(body, "", s.Right)
-	}
+	body = settingsASBlockers(v, s, body)
 	if s.NoLog && s.Mode == aispam.ModePractice {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_practice_no_log"))
-	}
-	if !s.ImageAvailable {
-		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_no_provider"))
 	}
 
 	k := newSettingsKeyboard(v)
@@ -253,22 +265,79 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		}
 		k.row(row...)
 	}
-	toggle := func(control, key string, on bool) {
-		label := settingsText(v.Tr, key, i18n.TranslationParams{"state": settingsStateIcon(on)})
-		k.row(settingsToggleButton(k, settingsPageAISpam, control, label, on)...)
+	if button, ok := k.button(settingsText(v.Tr, "settings_btn_as_checked"), map[string]string{"a": settingsActASChecked}); ok {
+		k.row(button)
 	}
-	toggle(settingsASPicturesKey, "settings_btn_as_pictures", s.Pictures)
+	toggle := settingsASToggle(v, k)
 	if !s.NoNotice {
 		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
 	}
 	toggle(settingsASImproveKey, "settings_btn_as_improve", s.Improve)
 	toggle(settingsASLearnKey, "settings_btn_as_learn", s.Learn)
-	toggle(settingsASAbuseKey, "settings_btn_as_abuse", s.Abuse)
 	if button, ok := k.button(settingsText(v.Tr, "settings_btn_as_review"), map[string]string{"a": settingsActASReview, "v": "1"}); ok {
 		k.row(button)
 	}
 	k.navRowBack(false, map[string]string{"a": settingsActOpen, "p": settingsPageSwitches})
 	return k.screen(settingsCompose(v, "settings_page_aispam", body, notice, false))
+}
+
+// renderSettingsAIChecked draws What is checked: the switches about what the filter looks at, each with
+// what it sends and why it may not work, and Back to the AI spam page.
+func renderSettingsAIChecked(v settingsView, s settingsASState, notice string) settingsScreen {
+	line := settingsASLine(v)
+	body := []string{
+		line("settings_as_line_pictures", s.Pictures),
+		settingsText(v.Tr, "settings_as_hint"),
+		"", line("settings_as_line_voice", s.Voice),
+		settingsText(v.Tr, "settings_as_voice_text"),
+		"", line("settings_as_line_abuse", s.Abuse),
+		settingsText(v.Tr, "settings_as_abuse_text"),
+		"", settingsText(v.Tr, "settings_as_replied"),
+	}
+	if s.Abuse && (!s.Available || s.Mode == aispam.ModeOff || s.NoLog) {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_abuse_needs"))
+	}
+	body = settingsASBlockers(v, s, body)
+	if !s.ImageAvailable {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_no_provider"))
+	}
+	if !s.VoiceAvailable {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_no_voice_key"))
+	}
+
+	k := newSettingsKeyboard(v)
+	toggle := settingsASToggle(v, k)
+	toggle(settingsASPicturesKey, "settings_btn_as_pictures", s.Pictures)
+	toggle(settingsASVoiceKey, "settings_btn_as_voice", s.Voice)
+	toggle(settingsASAbuseKey, "settings_btn_as_abuse", s.Abuse)
+	k.navRowBack(false, map[string]string{"a": settingsActOpen, "p": settingsPageAISpam})
+	return k.screen(settingsCompose(v, "settings_as_checked_title", body, notice, false))
+}
+
+// settingsASLine words a switch's state line.
+func settingsASLine(v settingsView) func(key string, on bool) string {
+	return func(key string, on bool) string {
+		return settingsText(v.Tr, key, i18n.TranslationParams{"state": settingsStateWord(v.Tr, on)})
+	}
+}
+
+// settingsASToggle adds one switch's row.
+func settingsASToggle(v settingsView, k *settingsKeyboard) func(control, key string, on bool) {
+	return func(control, key string, on bool) {
+		label := settingsText(v.Tr, key, i18n.TranslationParams{"state": settingsStateIcon(on)})
+		k.row(settingsToggleButton(k, settingsPageAISpam, control, label, on)...)
+	}
+}
+
+// settingsASBlockers adds what stops the filter as a whole.
+func settingsASBlockers(v settingsView, s settingsASState, body []string) []string {
+	if !s.Available {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
+	}
+	if s.Right != "" {
+		body = append(body, "", s.Right)
+	}
+	return body
 }
 
 // settingsASModePress sets the mode through the functions /aispam uses. A refusal is the press's one
@@ -311,6 +380,20 @@ func settingsASModePress(p *settingsPress, value string) *settingsScreen {
 	return &screen
 }
 
+// settingsASRunChecked opens What is checked.
+func settingsASRunChecked(p *settingsPress) *settingsScreen {
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	state, err := settingsASReadState(ctx, p.group.Id)
+	if err != nil {
+		log.Warnf("[Settings] page of chat %d could not be read: %v", p.group.Id, err)
+		p.cannotOpen()
+		return nil
+	}
+	screen := settingsASDrawChecked(p, state, "")
+	return &screen
+}
+
 // settingsASApplyImprove stores Help improve the spam filter.
 func settingsASApplyImprove(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
 	result := applyAISpamImprove(ctx, p.group.Id, on)
@@ -335,6 +418,7 @@ func settingsASApplyLearn(ctx context.Context, p *settingsPress, before settings
 // anything is read: the page exists only in private.
 func settingsASControl(
 	apply func(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState],
+	draw func(p *settingsPress, state settingsASState, notice string) settingsScreen,
 ) func(*settingsPress, string) *settingsScreen {
 	return func(p *settingsPress, value string) *settingsScreen {
 		if !p.private {
@@ -346,7 +430,7 @@ func settingsASControl(
 			func(ctx context.Context, before settingsASState, on bool) settingsToggleResult[settingsASState] {
 				return apply(ctx, p, before, on)
 			},
-			func(state settingsASState, notice string) settingsScreen { return settingsASDraw(p, state, notice) })
+			func(state settingsASState, notice string) settingsScreen { return draw(p, state, notice) })
 	}
 }
 
@@ -356,7 +440,7 @@ func settingsASNoticePress(p *settingsPress, value string) *settingsScreen {
 		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
 		return nil
 	}
-	return settingsASControl(settingsASApplyNotice)(p, value)
+	return settingsASControl(settingsASApplyNotice, settingsASDraw)(p, value)
 }
 
 // settingsASApplyPictures stores the picture switch. Turning it on with no image provider is the
@@ -387,6 +471,21 @@ func settingsASApplyAbuse(ctx context.Context, p *settingsPress, before settings
 	}
 	p.answer(settingsText(p.tr, result.Key), true)
 	return settingsToggleResult[settingsASState]{State: before, Stored: true}
+}
+
+// settingsASApplyVoice stores Check voice messages. Turning it on with no Gemini key is the press's one
+// answer, the alert, and writes nothing.
+func settingsASApplyVoice(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+	result := applyAISpamVoice(ctx, p.group.Id, on)
+	switch result.Outcome {
+	case aispamApplied:
+		before.Voice = result.Enabled
+		return settingsToggleResult[settingsASState]{State: before, Stored: true}
+	case aispamNoVoiceKey:
+		p.answer(settingsText(p.tr, result.Key), true)
+		return settingsToggleResult[settingsASState]{State: before, Stored: true}
+	}
+	return settingsToggleResult[settingsASState]{Key: result.Key}
 }
 
 // settingsASApplyNotice stores the notice switch: on is the aispam message not Silent.

@@ -50,6 +50,7 @@ var settingsUsageFeatures = []struct {
 	{"settings_chat_usage_f_spam", []string{aiusage.LaneAISpam}},
 	{"settings_chat_usage_f_raid", []string{aiusage.LaneRaidText}},
 	{"settings_chat_usage_f_pictures", []string{aiusage.LaneRaidImage}},
+	{"settings_chat_usage_f_voice", []string{aiusage.LaneVoice}},
 	{"settings_chat_usage_f_names", []string{aiusage.LaneNames}},
 	{"settings_chat_usage_f_websearch", []string{aiusage.LaneWebSearch}},
 }

@@ -73,13 +73,17 @@ func aispamAbuse(ctx context.Context, task aispamTask, verdict *aispamVerdict) {
 		MessageID: task.messageID, Category: verdict.Abuse,
 		Certainty: aispamCertainty(verdict.AbuseProbability, aispamAbuseBar),
 	}
+	if task.spokenUniqueID != "" {
+		entry.Details = []logLine{{"log_l_text", "log_w_spoken"}}
+	}
 	if reply := task.replied; reply.messageID != 0 {
-		entry.Details = []logLine{{"log_l_replies_to", messageLinkValue(&task.chat, reply.messageID)}}
+		entry.Details = append(entry.Details, logLine{"log_l_replies_to", messageLinkValue(&task.chat, reply.messageID)})
 	}
 	// A text its author took back, or had forgotten, since it was sent is not kept or shown.
 	if !aispamForgotten(ctx, task) {
 		entry.Evidence = &modevidence.Evidence{
-			Text: spamCut(task.text, modevidence.MaxTextRunes), ThreadID: task.threadID,
+			// A clip's words are labelled, and its ID keeps them from being reposted or learnt from.
+			Text: spamCut(task.shownText(), modevidence.MaxTextRunes), MediaID: task.spokenUniqueID, ThreadID: task.threadID,
 			Language: aispamTruncate(task.messageLanguage, 16),
 		}
 	}
@@ -144,7 +148,12 @@ func abusePost(v logView, e modEntry, id int64) logPost {
 	add := func(key, value string) { post.Lines = append(post.Lines, logLine{key, value}) }
 	add("log_l_from", logNamed(e.TargetID, e.TargetName, e.targetUsername))
 	add("log_l_verdict", html.EscapeString(aispamVerdictWords(v.Tr, e.Category, e.Certainty)))
-	post.Lines = append(post.Lines, e.Details...)
+	for _, detail := range e.Details {
+		if strings.HasPrefix(detail.Value, "log_") {
+			detail.Value = html.EscapeString(v.word(detail.Value))
+		}
+		add(detail.Key, detail.Value)
+	}
 	if id > 0 {
 		add("log_l_record", "#"+strconv.FormatInt(id, 10))
 	}

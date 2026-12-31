@@ -1679,7 +1679,7 @@ antiflood_notes_docs: |
 aispam_help_msg: |
   <b>🤖 Filtre anti-spam par IA</b>
 
-  Un filtre optionnel : un modèle d'IA évalue les messages de ce chat et supprime ceux qu'il considère avec certitude comme du spam. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat, contact ou lettres imitées.
+  Filtre optionnel : une IA évalue les messages du chat et supprime ceux qui sont sûrement du spam. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat, contact ou lettres imitées.
 
   Le filtre ne fait que supprimer : ni avertissement, ni silence, ni réponse. Le propriétaire du groupe peut activer l'avis de spam IA sur la page « Messages » de /settings dans mon chat privé ; le groupe reçoit alors au plus un court avis par membre toutes les 5 minutes, et au plus 3 par minute.
 
@@ -1696,7 +1696,9 @@ aispam_help_msg: |
 
   <b>Images spam :</b>
 
-  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Chaque image d'un album est vérifiée jusqu'à en trouver une en spam. Mon opérateur doit l'avoir configuré.
+  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Chaque image d'un album est vérifiée jusqu'à en trouver une en spam. Requis.
+
+  <b>Vérifier la voix</b> (même page) : Google transcrit celles des nouveaux, puis le filtre juge.
 
 
   <b>Commandes d'administration :</b>
@@ -1708,7 +1710,7 @@ aispam_help_msg: |
   × /spam : En réponse, supprime un message comme spam et retient son texte (à partir de 20 caractères) pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Admins pouvant restreindre des membres. Sous une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou le message un bouton avec un lien.
 
 
-  Le filtre est désactivé tant qu'un admin ne l'active pas, et mon opérateur doit avoir configuré une clé d'API.
+  Désactivé tant qu'un admin ne l'active pas ; il faut une clé d'API de mon opérateur.
 
 
   <b>Vérifier le filtre :</b>
@@ -1729,6 +1731,7 @@ aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas co
 aispam_status_globally_disabled: "⚠️ Indisponible : l'opérateur du bot a désactivé le filtre anti-spam par IA globalement, aucun message n'est donc analysé."
 aispam_only_risky_notice: "<b>IA seulement si risque</b> est activé : les nouveaux sont vérifiés, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées."
 aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
+aispam_voice_notice: "Les messages vocaux, audios et vidéos rondes des membres arrivés depuis 24 heures ou encore nouveaux vont aussi chez Google pour être transcrits ; les mots sont jugés comme un texte."
 aispam_doubt_notice: "Quand j'ai un doute sur le message d'un nouveau membre, ou sur un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées, je le laisse dans le groupe et je demande dans le canal de logs : <b>Spam</b> ou <b>Normal</b>, 10 fois par jour au plus. Le texte de ces messages est aussi conservé 7 jours."
 aispam_data_notice: |
   <b>Ce qui est envoyé pour chaque message analysé :</b>
@@ -3751,6 +3754,7 @@ settings_sw_ai_unavailable: "Le filtre anti-spam par IA n'est pas disponible sur
 settings_page_aispam: "Spam IA"
 settings_btn_sw_aipage: "Spam IA : {state}"
 settings_as_line_pictures: "Supprimer les images spam : {state}"
+settings_as_line_voice: "Vérifier les messages vocaux : {state}"
 settings_as_practice_needs_log: "L'entraînement demande un canal de logs avec la catégorie des actions automatiques activée."
 settings_as_practice_no_log: "L'entraînement ne vérifie rien : liez un canal de logs et activez sa catégorie des actions automatiques."
 settings_as_doubt_no_log: "Liez un canal de logs et activez sa catégorie des actions automatiques : j'y poserai la question pour les messages douteux."
@@ -3763,8 +3767,10 @@ settings_as_line_learn: "Apprendre des corrections : {state}"
 settings_as_line_abuse: "Alertes d’abus : {state}"
 settings_as_line_mode: "Mode : {state}"
 settings_btn_as_pictures: "{state} Supprimer images spam"
+settings_btn_as_voice: "{state} Vérifier la voix"
 settings_btn_as_improve: "{state} Améliorer"
 settings_btn_as_learn: "{state} Apprendre"
+settings_btn_as_checked: "🔍 Ce qui est vérifié"
 settings_btn_as_review: "🔎 Voir les décisions"
 settings_btn_as_abuse: "{state} Alertes d’abus"
 settings_page_as_review: "Décisions de l'IA"
@@ -3773,11 +3779,14 @@ settings_as_review_empty: "Le filtre n'a encore rien décidé ici."
 settings_btn_as_mode_on: "Oui"
 settings_btn_as_mode_practice: "Essai"
 settings_btn_as_mode_off: "Non"
+settings_as_checked_title: "Ce qui est vérifié"
 settings_as_hint: "Pour supprimer les images de spam, le filtre doit être activé ou à l'essai. Photos, fichiers image, stickers, GIF et vidéos (une image d'aperçu), nouveaux ou modifiés, des membres arrivés depuis 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), vont au fournisseur d'images ; s'il est activé, le spam est supprimé."
 settings_as_replied: "Pour une réponse, le texte du message visé est envoyé aussi (500 caractères au plus)."
+settings_as_voice_text: "<b>Messages vocaux</b> : ceux des nouveaux vont chez Google pour être transcrits, puis au fournisseur d'IA du filtre. Au-delà de 60 secondes ou 5 Mio, pas de vérification."
 settings_as_no_provider: "Aucun fournisseur d'images n'est configuré pour moi : je ne peux pas supprimer les images spam."
 settings_as_abuse_text: "<b>Alertes d’abus</b> : à la vérification, je demande aussi si le message menace ou harcèle une personne. Je le signale au canal de logs, sans rien supprimer ni punir. Texte gardé 7 jours. Ni les admins, ni les approuvés, ni les messages ignorés par le filtre."
 settings_as_abuse_needs: "Il faut le filtre activé ou en essai et un canal de logs avec la catégorie des actions automatiques."
+settings_as_no_voice_key: "Aucune clé Gemini n'est configurée : je ne peux pas vérifier les messages vocaux."
 settings_as_group_note: "Cette page ne fonctionne que dans mon chat privé."
 settings_page_newcomers: "Nouveaux venus"
 settings_btn_mreq_newcomers: "🌱 Nouveaux venus"
@@ -3892,6 +3901,7 @@ settings_chat_usage_f_recall: "Mémoire à long terme et connaissances"
 settings_chat_usage_f_spam: "Spam IA"
 settings_chat_usage_f_raid: "Verrouillage : spam par IA"
 settings_chat_usage_f_pictures: "Contrôle des images"
+settings_chat_usage_f_voice: "Vérification vocale"
 settings_chat_usage_f_names: "Exigences : nom spam (IA)"
 settings_btn_chat_admins_only: "Admins seuls"
 settings_btn_chat_owner_only: "Proprio seul"
@@ -4855,6 +4865,7 @@ log_w_staff: "Via le groupe Staff"
 log_w_self: "Par sa propre commande"
 log_w_undoes: "Annule {action}"
 log_w_newc_links: "liens"
+log_w_spoken: "transcription d'un message vocal, audio ou vidéo ronde"
 log_w_newc_forwards: "transferts"
 log_w_newc_media: "médias"
 log_w_newc_mentions: "mentions"

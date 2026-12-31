@@ -27,12 +27,13 @@ const (
 	LaneDays         = "days"
 	LanePlan         = "plan"
 	LaneWebSearch    = "websearch"
+	LaneVoice        = "voice"
 )
 
 // Lanes lists every lane, in the order the Usage screen shows them.
 var Lanes = []string{
 	LaneConversation, LaneBrief, LaneModlog, LaneReaction, LaneInspect, LaneReferendum, LaneTiebreak, LaneChime,
 	LaneFollowup, LaneTranslate, LaneRitual, LaneDigest, LaneMemory, LaneSummary, LaneLore,
-	LaneCaption, LaneEmbed, LaneAISpam, LaneRaidText, LaneRaidImage, LaneNames, LaneDays, LanePlan,
+	LaneCaption, LaneEmbed, LaneAISpam, LaneRaidText, LaneRaidImage, LaneNames, LaneDays, LanePlan, LaneVoice,
 	LaneWebSearch,
 }

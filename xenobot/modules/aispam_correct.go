@@ -165,16 +165,25 @@ func spamShownWhole(block string) bool {
 	return utf16Units(html.EscapeString(memberReqStripBidi(block))) <= spamBlockUnits
 }
 
+// shownText is the judged text as an admin is shown it: a picture's labelled "[photo]", a clip's words
+// labelled "[transcript]" after its caption.
+func (t aispamTask) shownText() string {
+	switch {
+	case t.pictureID != "":
+		return joinNonEmpty("[photo]", t.text)
+	case t.spokenUniqueID != "":
+		return joinNonEmpty(t.caption, aispamTranscriptMark+" "+strings.TrimSpace(strings.TrimPrefix(t.text, t.caption)))
+	}
+	return t.text
+}
+
 // aispamEvidence is what is kept of a deleted message: the text (for a picture "[photo]" and the
 // caption), what it quoted from another chat, marked with ">", and the judged lines with a word none
 // of that shows. A message that cannot be shown whole keeps no fingerprint, so nobody can clear what
 // they did not see, and neither does a picture verdict, which judged the picture and not those words.
 // One deleted for the group's own mark keeps it all the same: Not spam then only takes that mark away.
 func aispamEvidence(task aispamTask) *modevidence.Evidence {
-	text := task.text
-	if task.pictureID != "" {
-		text = joinNonEmpty("[photo]", text)
-	}
+	text := task.shownText()
 	if task.quotedExternal != "" {
 		text = joinNonEmpty(text, "> "+strings.ReplaceAll(task.quotedExternal, "\n", "\n> "))
 	}
@@ -197,7 +206,9 @@ func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	links := strings.Join(hidden, "\n")
 
 	evidence := &modevidence.Evidence{
-		Text: text, Links: links, MediaID: task.pictureID, ThreadID: task.threadID,
+		// A clip's ID too: what was said is never posted again as the member's text, nor kept to improve
+		// the filter.
+		Text: text, Links: links, MediaID: cmp.Or(task.pictureID, task.spokenUniqueID), ThreadID: task.threadID,
 		Language: aispamTruncate(task.messageLanguage, 16), Fingerprint: task.fingerprint,
 	}
 	if task.pictureID != "" {

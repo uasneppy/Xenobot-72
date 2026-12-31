@@ -148,7 +148,7 @@ these texts. Turning the switch off deletes them at once.
 
 ## Abuse Alerts
 
-**Abuse alerts**, on the AI spam page, is off by default. It needs the filter on or in practice and a log channel
+**Abuse alerts**, under **What is checked** on the AI spam page, is off by default. It needs the filter on or in practice and a log channel
 that takes automatic actions; turning it on without them is refused, and while they are missing nothing is asked.
 With it on, the request the filter already makes also asks whether the message harasses (insults, humiliation,
 hounding) or threatens (violence, exposure or other harm) a particular person. Swearing with no target, jokes among
@@ -156,7 +156,7 @@ friends, arguing, criticism and quoting or reporting somebody else's abuse do no
 
 When the model is at least 0.85 sure and the message is not deleted as spam (in practice mode both may be told), the
 bot posts to the log channel: who wrote it, the kind and how sure in words, the text (kept 7 days), a link to the
-message and to the message it replies to. It deletes, punishes and says nothing itself. One alert per message or
+message and to the message it replies to. What was said in a voice message is shown as a transcript. It deletes, punishes and says nothing itself. One alert per message or
 album, at most one per member every 10 minutes and 10 per group a day; without Redis none. Alerts are never folded into the
 per-minute summary of automatic posts.
 
@@ -176,7 +176,7 @@ whole album.
 
 ## Spam Pictures
 
-**Delete spam pictures**, on the AI spam page of `/settings` in the bot's private
+**Delete spam pictures**, under **What is checked** on the AI spam page of `/settings` in the bot's private
 chat, is off by default and works only while the filter is on and the bot owner
 has configured an image AI provider (see below). With it on, photos, image
 files sent as documents, stickers, GIFs and videos (one preview frame), new or
@@ -185,6 +185,31 @@ setting on the Newcomers page (up to 30 days), are sent to that provider
 without names or the caption, and a picture it rates as spam at 0.90 or higher (or
 the group's own image bar, when higher) is deleted. Every picture of
 an album is checked until one is spam; the whole album is then deleted. `/aispam` says that pictures are sent while this is on.
+
+## Voice Messages
+
+**Check voice messages**, under **What is checked** on the AI spam page of `/settings` in the bot's private
+chat, is off by default. It works only while the filter is on or in practice and the
+bot owner has set `GEMINI_API_KEY`. It covers the same members as **Delete spam
+pictures**, with the same exceptions: voice messages, audio files (also sent as
+files) and round video messages of members who joined in the last 24 hours, or who
+are still new by a setting on the Newcomers page.
+
+Such a clip goes to Google to be written down (a round video at the lowest media
+resolution), and the words, with the caption, then go to the AI spam filter's
+provider and are judged like a text: the same confidence bars, marked texts,
+corrections, practice, questions and log posts. The post and the decision's page
+show the words marked `[transcript]`. A message removed for what was said cannot be
+reposted, and its transcript is not used by **Help improve** or **Learn from
+corrections**.
+
+A clip over 60 seconds or 5 MiB, or whose length cannot be read, is not checked. So
+are clips over the limits of 5 an hour per member, 30 per group and 200 for all
+groups, while two other clips are being checked, or while Google keeps failing.
+A caption is then judged alone, as before. A transcript is kept for an hour so the
+same file is written down once, and as long as a decision's text otherwise; it never
+enters the message log, recall or the daily memory, and it is not copied to the bot
+owner's private log.
 
 ## The AI Spam Notice
 

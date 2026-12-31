@@ -68,7 +68,7 @@ func TestSettingsAISpamOpens(t *testing.T) {
 		}
 		env.pressRaw(settingsPrivateChat(owner), owner, msgID, row.CallbackData)
 		text, page := env.lastEdit(owner.Id, msgID)
-		for _, key := range []string{"settings_as_line_mode", "settings_as_line_pictures", "settings_msg_line_notice", "settings_as_hint"} {
+		for _, key := range []string{"settings_as_line_mode", "settings_as_line_pictures", "settings_msg_line_notice"} {
 			if !strings.Contains(text, staffMarker(key)) {
 				t.Errorf("page %q lacks %s", text, key)
 			}
@@ -78,11 +78,29 @@ func TestSettingsAISpamOpens(t *testing.T) {
 				t.Errorf("page %q lacks %s", text, key)
 			}
 		}
-		if len(page) != 8 || len(page[0]) != 3 || len(page[1]) != 1 || len(page[6]) != 1 {
-			t.Errorf("keyboard = %+v, want the mode row, five toggle rows, the review list and the navigation row", page)
+		if len(page) != 7 || len(page[0]) != 3 || len(page[1]) != 1 || len(page[5]) != 1 {
+			t.Errorf("keyboard = %+v, want the mode row, What is checked, three toggle rows, the review list and the navigation row", page)
 		}
 		if settingsAS := settingsMainEntries(env.bot, i18n.MustNewTranslator("en"), &env.chat, true, true); slicesHasKey(settingsAS, settingsPageAISpam) {
 			t.Error("the AI spam page is on Main")
+		}
+
+		// The switches about what is checked are on their own screen, each with its disclosure.
+		button, ok := settingsButtonByMarker(page, "settings_btn_as_checked")
+		if !ok {
+			t.Fatalf("no What is checked button: %+v", page)
+		}
+		env.pressRaw(settingsPrivateChat(owner), owner, msgID, button.CallbackData)
+		text, checked := env.lastEdit(owner.Id, msgID)
+		for _, key := range []string{
+			"settings_as_checked_title", "settings_as_hint", "settings_as_voice_text", "settings_as_abuse_text", "settings_as_replied",
+		} {
+			if !strings.Contains(text, staffMarker(key)) {
+				t.Errorf("What is checked %q lacks %s", text, key)
+			}
+		}
+		if len(checked) != 4 {
+			t.Errorf("What is checked keyboard = %+v, want three switches and the navigation row", checked)
 		}
 	})
 
@@ -229,6 +247,24 @@ func TestSettingsAuthorityAISpam(t *testing.T) {
 		}
 	})
 
+	t.Run("What is checked and its switches need the same right", func(t *testing.T) {
+		env := newSettingsASEnv(t)
+		member := gotgbot.User{Id: uniqueLinkOwnerID() + 47, FirstName: "Plain"}
+		env.fake.setMember(env.chat.Id, member.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+		settingsASPress(env, member, "a", settingsActASChecked)
+		wantAlert(t, env, "settings_not_admin")
+		for _, control := range []string{settingsASVoiceKey, settingsASAbuseKey} {
+			press(env, member, control)
+			wantAlert(t, env, "settings_not_admin")
+		}
+		env.fake.setMember(env.chat.Id, env.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator})
+		settingsASPress(env, env.admin, "a", settingsActASChecked)
+		wantAlert(t, env, "settings_no_restrict")
+		if s, _ := settingsASStored(t, env.chat.Id); s.VoiceChecks || s.AbuseAlerts {
+			t.Errorf("a refused press wrote %+v", s)
+		}
+	})
+
 	t.Run("the mode needs what /aispam needs", func(t *testing.T) {
 		env := newSettingsASEnv(t)
 		env.fake.setMember(env.chat.Id, env.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
@@ -269,7 +305,7 @@ func TestSettingsAISpamStaffGroup(t *testing.T) {
 			mreqSwap(t, &settingsASStaffLookup, lookup)
 			settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
 			text, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
-			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 7 {
+			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 6 {
 				t.Errorf("page = %q %+v, want no notice line or toggle", text, keyboard)
 			}
 			settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASNoticeKey, "v", "1")
@@ -295,6 +331,12 @@ func TestSettingsAISpamForged(t *testing.T) {
 		{"an unknown control", []string{"a", "tg", "p", settingsPageAISpam, "t", "x", "v", "1"}, false},
 		{"the mode from a group menu", []string{"a", "st", "p", settingsPageAISpam, "t", settingsASModeKey, "v", "2"}, true},
 		{"Help improve from a group menu", []string{"a", "tg", "p", settingsPageAISpam, "t", settingsASImproveKey, "v", "1"}, true},
+		{"What is checked from a group menu", []string{"a", settingsActASChecked}, true},
+		{"What is checked with a value", []string{"a", settingsActASChecked, "v", "1"}, false},
+		{"voice from a group menu", []string{"a", "tg", "p", settingsPageAISpam, "t", settingsASVoiceKey, "v", "1"}, true},
+		{"abuse alerts from a group menu", []string{"a", "tg", "p", settingsPageAISpam, "t", settingsASAbuseKey, "v", "1"}, true},
+		{"learning from a group menu", []string{"a", "tg", "p", settingsPageAISpam, "t", settingsASLearnKey, "v", "1"}, true},
+		{"voice with st", []string{"a", "st", "p", settingsPageAISpam, "t", settingsASVoiceKey, "v", "1"}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -313,7 +355,7 @@ func TestSettingsAISpamForged(t *testing.T) {
 			if env.answerCount() != before.answers+1 {
 				t.Error("want exactly one answer")
 			}
-			if s, notice := settingsASStored(t, env.chat.Id); s.DeleteImages || s.Improve || s.Mode() != aispam.ModeOff || notice {
+			if s, notice := settingsASStored(t, env.chat.Id); s.DeleteImages || s.VoiceChecks || s.AbuseAlerts || s.LearnCorrections || s.Improve || s.Mode() != aispam.ModeOff || notice {
 				t.Errorf("a forged press wrote %+v %v", s, notice)
 			}
 		})
@@ -331,13 +373,20 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 				state := settingsASState{
 					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0, Learn: i&64 != 0, OperatorLog: true,
 					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&4 != 0, NoNotice: i&16 != 0,
-					Abuse: i&32 != 0,
+					Abuse: i&32 != 0, Voice: i&1 != 0, VoiceAvailable: i&8 != 0,
 					Right: "🚫 " + settingsText(tr, "settings_del_no_right"),
 					Week:  modrecords.AISpamCounts{Found: 99999, Right: 99999, Wrong: 99999, Open: 99999},
 				}
 				for _, notice := range notices {
 					label := fmt.Sprintf("%s %s %+v", code, variant.name, state)
-					screen := renderSettingsAISpam(variant.view, state, notice)
+					for name, screen := range map[string]settingsScreen{
+						"page": renderSettingsAISpam(variant.view, state, notice),
+						"checked": renderSettingsAIChecked(variant.view, state, notice),
+					} {
+					label := label + " " + name
+					if rows := len(screen.Keyboard.InlineKeyboard); rows > 8 {
+						t.Errorf("%s has %d rows", label, rows)
+					}
 					if units := panelUTF16Len(screen.Text); units > 3800 || units == 0 {
 						t.Errorf("%s is %d UTF-16 units", label, units)
 					}
@@ -348,6 +397,7 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 						if button.Text == "" || utf8.RuneCountInString(button.Text) > 40 || len(button.CallbackData) > 64 {
 							t.Errorf("%s button %+v", label, button)
 						}
+					}
 					}
 				}
 			}

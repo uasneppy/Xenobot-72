@@ -639,7 +639,7 @@ func TestSettingsAISpamAbuseSwitch(t *testing.T) {
 	if err := aispam.SetMode(context.Background(), env.chat.Id, aispam.ModeOff); err != nil {
 		t.Fatal(err)
 	}
-	settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+	settingsASPress(env, owner, "a", settingsActASChecked)
 	if text, _ := env.lastEdit(owner.Id, settingsASMsgID); !strings.Contains(text, staffMarker("settings_as_abuse_needs")) {
 		t.Errorf("page with the filter off = %q", text)
 	}

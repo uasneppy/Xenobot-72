@@ -237,6 +237,11 @@ scrubbed from logs. Anthropic conversations use `ANTHROPIC_API_KEY`, and
 Featherless AI conversations use `FEATHERLESS_API_KEY` together with
 `CHAT_FEATHERLESS_MODEL`.
 
+It also serves the AI spam filter's **Check voice messages** switch: voice
+messages, audio files and round videos of new members are sent to Google to be
+written down (model `CHAT_GEMINI_MODEL`), then judged by the filter's provider.
+Unset, the switch cannot be turned on.
+
 | Property | Value |
 |----------|-------|
 | **Type** | `string` |
