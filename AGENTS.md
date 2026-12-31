@@ -858,6 +858,33 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `modForgetDeleted` knows a sender from the replied message or the message log (`chatForgetModerated` returns whom the log
   names), so after a purge the clean-up button may still count a message of anybody else; a message Telegram kept in the
   group stays in the list for that button and in what the AI keeps (`TestDeletingCommandsForget`, `TestDeletedByAnAdmin`).
+- `/modlog <question>` (`chat_modlog.go`, `chatprompt/modlog.go`): an admin asks `chat_mod_records` in plain words; it only reads.
+  Authority is `/judge`'s (live `requireLockdownAuthority(false)`, anonymous re-entry), `Disableable`, checks its own name; gate:
+  a configured server, the owner's Conversations switch (`chat_off_hint`), Redis, the AI audience. It runs as a `chatBriefModlog`
+  job on the brief queue and worker (no new drain, goroutine or handler group), with its own 20 s cooldown
+  `xenobot:chat:modlog:cd:{<chat>}:<user>`, budgets `modlog:b` (6 per admin, 20 per group, 200 in all), usage lane `modlog` and
+  the briefs' breaker, filters and word guard (whose retry can be a second call). The answer goes only to the asker's private
+  chat through `chatDeliverPrivate`, in the asker's language around it, the group gets `brief_modlog_note`; no records means no
+  provider call. Sent: the newest 200 rows of 30 days within 24,000 runes (practice and overturned marked) and totals counted in
+  Go over at most 5,000 rows. Never sent: IDs, usernames, evidence or message texts, an anonymous admin or a staff actor; reasons
+  and the question are scrubbed of handles, links and long numbers (`spamScrub`); names are labelled as in briefs
+  (`chatBriefLabels`). A change to what `/history` shows of a staff row is made here too. `settings_chat_data_notice` (where the
+  owner consents) and `chat_help_msg` disclose it. An admin the admin guard paused gets no answer (`TestModlogPausedAdmin`); a new
+  `modrecords` source needs a word in `chatModlogSources` (`TestModlogSourcesHaveWords`).
+- Web search in conversations (`chat_search.go`, `claude/websearch.go`): the owner's **Web search** switch
+  (`chat_conversations.web_search_enabled`, off by default, masked by `CHAT_ALLOWED_GROUPS`, in no backup), on the Access & trust
+  sub-page (control `ws`; On draws a card whose Yes is `qw`; Off is one tap; refused for a provider without the tool). Only the
+  first provider call of an addressed conversation reply carries the tool (`chatSearchAnswer`, never an active-floor turn): no
+  other lane, continuation or retry, and a retry whose text is used drops the sources. Anthropic only, the basic
+  `web_search_20250305` (`max_uses` 2, a `pause_turn` resumed at most twice inside one timeout). Google stays unavailable: the
+  Gemini API terms require its Search Suggestions widget beside the unmodified answer, which Telegram cannot show; Featherless has
+  no tool. Budgets `web:b` an hour (3 per member and group, 15 per group, 100 in all) count answers that searched (an answer that
+  searched nothing, or a request refused with an HTTP error, gives its unit back); spent, the request is byte for byte the one
+  without the tool. A request with the tool that fails or whose searches all fail is made once without it and is no breaker
+  failure; the search call ends early enough to leave that call 20 s. The sources line (up to 3 site names, `text_link` entities
+  built in Go from the API's citations: https, plain public host not Telegram's own (`t.me`, `telegram.me`, `telegram.dog`
+  and subdomains, so a result cannot advertise a channel), no port or credentials) is on the sent message only, never in
+  the transcript. Usage counts searches as their own lane `websearch`, outside the calls total.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

@@ -44,6 +44,14 @@ var chatBriefLocaleLimits = map[string]chatBriefLimit{
 	"brief_header_short_pm": {60, 80},
 	"brief_header_long_pm":  {60, 80},
 	"brief_note_pm":         {80, 120},
+	// /modlog: its usage, the header and lines of its private answer and its group lines.
+	"brief_modlog_usage":   {200, 280},
+	"brief_modlog_header":  {60, 80},
+	"brief_modlog_note":    {80, 120},
+	"brief_modlog_blocked": {140, 200},
+	"brief_modlog_empty":   {80, 120},
+	"brief_modlog_notice":  {160, 220},
+	"brief_modlog_omitted": {80, 120},
 	"brief_pm_blocked":      {140, 200},
 	"judge_usage":           {200, 280},
 	"judge_header":          {60, 80},
@@ -169,7 +177,7 @@ func TestChatHelpFitsOneMessage(t *testing.T) {
 		if total := lockdownHelpLength(help); total > lockdownHelpTelegramLimit {
 			t.Errorf("%s: chat_help_msg is %d UTF-16 units, over Telegram's %d", lang, total, lockdownHelpTelegramLimit)
 		}
-		for _, want := range []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/settings", "/memories", "1000", "<code>group</code>", "<code>pm</code>", "<code>staff</code>"} {
+		for _, want := range []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/modlog", "/settings", "/memories", "1000", "<code>group</code>", "<code>pm</code>", "<code>staff</code>"} {
 			if !strings.Contains(help, want) {
 				t.Errorf("%s: chat_help_msg does not name %s", lang, want)
 			}

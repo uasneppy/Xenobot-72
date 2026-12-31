@@ -9,6 +9,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
 // The hourly budgets of a paid AI lane, as every lane takes them. Anyone can add the bot to groups of
@@ -37,6 +38,8 @@ type aiLaneBudget struct {
 	// moderation lane needs one: without it a spammer empties their budget in a group of their own first
 	// and is then judged nowhere.
 	accountFloor int64
+	// taken, when set, collects the counters a reservation added to, for aiBudgetRefund.
+	taken *[]string
 }
 
 func (l aiLaneBudget) accountLimit() int64 { return l.userLimit * aiAccountFactor }
@@ -85,26 +88,26 @@ func aiBudgetReserve(client *redis.Client, chatID int64, lane aiLaneBudget) (aiB
 	var own int64
 	if lane.userKey != "" {
 		var err error
-		if own, err = raidAIBudgetCount(client, lane.userKey); err != nil || own > lane.userLimit {
+		if own, err = lane.count(client, lane.userKey); err != nil || own > lane.userLimit {
 			return aiBudgetMember, err
 		}
 	}
 	if lane.accountKey != "" {
-		total, err := raidAIBudgetCount(client, lane.accountKey)
+		total, err := lane.count(client, lane.accountKey)
 		if err != nil || (total > lane.accountLimit() && own > lane.accountFloor) {
 			return aiBudgetMember, err
 		}
 	}
-	used, err := raidAIBudgetCount(client, lane.chatKey)
+	used, err := lane.count(client, lane.chatKey)
 	if err != nil || used > lane.chatLimit {
 		return aiBudgetGroup, err
 	}
 	if used > lane.lightLimit() || aiGroupIsNew(chatID) {
-		if pooled, err := raidAIBudgetCount(client, lane.poolKey); err != nil || pooled > lane.poolLimit() {
+		if pooled, err := lane.count(client, lane.poolKey); err != nil || pooled > lane.poolLimit() {
 			return aiBudgetGroup, err
 		}
 	}
-	all, err := raidAIBudgetCount(client, lane.globalKey)
+	all, err := lane.count(client, lane.globalKey)
 	if err != nil || all > lane.globalLimit {
 		if all == lane.globalLimit+1 {
 			log.Warnf("[AI] the hourly budget of all groups is used up (%s): no group gets this check until the next UTC hour", lane.globalKey)
@@ -112,4 +115,29 @@ func aiBudgetReserve(client *redis.Client, chatID int64, lane aiLaneBudget) (aiB
 		return aiBudgetGroup, err
 	}
 	return aiBudgetTaken, nil
+}
+
+// count adds one to the lane's counter and notes it in taken.
+func (l aiLaneBudget) count(client *redis.Client, key string) (int64, error) {
+	n, err := raidAIBudgetCount(client, key)
+	if err == nil && l.taken != nil {
+		*l.taken = append(*l.taken, key)
+	}
+	return n, err
+}
+
+// aiBudgetRefund gives back what a reservation took, best effort.
+func aiBudgetRefund(client *redis.Client, keys []string) {
+	if client == nil || len(keys) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
+	defer cancel()
+	pipe := client.TxPipeline()
+	for _, key := range keys {
+		pipe.Decr(ctx, key)
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		log.Debugf("[AI] a budget unit could not be given back: %v", err)
+	}
 }

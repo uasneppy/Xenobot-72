@@ -774,6 +774,13 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_page_chat_authority":       {14, 18},
 	"settings_chat_auth_intro":           {140, 200},
 	"settings_chat_auth_hint":            {160, 200},
+	"settings_chat_search_line":          {40, 50},
+	"settings_btn_chat_search":           {30, 40},
+	"settings_btn_chat_search_na":        {24, 30},
+	"settings_chat_search_unavailable":   {70, 90},
+	"settings_chat_search_confirm":       {70, 90},
+	"settings_chat_search_notice":        {260, 320},
+	"settings_chat_usage_f_websearch":    {30, 36},
 	// The Usage screen (Phase 55).
 	"settings_btn_chat_usage":             {18, 20},
 	"settings_page_chat_usage":            {14, 18},
@@ -788,6 +795,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_usage_price":           {50, 70},
 	"settings_chat_usage_f_conversations": {30, 36},
 	"settings_chat_usage_f_briefs":        {30, 36},
+	"settings_chat_usage_f_modlog":        {30, 36},
 	"settings_chat_usage_f_reactions":     {30, 36},
 	"settings_chat_usage_f_toys":          {30, 36},
 	"settings_chat_usage_f_chimes":        {30, 36},
@@ -1607,6 +1615,7 @@ var settingsAlertKeys = []string{
 	"settings_ps_need_log",
 	// The Remembers sub-page's Memory refusal alert (Phase 38).
 	"settings_pm_need_memories",
+	"settings_chat_search_unavailable",
 	// Phase 45 mood tag notices.
 	"settings_pe_mood_saved",
 	"settings_pe_mood_cleared",

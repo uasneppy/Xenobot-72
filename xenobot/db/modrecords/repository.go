@@ -346,6 +346,19 @@ func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit in
 	return rows, nil
 }
 
+// ListSince returns the chat's records since the given time, newest first, practice rows included
+// (the caller marks them). A limit of 0 or less returns nothing.
+func ListSince(ctx context.Context, chatID int64, since time.Time, limit int) ([]Record, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation records")
+	}
+	rows, err := newest(after(db.DB.WithContext(ctx).Where("chat_id = ?", chatID), since), limit)
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the moderation records of chat %d", chatID)
+	}
+	return rows, nil
+}
+
 // ListForMember returns the records about one member with one of the given actions, in every
 // chat, since the given time (all of them for a zero since), without practice or corrected rows: first
 // the newest share rows of each chat, then the others, each part newest first, so that no chat can push

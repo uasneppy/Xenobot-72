@@ -159,6 +159,7 @@ func settingsAuditChat(ctx context.Context, v logView, chat *gotgbot.Chat) ([]se
 			settingsText(v.Tr, settingsChatAudienceKey(s.Audience))),
 		settingsAuditRow(v, "trust", "settings_chat_trust_line", "trust",
 			settingsText(v.Tr, settingsChatTrustKey(s.TrustLevel))),
+		sw("websearch", "settings_chat_search_line", s.WebSearchEnabled),
 		sw("log", "settings_chat_log_status", s.LogEnabled),
 		sw("memories", "settings_chat_memory_status", s.MemoriesEnabled),
 		sw("days", "settings_days_status_memory", s.DaysEnabled),

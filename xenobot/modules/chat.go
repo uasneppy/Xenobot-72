@@ -52,6 +52,15 @@ var judgeDesc = helpers.CommandDescriptor{
 	},
 }
 
+// modlogDesc is /modlog: administrators only, by the same live check as /judge.
+var modlogDesc = helpers.CommandDescriptor{
+	Name:        "modlog",
+	Disableable: true,
+	RequiredChecks: []helpers.CheckFunc{
+		helpers.CheckDisabled("modlog"), helpers.RequireGroup(), requireLockdownAuthority(false),
+	},
+}
+
 // referendumDesc is /referendum: everyone allowed by chat Audience may spark an AI-drafted
 // native poll when Owner Conversations and Admin Referendum are both on.
 var referendumDesc = helpers.CommandDescriptor{
@@ -85,7 +94,7 @@ var rememberDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("remember"), helpers.RequireGroup()},
 }
 
-// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /reboot, /remember,
+// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /modlog, /referendum, /inspect, /reboot, /remember,
 // /memories, the conversation watcher, alone at its own handler group after every other group, with no
 // setter (new messages of real users only), and the message log watcher at the group after it.
 func LoadChat(dispatcher *ext.Dispatcher) {
@@ -103,6 +112,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, unrollShortDesc, chatModule.unrollShort)
 	helpers.WrapCommand(dispatcher, unrollLongDesc, chatModule.unrollLong)
 	helpers.WrapCommand(dispatcher, judgeDesc, chatModule.judgeCommand)
+	helpers.WrapCommand(dispatcher, modlogDesc, chatModule.modlogCommand)
 	helpers.WrapCommand(dispatcher, referendumDesc, chatModule.referendumCommand)
 	helpers.WrapCommand(dispatcher, inspectDesc, chatModule.inspectCommand)
 	helpers.WrapCommand(dispatcher, rebootDesc, chatModule.rebootCommand)
@@ -119,7 +129,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, chatModule.chatLogWatcher).SetAllowEdited(true), chatLogGroup)
 
 	SetModuleEnabled(chatModule.moduleName, true)
-	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories", "remember", "reboot"}
+	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "modlog", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories", "remember", "reboot"}
 	log.Info("[Modules] Chat module loaded")
 }
 
@@ -248,6 +258,7 @@ func chatReplyText(c *helpers.CommandContext, key string) {
 func init() {
 	RegisterLegacyModule("Chat", 245, LoadChat)
 	RegisterAnonymousAdminHandler("judge", anonPipelineHandler(judgeDesc, judgeAnon))
+	RegisterAnonymousAdminHandler("modlog", anonPipelineHandler(modlogDesc, modlogAnon))
 	RegisterAnonymousAdminHandler("reboot", anonPipelineHandler(rebootDesc, rebootAnon))
 	RegisterAnonymousAdminHandler("aiforget", anonPipelineHandler(aiforgetDesc, chatModule.aiForgetAnon))
 }
