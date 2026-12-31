@@ -3649,6 +3649,7 @@ settings_mreq_desc_photo: "Um membro sem foto de perfil que eu consiga ver descu
 settings_mreq_desc_channel: "Um membro que não está inscrito no canal vinculado deste grupo descumpre esta regra. Só consigo verificar isso como administrador desse canal."
 settings_mreq_desc_ai: "Um nome que a IA considera spam, como um anúncio ou um golpe, descumpre esta regra. Verifico membros novos quando entram ou na primeira mensagem, e qualquer membro depois que o nome mudar. Quem já está aqui só é verificado depois de mudar o nome."
 settings_mreq_desc_admin: "Um nome ou username que copie o de um admin descumpre a regra, mesmo com letras parecidas ou com “admin” ou “suporte” a mais. Admins anônimos não são comparados."
+settings_mreq_hint_admin: "Duas pessoas reais podem ter o mesmo nome completo, então Avisar ou Silenciar é mais seguro que Expulsar ou Banir. Um admin pode aprovar um xará de verdade."
 settings_mreq_now: "Punição: {action}"
 settings_mreq_choose_hint: "Off e Avisar mudam na hora. Expulsar, Banir e Silenciar pedem confirmação antes."
 settings_mreq_actions_hint: "Avisar conta para o limite de avisos do grupo. Expulsar deixa a pessoa entrar de novo. Banir a mantém fora até um admin desbanir. Silenciar dura até corrigir e tocar em “Já corrigi”."

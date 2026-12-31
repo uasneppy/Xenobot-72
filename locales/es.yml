@@ -3663,6 +3663,7 @@ settings_mreq_desc_photo: "Un miembro sin foto de perfil que yo pueda ver incump
 settings_mreq_desc_channel: "Un miembro que no está suscrito al canal vinculado de este grupo incumple esta regla. Solo puedo comprobarlo como administrador de ese canal."
 settings_mreq_desc_ai: "Un nombre que la IA considera spam, como un anuncio o una estafa, incumple esta regla. Reviso a los miembros nuevos cuando se unen o en su primer mensaje, y a cualquier miembro cuando cambia su nombre. Los miembros que ya están aquí solo se revisan después de cambiar su nombre."
 settings_mreq_desc_admin: "Un nombre o usuario que copie el de un admin incumple la regla, incluso con letras parecidas o añadiendo «admin» o «soporte». Los admins anónimos no se comparan."
+settings_mreq_hint_admin: "Dos personas reales pueden tener el mismo nombre completo, así que Advertir o Silenciar es más seguro que Expulsar o Banear. Un admin puede aprobar a un tocayo real."
 settings_mreq_now: "Castigo: {action}"
 settings_mreq_choose_hint: "Apagado y Advertir cambian al instante. Expulsar, Banear y Silenciar piden confirmar antes."
 settings_mreq_actions_hint: "Advertir cuenta para el límite de advertencias del grupo. Expulsar permite volver a unirse. Banear mantiene fuera hasta que un admin quite el ban. Silenciar dura hasta que lo arreglen y pulsen “Ya lo arreglé”."

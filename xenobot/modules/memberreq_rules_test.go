@@ -351,8 +351,8 @@ func TestMemberReqRuleTable(t *testing.T) {
 	if memberReqRules[8].Bit != 256 || memberReqRules[8].RemedyKey == "" || !memberReqRules[8].NamesBound {
 		t.Errorf("the administrator name rule = %+v, want bit 256 (the next free bit is 512), a remedy and NamesBound", memberReqRules[8])
 	}
-	if memberReqRules[0].HintKey == "" || memberReqRules[5].HintKey == "" || memberReqRules[7].HintKey == "" {
-		t.Error("the last-name, photo and AI rules must carry a hint key")
+	if memberReqRules[0].HintKey == "" || memberReqRules[5].HintKey == "" || memberReqRules[7].HintKey == "" || memberReqRules[8].HintKey == "" {
+		t.Error("the last-name, photo, AI and administrator name rules must carry a hint key")
 	}
 	for _, code := range []string{"xx", "", "LN", "last_name"} {
 		if _, ok := memberReqRuleByCode(code); ok {

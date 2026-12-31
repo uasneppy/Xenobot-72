@@ -1081,7 +1081,7 @@ var settingsMreqDescKeys = []string{
 // settingsMreqHintKeys is the hint a rule's screen carries right after its description, by rule
 // order: the blank last name hint, the photo rule's Warn or Mute recommendation (D-04) and the AI
 // rule's hint.
-var settingsMreqHintKeys = []string{"settings_mreq_hint_blank", "", "", "", "", "settings_mreq_hint_photo", "", "settings_mreq_hint_ai", ""}
+var settingsMreqHintKeys = []string{"settings_mreq_hint_blank", "", "", "", "", "settings_mreq_hint_photo", "", "settings_mreq_hint_ai", "settings_mreq_hint_admin"}
 
 // settingsMreqWantRuleScreen fails the test unless text is the rule screen of rule i with the given
 // stored punishment: the rule's name, what breaks it, the blank hint on the last-name rule only,

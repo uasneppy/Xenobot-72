@@ -146,6 +146,59 @@ func TestMemberReqAdminNameMuteAndFix(t *testing.T) {
 	}
 }
 
+// mreqNamedAdmin lists an administrator with real names in the fake's getChatAdministrators
+// answer, so the bot's own loader reads them.
+func mreqNamedAdmin(env *memberReqEnv, first, last string) {
+	env.t.Helper()
+	id := uniqueLinkOwnerID()
+	env.listAdmin(env.chat.Id, id)
+	env.bot.BotClient = &settingsEditListClient{
+		BotClient: env.bot.BotClient,
+		overrides: map[[2]int64]string{{env.chat.Id, id}: fmt.Sprintf(
+			`{"status":"administrator","user":{"id":%d,"is_bot":false,"first_name":%q,"last_name":%q}}`, id, first, last)},
+	}
+}
+
+func TestMemberReqAdminNameEndToEnd(t *testing.T) {
+	env := mreqJoinEnv(t, map[memberreq.Rule]int{memberreq.RuleAdmin: models.RequirementActionMute}, true)
+	env.loadMemberReq()
+	mreqNamedAdmin(env, "John", "Smith")
+	env.mreqNoAdminList()
+
+	impostor := env.mreqMember("John", "Smith", "impostor")
+	env.mreqJoin(impostor)
+	env.mreqServiceJoin(impostor)
+	memberReqJobs.wait()
+
+	notices := env.mreqNotices()
+	if len(notices) != 1 || !strings.Contains(mreqText(notices[0]), staffMarker("mreq_rule_admin")) {
+		t.Fatalf("messages = %q, want the one notice of the administrator name rule", env.mreqSentTexts())
+	}
+	if n := len(env.mreqRestricts(impostor.Id)); n != 1 {
+		t.Fatalf("restrictChatMember calls = %d, want one mute", n)
+	}
+
+	env.fake.setProfile(impostor.Id, "Jane", "Doe", "impostor")
+	renamed := impostor
+	renamed.FirstName, renamed.LastName = "Jane", "Doe"
+	answers := len(env.mreqAnswers())
+	env.mreqPressFixed(renamed, notices[0])
+	mreqWantFixedUnmute(t, env, renamed, notices[0], 1, answers, lockdownSnapshotPermissions(t),
+		mreqAnswer{Text: staffMarker("mreq_fixed_done")},
+		mreqFixedNoticeText(t, env.translator(), "mreq_notice_fixed", renamed))
+
+	before := mreqAIWelcomes(env)
+	ordinary := env.mreqMember("Maria", "Garcia", "maria")
+	env.mreqJoin(ordinary)
+	memberReqJobs.wait()
+	if got := mreqAIWelcomes(env); got != before+1 {
+		t.Errorf("welcomes = %d, want %d: %q", got, before+1, env.mreqSentTexts())
+	}
+	if n := len(env.mreqRestricts(ordinary.Id)); n != 0 {
+		t.Errorf("restrictChatMember calls for an ordinary name = %d, want none", n)
+	}
+}
+
 func TestMemberReqAdminNameUnknownList(t *testing.T) {
 	env, stub := newAdminRuleEnv(t, models.RequirementActionKick)
 

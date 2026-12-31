@@ -2378,6 +2378,7 @@ settings_mreq_desc_photo: "A member with no profile photo that I can see breaks 
 settings_mreq_desc_channel: "A member who is not subscribed to this group's linked channel breaks this rule. I can check it only as an administrator of that channel."
 settings_mreq_desc_ai: "A name that the AI judges to be spam, such as an advert or a scam, breaks this rule. I check new members when they join or at their first message, and any member after their name changes. Members already here are checked only after they change their name."
 settings_mreq_desc_admin: "A name or username that copies an admin's breaks this rule, look-alike letters and an added “admin” or “support” included. Anonymous admins are not compared."
+settings_mreq_hint_admin: "Two real people can have the same full name, so Warn or Mute is safer than Kick or Ban. An admin can approve a real namesake."
 settings_mreq_now: "Punishment: {action}"
 settings_mreq_choose_hint: "Off and Warn change at once. Kick, Ban and Mute ask you to confirm first."
 settings_mreq_actions_hint: "Warn counts toward the group's warn limit. Kick lets them join again. Ban keeps them out until an admin unbans them. Mute lasts until they fix it and tap “I fixed it”."

@@ -3690,6 +3690,7 @@ settings_mreq_desc_photo: "Anggota tanpa foto profil yang bisa saya lihat melang
 settings_mreq_desc_channel: "Anggota yang tidak berlangganan kanal tertaut grup ini melanggar aturan ini. Saya hanya bisa memeriksanya sebagai admin kanal itu."
 settings_mreq_desc_ai: "Nama yang dinilai AI sebagai spam, seperti iklan atau penipuan, melanggar aturan ini. Saya memeriksa anggota baru saat mereka bergabung atau pada pesan pertama mereka, dan anggota mana pun setelah namanya berubah. Anggota yang sudah ada di sini hanya diperiksa setelah mereka mengganti nama."
 settings_mreq_desc_admin: "Nama atau username yang meniru admin melanggar aturan ini, termasuk dengan huruf yang mirip atau tambahan “admin” atau “support”. Admin anonim tidak dibandingkan."
+settings_mreq_hint_admin: "Dua orang asli bisa punya nama lengkap yang sama, jadi Peringatan atau Bisukan lebih aman daripada Kick atau Ban. Admin bisa menyetujui orang yang memang senama."
 settings_mreq_now: "Hukuman: {action}"
 settings_mreq_choose_hint: "Mati dan Peringatan berubah seketika. Kick, Ban, dan Bisukan meminta konfirmasi dulu."
 settings_mreq_actions_hint: "Peringatan dihitung ke batas peringatan grup. Kick membuat mereka bisa bergabung lagi. Ban menahan mereka di luar sampai admin membuka ban. Bisukan berlangsung sampai mereka memperbaiki dan mengetuk “Sudah saya perbaiki”."

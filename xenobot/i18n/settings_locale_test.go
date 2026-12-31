@@ -311,6 +311,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_mreq_desc_arabic":       {170, 238},
 	"settings_mreq_desc_chinese":      {170, 238},
 	"settings_mreq_desc_admin":        {170, 238},
+	"settings_mreq_hint_admin":        {150, 210},
 	"settings_mreq_now":               {40, 56},
 	"settings_mreq_choose_hint":       {100, 140},
 	"settings_mreq_actions_hint":      {190, 266},

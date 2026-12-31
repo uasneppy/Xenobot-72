@@ -145,7 +145,7 @@ var memberReqRules = []memberReqRule{
 			models.RequirementActionMute: "settings_mreq_confirm_ai_mute",
 		}},
 	{Code: "ad", Bit: 256, Store: memberreq.RuleAdmin, LineKey: "settings_mreq_rule_admin", CellKey: "settings_btn_mreq_admin", DescKey: "settings_mreq_desc_admin", PhraseKey: "mreq_rule_admin",
-		Lookup: memberReqAdminNameRule, NamesBound: true, RemedyKey: "mreq_remedy_admin"},
+		Lookup: memberReqAdminNameRule, HintKey: "settings_mreq_hint_admin", NamesBound: true, RemedyKey: "mreq_remedy_admin"},
 }
 
 // memberReqNamesBoundMask is the mask of the rules whose verdict is bound to the names they judged

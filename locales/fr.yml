@@ -3632,6 +3632,7 @@ settings_mreq_desc_photo: "Un membre sans photo de profil que je puisse voir enf
 settings_mreq_desc_channel: "Un membre qui n'est pas abonné au canal lié de ce groupe enfreint cette règle. Je ne peux le vérifier qu'en tant qu'administrateur de ce canal."
 settings_mreq_desc_ai: "Un nom que l'IA juge être du spam, comme une publicité ou une arnaque, enfreint cette règle. Je vérifie les nouveaux membres quand ils rejoignent le groupe ou à leur premier message, et tout membre après un changement de nom. Les membres déjà présents ne sont vérifiés qu'après avoir changé de nom."
 settings_mreq_desc_admin: "Un nom ou pseudo qui copie celui d'un admin enfreint la règle, même avec des lettres ressemblantes ou « admin » ou « support » ajouté. Les admins anonymes ne sont pas comparés."
+settings_mreq_hint_admin: "Deux personnes réelles peuvent porter le même nom complet : Avertir ou Muet est plus sûr que Expulser ou Bannir. Un admin peut approuver un vrai homonyme."
 settings_mreq_now: "Sanction : {action}"
 settings_mreq_choose_hint: "Off et Avertir s'appliquent aussitôt. Expulser, Bannir et Muet demandent d'abord une confirmation."
 settings_mreq_actions_hint: "Avertir compte dans la limite d'avertissements du groupe. Expulser permet de revenir. Bannir tient le membre dehors jusqu'à ce qu'un admin lève le bannissement. Muet dure jusqu'à ce qu'il corrige et touche « J'ai corrigé »."
