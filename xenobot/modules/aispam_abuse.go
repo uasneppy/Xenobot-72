@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"html"
 	"strconv"
@@ -39,6 +40,7 @@ const (
 	abuseCallbackNamespace = "abuse"
 	abuseDelete            = "delete"
 	abuseMute              = "mute"
+	abuseBoth              = "both" // mute, then delete
 	abuseFine              = "fine"
 )
 
@@ -164,7 +166,7 @@ func abuseDecode(data string) (what string, recordID int64, ok bool) {
 		return "", 0, false
 	}
 	switch decoded.Fields["a"] {
-	case abuseDelete, abuseMute, abuseFine:
+	case abuseDelete, abuseMute, abuseBoth, abuseFine:
 	default:
 		return "", 0, false
 	}
@@ -181,6 +183,7 @@ func abuseButtons(tr *i18n.Translator, recordID int64) *gotgbot.InlineKeyboardMa
 	}
 	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{
 		{button("abuse_btn_delete", abuseDelete), button("abuse_btn_mute", abuseMute)},
+		{button("abuse_btn_both", abuseBoth)},
 		{button("spam_btn_fine", abuseFine)},
 	}}
 }
@@ -243,7 +246,7 @@ func abuseApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 		return spamDecided(b, press, current)
 	}
 	answer, done := abuseDo(b, press, rec, what, presser.IsAnonymous)
-	if !done {
+	if done == "" {
 		ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
 		defer cancel()
 		if err := modrecords.Uncorrect(ctx, rec.ID, query.From.Id, at); err != nil {
@@ -251,18 +254,18 @@ func abuseApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 		}
 		return answer
 	}
-	abuseEditPost(b, press, rec, what, presser.IsAnonymous)
+	abuseEditPost(b, press, rec, done, presser.IsAnonymous)
 	return answer
 }
 
-// abuseRightRefusal reports whether the presser holds the right of the button: to delete messages, to
-// restrict members, or either of them for Fine. Without it, refusal says why.
+// abuseRightRefusal reports whether the presser holds what the button needs: the right to delete
+// messages, to restrict members, both of them, or either of them for Fine. Without it, refusal says why.
 func abuseRightRefusal(press *correctionPress, presser gotgbot.MergedChatMember, what string) (refusal string, ok bool) {
 	mayMute, mayDelete := staffIssuerSkipReason(presser) == "", memberMayDelete(presser)
 	switch {
-	case what == abuseDelete && !mayDelete:
+	case (what == abuseDelete || what == abuseBoth) && !mayDelete:
 		return settingsText(press.tr, "chat_status_delete_button_error"), false
-	case what == abuseMute && !mayMute:
+	case (what == abuseMute || what == abuseBoth) && !mayMute:
 		return settingsText(press.tr, "chat_status_restrict_button_error"), false
 	case what == abuseFine && !mayMute && !mayDelete:
 		return "", false
@@ -294,48 +297,86 @@ func abuseMuteRefusal(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Re
 	return ""
 }
 
-// abuseDo does what the button asks as the presser's action. done is false when it did not happen.
-func abuseDo(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, what string, anonymous bool) (answer string, done bool) {
+// abuseDo does what the button asks as the presser's action. done is the locale key of the line the post
+// gets, "" when nothing happened.
+func abuseDo(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, what string, anonymous bool) (answer, done string) {
 	switch what {
 	case abuseDelete:
-		if rec.MessageID == 0 { // the group became a supergroup since (modrecords.Rekey)
-			return settingsText(press.tr, "spam_doubt_not_deleted"), false
+		answer, ok := abuseDoDelete(b, press, rec, anonymous)
+		if !ok {
+			return answer, ""
 		}
-		removed := reportRemove(b, rec.ChatID, rec.TargetID, rec.MessageID)
-		switch {
-		case removed.err != nil:
-			log.Warnf("[AISpam] the message of record %d in chat %d was not deleted: %s", rec.ID, rec.ChatID, escalationErrClass(removed.err))
-			return settingsText(press.tr, "spam_doubt_not_deleted"), false
-		case !removed.confirmed:
-			return settingsText(press.tr, "reports_not_deleted"), false
-		}
-		if removed.first {
-			entry := spamPresserEntry(press, rec, modrecords.ActionDelete, anonymous)
-			entry.MessageID = rec.MessageID
-			recordModeration(b, entry)
-		}
-		return settingsText(press.tr, "spam_doubt_gone"), true
+		return answer, "abuse_done_delete"
 	case abuseMute:
-		until, err := applyTimedPunishment(b, rec.ChatID, rec.TargetID, "tmute", int(abuseMuteFor/time.Second))
-		if err != nil {
-			log.Warnf("[AISpam] user %d was not muted in chat %d: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
-			return settingsText(press.tr, "reports_action_failed"), false
+		answer, ok := abuseDoMute(b, press, rec, anonymous)
+		if !ok {
+			return answer, ""
 		}
-		entry := spamPresserEntry(press, rec, modrecords.ActionMute, anonymous)
-		entry.Until = until
-		recordModeration(b, entry)
-		return settingsText(press.tr, "reports_success_mute"), true
+		return answer, "abuse_done_mute"
+	case abuseBoth:
+		return abuseDoBoth(b, press, rec, anonymous)
 	}
-	return settingsText(press.tr, "abuse_dismissed"), true
+	return settingsText(press.tr, "abuse_dismissed"), "abuse_done_fine"
 }
 
-var abuseDoneKeys = map[string]string{
-	abuseDelete: "abuse_done_delete", abuseMute: "abuse_done_mute", abuseFine: "abuse_done_fine",
+// abuseDoBoth mutes, then deletes. A target the mute refuses does not stop the deletion. Either success
+// decides the alert, and the answer and the post say which of the two happened.
+func abuseDoBoth(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) (answer, done string) {
+	mute, muted := abuseMuteRefusal(b, press, rec), false
+	if mute == "" {
+		mute, muted = abuseDoMute(b, press, rec, anonymous)
+	}
+	remove, removed := abuseDoDelete(b, press, rec, anonymous)
+	switch {
+	case muted && removed:
+		return settingsText(press.tr, "abuse_answer_both"), "abuse_done_both"
+	case muted:
+		return settingsText(press.tr, "abuse_answer_mute_only"), "abuse_done_mute_only"
+	case removed:
+		return settingsText(press.tr, "abuse_answer_delete_only"), "abuse_done_delete_only"
+	}
+	// Neither: the mute's reason, which names what stands in the way of the member.
+	return cmp.Or(mute, remove), ""
+}
+
+// abuseDoDelete deletes the message and records that as the presser's. ok is false when this press
+// deleted nothing.
+func abuseDoDelete(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) (answer string, ok bool) {
+	if rec.MessageID == 0 { // the group became a supergroup since (modrecords.Rekey)
+		return settingsText(press.tr, "spam_doubt_not_deleted"), false
+	}
+	removed := reportRemove(b, rec.ChatID, rec.TargetID, rec.MessageID)
+	switch {
+	case removed.err != nil:
+		log.Warnf("[AISpam] the message of record %d in chat %d was not deleted: %s", rec.ID, rec.ChatID, escalationErrClass(removed.err))
+		return settingsText(press.tr, "spam_doubt_not_deleted"), false
+	case !removed.confirmed:
+		return settingsText(press.tr, "reports_not_deleted"), false
+	}
+	if removed.first {
+		entry := spamPresserEntry(press, rec, modrecords.ActionDelete, anonymous)
+		entry.MessageID = rec.MessageID
+		recordModeration(b, entry)
+	}
+	return settingsText(press.tr, "spam_doubt_gone"), true
+}
+
+// abuseDoMute mutes the member for an hour and records that as the presser's.
+func abuseDoMute(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) (answer string, ok bool) {
+	until, err := applyTimedPunishment(b, rec.ChatID, rec.TargetID, "tmute", int(abuseMuteFor/time.Second))
+	if err != nil {
+		log.Warnf("[AISpam] user %d was not muted in chat %d: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
+		return settingsText(press.tr, "reports_action_failed"), false
+	}
+	entry := spamPresserEntry(press, rec, modrecords.ActionMute, anonymous)
+	entry.Until = until
+	recordModeration(b, entry)
+	return settingsText(press.tr, "reports_success_mute"), true
 }
 
 // abuseEditPost adds who decided to the pressed post and takes its buttons off. An anonymous admin
 // stays "an admin". The line goes at the end, so the post's formatting keeps its places.
-func abuseEditPost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, what string, anonymous bool) {
+func abuseEditPost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, done string, anonymous bool) {
 	var post *gotgbot.Message
 	switch msg := press.query.Message.(type) {
 	case gotgbot.Message:
@@ -353,7 +394,7 @@ func abuseEditPost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Recor
 	}
 	_, _, err := b.EditMessageTextWithContext(press.ctx, &gotgbot.EditMessageTextOpts{
 		ChatId: post.Chat.Id, MessageId: post.MessageId,
-		Text:               post.Text + "\n\n" + settingsText(tr, abuseDoneKeys[what], i18n.TranslationParams{"name": name}),
+		Text:               post.Text + "\n\n" + settingsText(tr, done, i18n.TranslationParams{"name": name}),
 		Entities:           post.Entities,
 		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
 		ReplyMarkup:        gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{}},

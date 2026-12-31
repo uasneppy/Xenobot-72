@@ -176,7 +176,11 @@ func TestAbuseAlertThreat(t *testing.T) {
 	}
 	want := []string{
 		"Delete message|" + abuseData(abuseDelete, rows[0].ID), "Mute for 1 hour|" + abuseData(abuseMute, rows[0].ID),
+		"Delete and mute|" + abuseData(abuseBoth, rows[0].ID),
 		"Fine|" + abuseData(abuseFine, rows[0].ID),
+	}
+	if rows := staffKeyboardOf(posts[0].Params["reply_markup"]); len(rows) > 3 {
+		t.Errorf("keyboard has %d rows", len(rows))
 	}
 	if got := buttonsOf(posts[0].Params["reply_markup"]); !slices.Equal(got, want) {
 		t.Fatalf("buttons = %q, want %q", got, want)
@@ -640,5 +644,96 @@ func TestSettingsAISpamAbuseSwitch(t *testing.T) {
 	}
 	if press("0"); stored() {
 		t.Error("off did not work with the filter off")
+	}
+}
+
+func TestAbuseAlertDeleteAndMuteButton(t *testing.T) {
+	refused := &gotgbot.TelegramError{Code: 400, Description: "Bad Request: nope"}
+	for _, c := range []struct {
+		name         string
+		fail         []string
+		answer, line string
+		actions      []string // the admin's records, newest first
+	}{
+		{"both", nil, "Muted and deleted.", "Muted for 1 hour and message deleted by Ada.",
+			[]string{modrecords.ActionDelete, modrecords.ActionMute}},
+		{"the delete fails", []string{"deleteMessage"}, "Muted. The message was not deleted.",
+			"Muted for 1 hour by Ada. The message was not deleted.", []string{modrecords.ActionMute}},
+		{"the mute fails", []string{"restrictChatMember"}, "Message deleted. The member was not muted.",
+			"Message deleted by Ada. The member was not muted.", []string{modrecords.ActionDelete}},
+		{"neither", []string{"deleteMessage", "restrictChatMember"}, "", "", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer raidPosts.wait()
+			e := newAbuseEnv(t)
+			row, post := e.alert(t)
+			data := abuseData(abuseBoth, row.ID)
+			// Either right missing is a refusal.
+			for _, rights := range [][2]bool{{true, false}, {false, true}} {
+				e.allow(e.admin, rights[0], rights[1])
+				e.pressPost(t, e.admin, post, data)
+			}
+			if len(e.botSite.client.callsFor("restrictChatMember")) != 0 || len(e.callsTo("deleteMessage", e.chat.Id)) != 0 {
+				t.Fatal("a press without both rights acted")
+			}
+			e.allow(e.admin, true, true)
+			e.client.mu.Lock()
+			for _, method := range c.fail {
+				e.client.fail[method] = refused
+			}
+			e.client.mu.Unlock()
+
+			got := e.pressPost(t, e.admin, post, data)
+			rec, err := modrecords.Get(context.Background(), row.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var actions []string
+			for _, r := range e.records(t) {
+				if r.ActorID != e.admin.Id {
+					t.Errorf("record of %d, want the presser", r.ActorID)
+				}
+				actions = append(actions, r.Action)
+			}
+			if !slices.Equal(actions, c.actions) {
+				t.Errorf("records = %v, want %v", actions, c.actions)
+			}
+			edits := e.botSite.client.callsFor("editMessageText")
+			if c.line == "" {
+				if rec.CorrectedAt != nil || len(edits) != 0 {
+					t.Fatalf("nothing worked, yet decided %v, edits %d", rec.CorrectedAt, len(edits))
+				}
+				return
+			}
+			if got != c.answer {
+				t.Errorf("answer = %q, want %q", got, c.answer)
+			}
+			if rec.CorrectedAt == nil || len(edits) != 1 || edits[0].Params["text"] != "the alert\n\n"+c.line {
+				t.Fatalf("decided %v, edits = %+v", rec.CorrectedAt, edits)
+			}
+			e.wantNoSpamTrace(t)
+		})
+	}
+}
+
+// TestAbuseAlertOutsideTheMinuteCap: with the minute's posts of automatic and practice actions used up,
+// the alert is still posted and is not counted into the summary.
+func TestAbuseAlertOutsideTheMinuteCap(t *testing.T) {
+	defer raidPosts.wait()
+	e := newAbuseEnv(t)
+	at := time.Now()
+	mreqSwap(t, &modLogNow, func() time.Time { return at })
+	minute := at.Unix() / 60
+	for _, key := range []string{modLogCountKey(e.chat.Id, minute), modLogPracticeKey(e.chat.Id, minute)} {
+		if err := e.redis.Set(key, strconv.Itoa(modLogPerMinute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.say(t, abuseThreatText)
+	if len(e.alerts()) != 1 {
+		t.Fatalf("alerts = %d, want the alert past the cap", len(e.alerts()))
+	}
+	if e.redis.Exists(modLogSkipKey(e.chat.Id)) {
+		t.Error("the alert was counted as skipped")
 	}
 }

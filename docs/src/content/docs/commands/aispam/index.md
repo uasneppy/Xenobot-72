@@ -157,10 +157,12 @@ friends, arguing, criticism and quoting or reporting somebody else's abuse do no
 When the model is at least 0.85 sure and the message is not deleted as spam (in practice mode both may be told), the
 bot posts to the log channel: who wrote it, the kind and how sure in words, the text (kept 7 days), a link to the
 message and to the message it replies to. It deletes, punishes and says nothing itself. One alert per message or
-album, at most one per member every 10 minutes and 10 per group a day; without Redis none.
+album, at most one per member every 10 minutes and 10 per group a day; without Redis none. Alerts are never folded into the
+per-minute summary of automatic posts.
 
-The post has three buttons: **Delete message** (needs the right to delete messages), **Mute for 1 hour** (needs the
-right to restrict members; never an admin or somebody already muted for longer) and **Fine**. The first press decides
+The post has four buttons: **Delete message** (needs the right to delete messages), **Mute for 1 hour** (needs the
+right to restrict members; never an admin or somebody already muted for longer), **Delete and mute** (needs both;
+if only one of the two works, the post says which) and **Fine**. The first press decides
 and the post says who pressed. A deletion or mute is recorded as that admin's action. None of it marks a text as spam
 or good, and alerts are not in the spam figures, the decision list, `/history` or `/why`. Admins, approved members and
 messages the filter skips are not checked.
