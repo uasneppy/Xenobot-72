@@ -5023,7 +5023,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group a day (`xenobot:aispam:abuse:{<chat>}:*`, one script; no Redis, no alert). It is source `abuse_alert`, always
   `practice`, so no history, `/why`, count, review list or raid counter holds it; its text is ordinary 7-day evidence, left out
   when the message or member was forgotten meanwhile. The post skips the per-minute cap of automatic posts. Buttons `abuse|v1` (`a` delete, mute, both, fine;
-  log channel only, live rights, one winner per record; `both` needs both rights, mutes then deletes, and either success decides):
+  log channel only, live rights through `lockdownLivePresser`, so a paused admin is refused, one winner per record; `both` needs both rights, mutes then deletes, and either success decides):
   Delete and the 1 hour mute are each recorded as the presser's, never to an admin, the bot, a service account
   or somebody muted for longer, and the post gets who decided. No button may mark a text or label it (`TestAbuseAlert*`,
   `TestSettingsAISpamAbuseSwitch`).
