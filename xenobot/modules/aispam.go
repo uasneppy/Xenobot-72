@@ -142,6 +142,10 @@ type aispamTask struct {
 	hold *moderationHold
 	// edited marks an edit, which does not count as another message of its sender.
 	edited bool
+	// sentAt is the message's date, for the forget marks.
+	sentAt int64
+	// askAbuse has the request also ask about abuse of a person (aispam_abuse.go).
+	askAbuse bool
 	// fingerprint is spamFingerprint of the message, "" for one too short to be marked.
 	fingerprint string
 	// repeatOn says the repeat rule was on: it may delete and report this message first.
@@ -194,6 +198,7 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 		IsReply:             t.isReply,
 		HasDisguisedLetters: aispamDisguised(t.view),
 		RecentFromSender:    recent,
+		AskAbuse:            t.askAbuse,
 	})
 }
 
@@ -289,6 +294,7 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		itemKey:        raidAIItemKey(msg),
 		chatID:         chat.Id,
 		messageID:      msg.MessageId,
+		sentAt:         msg.Date,
 		userID:         user.Id,
 		userName:       formatting.GetFullName(user.FirstName, user.LastName),
 		user:           user,
@@ -524,6 +530,7 @@ func processAISpam(task aispamTask) {
 	// its verdict counts toward no lockdown.
 	counts := task.raid != nil && raidAIReserveTextBudget(raidRedis(), task.chatID, task.userID)
 
+	task.askAbuse = task.text != "" && aispamAbuseOn(ctx, task.chatID)
 	sent := ctx.Err() == nil
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
 	aiCountJev(sent, task.chatID, aiusage.LaneAISpam, verdict, err)
@@ -576,6 +583,10 @@ func processAISpam(task aispamTask) {
 
 	task.messageLanguage = verdict.Language
 	task.category, task.certainty = aispamCategoryOf(verdict.Category), aispamCertainty(verdict.DeleteProbability, threshold)
+	// A deletion wins; in practice nothing is deleted, so both may be told.
+	if !deleting || task.practice {
+		aispamAbuse(ctx, task, verdict)
+	}
 	if !deleting {
 		aispamKept.Add(1)
 		// A kept message is not removed: its ambient capture may go ahead.
@@ -1428,7 +1439,11 @@ var aispamWrites = struct {
 	SetPictures func(ctx context.Context, chatID int64, on bool) error
 	SetMode     func(ctx context.Context, chatID int64, mode aispam.Mode) error
 	SetImprove  func(ctx context.Context, chatID int64, on bool) error
-}{SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode, SetImprove: aispam.SetImprove}
+	SetAbuse    func(ctx context.Context, chatID int64, on bool) error
+}{
+	SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode, SetImprove: aispam.SetImprove,
+	SetAbuse: aispam.SetAbuseAlerts,
+}
 
 // aispamSettingsRead reads a chat's two AI spam switches. A variable only so a test can make it fail.
 var aispamSettingsRead = aispam.LoadSettings
@@ -1467,6 +1482,7 @@ const (
 	aispamSaveFailed
 	aispamNoImageProvider
 	aispamNoLogChannel
+	aispamNoAbuseAlerts
 )
 
 // aispamApplyResult is what applyAISpamEnabled returns: the outcome, the locale key the command
@@ -1565,6 +1581,25 @@ func applyAISpamImprove(ctx context.Context, chatID int64, on bool) aispamApplyR
 	}
 	if err != nil {
 		log.Errorf("[AISpam] failed to save the switch of chat %d: %s", chatID, escalationErrClass(err))
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+}
+
+// applyAISpamAbuse turns the abuse alerts on or off. Turning them on is refused before any write unless
+// the filter can run, is on or in practice and a log channel takes the alert; off is never refused.
+// Enabled in the result is the switch. It has no command and judges no person's rights.
+func applyAISpamAbuse(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	if on {
+		switch {
+		case !aispamConfigured():
+			return aispamApplyResult{Outcome: aispamNoKey, Key: "settings_sw_ai_unavailable"}
+		case aispamModeNow(ctx, chatID) == aispam.ModeOff || !aispamPracticeLog(ctx, chatID):
+			return aispamApplyResult{Outcome: aispamNoAbuseAlerts, Key: "settings_as_abuse_needs"}
+		}
+	}
+	if err := aispamWrites.SetAbuse(ctx, chatID, on); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Error("[AISpam] failed to save the abuse alerts switch")
 		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
 	}
 	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
@@ -1737,6 +1772,9 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, spamDesc, aispamModule.spam)
 	// A log channel's post is pressed too, which gotgbot drops unless the handler allows it.
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(spamCallbackNamespace+"|"), aispamModule.spamCallback).
+		SetAllowChannel(true))
+
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(abuseCallbackNamespace+"|"), aispamModule.abuseCallback).
 		SetAllowChannel(true))
 
 	dispatcher.AddHandlerToGroup(

@@ -51,6 +51,8 @@ type Facts struct {
 	IsForward, IsReply, HasDisguisedLetters bool
 	// RecentFromSender is what the sender wrote before, oldest first.
 	RecentFromSender []string
+	// AskAbuse is State.AskAbuse.
+	AskAbuse bool
 }
 
 // StateOf is what the model is sent of a message. The bot and scripts/aieval both build their requests here.
@@ -79,6 +81,7 @@ func StateOf(f Facts) State {
 			HasDisguisedLetters: f.HasDisguisedLetters,
 		},
 		RecentFromSender: f.RecentFromSender,
+		AskAbuse:         f.AskAbuse,
 	}
 }
 

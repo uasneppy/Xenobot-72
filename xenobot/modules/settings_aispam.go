@@ -30,6 +30,7 @@ const (
 	settingsASPicturesKey = "d"
 	settingsASNoticeKey   = "n"
 	settingsASImproveKey  = "h"
+	settingsASAbuseKey    = "a"
 	// settingsASModeKey is the t value of the mode; its v values are the aispam.Mode numbers.
 	settingsASModeKey = "m"
 )
@@ -43,6 +44,7 @@ type settingsASState struct {
 	Pictures, Notice, Improve bool
 	ImageAvailable, Available bool
 	NoNotice, NoLog           bool
+	Abuse                     bool
 	OperatorLog               bool
 	Week                      modrecords.AISpamCounts
 	WeekUnknown               bool
@@ -85,6 +87,12 @@ func init() {
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
+			settingsASAbuseKey: {
+				Right:    settingsRightRestrict,
+				Set:      settingsASControl(settingsASApplyAbuse),
+				Actions:  []string{settingsActToggle},
+				Validate: settingsEditSwitchValue,
+			},
 			settingsASNoticeKey: {
 				Right:    settingsRightChangeInfo,
 				Set:      settingsASNoticePress,
@@ -121,6 +129,7 @@ func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, er
 		Mode:           switches.Mode(),
 		Pictures:       switches.DeleteImages,
 		Improve:        switches.Improve,
+		Abuse:          switches.AbuseAlerts,
 		Available:      aispamConfigured(),
 		ImageAvailable: raidAIImageConfigured(),
 		NoNotice:       settingsASStaffGroup(chatID),
@@ -187,12 +196,17 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	body = append(body,
 		line("settings_as_line_improve", s.Improve),
 		settingsText(v.Tr, "settings_as_line_week", week),
+		line("settings_as_line_abuse", s.Abuse),
 		"", settingsText(v.Tr, "settings_as_hint"), "", settingsText(v.Tr, "settings_as_replied"))
 	switch {
 	case !s.NoLog:
 		body = append(body, "", settingsText(v.Tr, "aispam_doubt_notice"))
 	case s.Mode != aispam.ModePractice: // practice has its own line about the missing log channel, below
 		body = append(body, "", settingsText(v.Tr, "settings_as_doubt_no_log"))
+	}
+	body = append(body, "", settingsText(v.Tr, "settings_as_abuse_text"))
+	if s.Abuse && (!s.Available || s.Mode == aispam.ModeOff || s.NoLog) {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_abuse_needs"))
 	}
 	body = append(body, "", settingsText(v.Tr, "settings_as_improve_text"))
 	if s.OperatorLog {
@@ -236,6 +250,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
 	}
 	toggle(settingsASImproveKey, "settings_btn_as_improve", s.Improve)
+	toggle(settingsASAbuseKey, "settings_btn_as_abuse", s.Abuse)
 	if button, ok := k.button(settingsText(v.Tr, "settings_btn_as_review"), map[string]string{"a": settingsActASReview, "v": "1"}); ok {
 		k.row(button)
 	}
@@ -334,6 +349,21 @@ func settingsASApplyPictures(ctx context.Context, p *settingsPress, before setti
 		return settingsToggleResult[settingsASState]{State: before, Stored: true}
 	}
 	return settingsToggleResult[settingsASState]{Key: result.Key}
+}
+
+// settingsASApplyAbuse stores the abuse alerts switch. Turning it on where the filter cannot ask or tell
+// is the press's one answer, the alert, and writes nothing.
+func settingsASApplyAbuse(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+	result := applyAISpamAbuse(ctx, p.group.Id, on)
+	switch result.Outcome {
+	case aispamApplied:
+		before.Abuse = result.Enabled
+		return settingsToggleResult[settingsASState]{State: before, Stored: true}
+	case aispamSaveFailed:
+		return settingsToggleResult[settingsASState]{Key: result.Key}
+	}
+	p.answer(settingsText(p.tr, result.Key), true)
+	return settingsToggleResult[settingsASState]{State: before, Stored: true}
 }
 
 // settingsASApplyNotice stores the notice switch: on is the aispam message not Silent.

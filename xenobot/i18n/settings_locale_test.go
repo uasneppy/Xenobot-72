@@ -386,6 +386,10 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_as_review_hint":        {75, 90},
 	"settings_as_review_empty":       {45, 55},
 	"settings_as_improve_text":       {300, 340},
+	"settings_btn_as_abuse":          {25, 35},
+	"settings_as_line_abuse":         {25, 35},
+	"settings_as_abuse_text":         {250, 280},
+	"settings_as_abuse_needs":        {110, 130},
 	"settings_as_line_week":          {105, 130},
 	"settings_as_replied":            {100, 120},
 	"settings_as_practice_no_log":    {100, 125},
@@ -1528,6 +1532,7 @@ var settingsAlertKeys = []string{
 	"settings_not_your_menu",
 	"settings_sw_ai_unavailable",
 	"settings_as_no_provider",
+	"settings_as_abuse_needs",
 	"settings_nc_ai_unavailable",
 	"settings_as_practice_needs_log",
 	"settings_not_admin",
@@ -1846,7 +1851,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 	// The full-width toggles of the Switches, Anonymous admins, Manual defaults, and Presence pages:
 	// each is rendered with the check or cross icon and the language's longer On or Off word.
 	phase18Toggles := []string{
-		"settings_btn_sw_reports", "settings_btn_sw_approve", "settings_btn_sw_aipage", "settings_btn_as_pictures",
+		"settings_btn_sw_reports", "settings_btn_sw_approve", "settings_btn_sw_aipage", "settings_btn_as_pictures", "settings_btn_as_abuse",
 		"settings_btn_anon_toggle", "settings_btn_moddef_reason",
 		"settings_btn_pr_consensus", "settings_btn_pr_retract",
 		"settings_btn_pr_cat", "settings_btn_ph_enabled",
