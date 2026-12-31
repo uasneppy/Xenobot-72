@@ -5719,7 +5719,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a notice, the remedies included, is at most 520 code points of visible text in every language
   (`TestMemberReqScreensFitEveryLocale`, `TestMemberReqNoticeAIRemedy`). The cap is proved by that rendered check over the real
   translations and not by the key ceilings (at every ceiling the sum is 636; the worst real case is French mute at 506), and
-  `mreq_warn_reason` with all eight phrases is at most 300; a translation that breaks the cap is shortened, never the cap
+  `mreq_warn_reason` with all nine phrases is at most 300; a translation that breaks the cap is shortened, never the cap
   raised; only a
   mute carries the `mreq|v1` "I fixed it" button (`a=f`, `h`, `u`). Since Phase 24 (plan 24-05, EVT-09) the notice of an
   episode is an event (`mreqwarn` with its warn-limit variants, `mreqkick`, `mreqban`, `mreqmute`): `memberReqAnnounce` calls
@@ -6259,7 +6259,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   requirement text: a newline, `eventmsg_mreq_rules` with the broken rules' phrases in rule order and, after one space each,
   the remedy sentences of `memberReqNoticeRemedies(key, broken)`; the engine appends it after its own newline, so a blank
   line precedes it. `memberReqNoticeNoteReserve` (600 UTF-16 units) is the room the editor holds back for it, and the worst
-  note (all eight rules, both remedies) is at most 346 units in every language (`TestMemberReqNoticeNoteFitsReserve`; a
+  note (all nine rules, both remedies) fits it in every language (`TestMemberReqNoticeNoteFitsReserve`; a
   translation that exceeds it is shortened, never the reserve raised). Since plan 24-04 the Messages page's table uses
   `memberReqNoticeDefault`, `memberReqNoticeNote` (through `memberReqNoticeAppended`), `memberReqNoticeNoteReserve` (the Member
   requirements family's `ReservedText`) and `aispamNoticeDefaultReply`, so their markers are gone, and since plan 24-06 the AI spam
@@ -8494,8 +8494,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   both Phase 13 tables, their warns, the `member_requirements` settings key, the approvals keys and the `xenobot:memberreq:*`
   keys, then calls `ResetLocalForTest`. The size and privacy sweep is `TestMemberReqScreensFitEveryLocale` (every notice,
   every "I fixed it" answer at 200 code points and the two notices that button edits in, in all 8 languages, none naming the
-  chat, the Staff Group or the admin who set the rule) and the Phase 13 part of `TestSettingsStaffPrivacy` (page `m`, eight rule
-  screens and twenty-four cards in every language, and a private run by an administrator who is not the creator through the page,
+  chat, the Staff Group or the admin who set the rule) and the Phase 13 part of `TestSettingsStaffPrivacy` (page `m`, nine rule
+  screens and twenty-seven cards in every language, and a private run by an administrator who is not the creator through the page,
   a rule screen, a Mute card and its Yes and both switches). `TestMemberRequirementsStayOutOfBackup` (`xenobot/db/backup`,
   SQLite, so not in the PostgreSQL list) proves that neither `chat_requirements` nor `chat_requirement_holds` is exported,
   imported or reset, and since Phase 14 that the export file names no requirement column or table and a reset leaves the
@@ -9013,7 +9013,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (pure, real locales) compares `captchaFailureDefaultReply` with the four captcha goldens, `memberReqNoticeDefault` with the
   seven requirement goldens (the member and hold filled into `<user>` and `<hold>`), checks `aispamNoticeDefaultReply`, and
   holds `memberReqNoticeDefault`'s text equal to `memberReqNoticeText`'s for every notice kind over every mask of one, two and
-  all eight rules; `TestMemberReqNoticeNoteFitsReserve` sweeps the worst note in 8 languages.
+  all nine rules; `TestMemberReqNoticeNoteFitsReserve` sweeps the worst note in 8 languages.
   `TestEventPMCaptcha` (`event_message_pm_screening_test.go`, plan 24-03, about 0.1 s, toolkit `newEventPMCaptchaSite`: the captcha
   site with miniredis, the fast private copy pacer, the stored title `Q&A <Group>` and the copy switched on, and
   `eventPMCaptchaFail`) holds the captcha's private copy through `handleCaptchaTimeout`: the default private text after the kick and
@@ -9070,7 +9070,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   requires it to carry the sentinel category, which proves the sentinel was in flight. `TestEventMessageMemberReqMuteWaitsOutRateLimit`
   closes the gap plan 24-05 left: a custom requirement mute notice the requirement pacer gives up on (four 429s) is sent again with the
   same custom text and its "I fixed it" row, and the mute is never lifted. `TestEventPMTextsFitEveryLocale` also measures each
-  requirement event's default private text with the reason of all eight rule phrases.
+  requirement event's default private text with the reason of all nine rule phrases.
   `TestScreeningMessagesEndToEnd` (`screening_messages_e2e_test.go`, plan 24-08, about 1 to 3 s) is the phase's end-to-end proof through
   the real dispatcher with only Telegram, Cloudflare's siteverify and TypeSafe faked, one environment per subtest on the toolkit
   `screeningMessagesE2E` (`newScreeningMessagesE2E(t, real)`: Phase 23's `autoMessagesE2E` with the Greetings and MemberRequirements
