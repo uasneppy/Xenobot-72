@@ -4,13 +4,18 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 
@@ -871,4 +876,83 @@ func TestAdminGuardAnonymousProof(t *testing.T) {
 	if err != nil || len(records) != 1 || records[0].ActorID != 0 {
 		t.Errorf("records = %+v, %v, want one that names no actor", records, err)
 	}
+}
+
+// guardSlowLookup answers getChatMember about userID slower than one Redis round trip may take.
+type guardSlowLookup struct {
+	gotgbot.BotClient
+	userID int64
+}
+
+func (c guardSlowLookup) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "getChatMember" && fmt.Sprint(params["user_id"]) == strconv.FormatInt(c.userID, 10) {
+		time.Sleep(raidRedisTimeout + 100*time.Millisecond)
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// TestAdminGuardSlowLookup: the live lookup of the admin uses up no Redis time.
+func TestAdminGuardSlowLookup(t *testing.T) {
+	for name, lockedByOwner := range map[string]bool{"a lockdown of the owner": true, "a pause": false} {
+		t.Run(name, func(t *testing.T) {
+			env := newGuardEnv(t)
+			if lockedByOwner {
+				env.send(env.owner, "/lockdown raid")
+			}
+			env.bot.BotClient = guardSlowLookup{BotClient: env.bot.BotClient, userID: env.admin.Id}
+			ids := guardPeople(10)
+			for _, id := range ids {
+				env.hand(env.admin, id, true)
+				raidPosts.wait()
+			}
+			alerts := env.alerts(env.owner.Id)
+			if len(alerts) != 1 {
+				t.Fatalf("alerts = %d, want 1", len(alerts))
+			}
+			if text := fmt.Sprint(alerts[0].Params["text"]); !strings.Contains(text, strconv.FormatInt(ids[0], 10)) {
+				t.Errorf("the removed people are not listed: %s", text)
+			}
+		})
+	}
+}
+
+// guardFailingLock fails the write of the alert-only latch.
+type guardFailingLock struct{ off atomic.Bool }
+
+func (h *guardFailingLock) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (h *guardFailingLock) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *guardFailingLock) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if args := cmd.Args(); !h.off.Load() && cmd.Name() == "set" && len(args) > 1 &&
+			strings.HasPrefix(fmt.Sprint(args[1]), "xenobot:mod:guard:lock:") {
+			return errors.New("latch refused")
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestAdminGuardLatchFailureIsLogged(t *testing.T) {
+	env := newGuardEnv(t)
+	env.send(env.owner, "/lockdown raid")
+	hook := &guardFailingLock{}
+	raidRedis().AddHook(hook)
+	t.Cleanup(func() { hook.off.Store(true) })
+	lines, _ := attachHygieneLogHook(t)
+	env.banAll(env.admin, guardPeople(10))
+	var warned []string
+	for _, line := range *lines {
+		if strings.Contains(line, "[AdminGuard]") {
+			warned = append(warned, line)
+		}
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], strconv.FormatInt(env.chat.Id, 10)) {
+		t.Errorf("warnings = %q, want one naming the chat", warned)
+	}
+	assertNoLogSubstrings(t, warned, strconv.FormatInt(env.admin.Id, 10), "latch refused")
 }

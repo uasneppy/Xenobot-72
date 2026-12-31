@@ -14,6 +14,7 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/adminguard"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -229,6 +230,7 @@ func TestSettingsAdminGuardPageFitsEveryLocale(t *testing.T) {
 		notice := settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))
 		for _, variant := range settingsWarnsViews(tr, strings.Repeat("&", 64)) {
 			for _, on := range []bool{false, true} {
+				variant.view.Owner = on // the owner's view has the buttons, anybody else's the count
 				screen := renderSettingsAdminGuard(variant.view, on, pauses, 99999, notice)
 				label := fmt.Sprintf("%s %s %v", code, variant.name, on)
 				if units := panelUTF16Len(screen.Text); units > 3800 || units == 0 {
@@ -245,6 +247,54 @@ func TestSettingsAdminGuardPageFitsEveryLocale(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestSettingsAdminGuardNamesNobodyToAdmins: who is paused is the owner's to know. Another
+// administrator sees how many, never a name or an ID, an anonymous admin's least of all.
+func TestSettingsAdminGuardNamesNobodyToAdmins(t *testing.T) {
+	t.Run("through the menu", func(t *testing.T) {
+		env := newSettingsAGEnv(t)
+		env.setGuard(env.chat.Id, true)
+		id := uniqueLinkOwnerID()
+		env.fake.setMember(env.chat.Id, id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator})
+		name := "Hidden" + strconv.FormatInt(id, 10)
+		if err := db.DB.Create(&models.User{UserId: id, Name: name}).Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.DB.Where("user_id = ?", id).Delete(&models.User{}) })
+		env.pause(id)
+		text, keyboard := env.openAG(env.admin)
+		if !strings.Contains(text, staffMarker("settings_ag_paused_count")+" 1") {
+			t.Errorf("text = %q, want the count", text)
+		}
+		for _, secret := range []string{name, strconv.FormatInt(id, 10)} {
+			if strings.Contains(text+fmt.Sprint(keyboard), secret) {
+				t.Errorf("an administrator reads %q: %s %v", secret, text, keyboard)
+			}
+		}
+		if got := settingsNCWidths(keyboard); !slices.Equal(got, []int{1, 2}) {
+			t.Errorf("rows = %v", got)
+		}
+		if text, _ := env.openAG(env.owner); !strings.Contains(fmt.Sprint(env.lastEdit(env.owner.Id, settingsAGMsgID)), name) {
+			t.Errorf("the owner does not see the name: %s", text)
+		}
+	})
+	t.Run("the page in every language", func(t *testing.T) {
+		withRealLocales(t)
+		pauses := []settingsAGPause{{UserID: 7_654_321_987, Name: "Secretname"}}
+		for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
+			for _, variant := range settingsWarnsViews(i18n.MustNewTranslator(code), "G") {
+				screen := renderSettingsAdminGuard(variant.view, true, pauses, 2, "")
+				drawn := screen.Text + fmt.Sprint(screen.Keyboard.InlineKeyboard)
+				if strings.Contains(drawn, "Secretname") || strings.Contains(drawn, "7654321987") {
+					t.Errorf("%s %s names a paused admin: %s", code, variant.name, drawn)
+				}
+				if count := settingsText(variant.view.Tr, "settings_ag_paused_count", i18n.TranslationParams{"n": "3"}); count == "" || !strings.Contains(screen.Text, count) {
+					t.Errorf("%s %s lacks the count: %s", code, variant.name, screen.Text)
+				}
+			}
+		}
+	})
 }
 
 // TestAdminGuardEndToEnd: the owner turns the guard on from the page, an admin bans ten, the owner

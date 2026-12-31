@@ -5132,6 +5132,7 @@ settings_ag_group_note: "La garde des admins se règle dans ma conversation priv
 settings_ag_intro: "Un admin qui retire {count} personnes différentes en {minutes} minutes est suspendu : je ne lui obéis plus dans le groupe et vous recevez un message avec des boutons. Vous n'êtes jamais suspendu. Vous seul pouvez activer ou désactiver ceci."
 settings_ag_limits: "Les retraits à la main sont aussi comptés, mais Telegram ne me laisse pas les empêcher : seul le retrait des droits de l'admin le fait. Les admins anonymes partagent un compte, je vous préviens donc seulement. Sans mon stockage, rien n'est compté."
 settings_ag_paused: "Admins suspendus (touchez pour rétablir) :"
+settings_ag_paused_count: "Admins suspendus : {n}. Seul le propriétaire du groupe voit lesquels."
 settings_ag_more: "Et {n} de plus."
 settings_ag_unpaused: "La suspension est levée et le compte repart à zéro."
 settings_ag_already: "Cet admin n'est plus suspendu."
