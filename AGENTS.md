@@ -864,6 +864,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and the question are scrubbed of handles, links and long numbers (`spamScrub`); names are labelled as in briefs
   (`chatBriefLabels`). A change to what `/history` shows of a staff row is made here too. `settings_chat_data_notice` (where the
   owner consents) and `chat_help_msg` disclose it.
+- Web search in conversations (`chat_search.go`, `claude/websearch.go`): the owner's **Web search** switch
+  (`chat_conversations.web_search_enabled`, off by default, masked by `CHAT_ALLOWED_GROUPS`, in no backup), on the Access & trust
+  sub-page (control `ws`; On draws a card whose Yes is `qw`; Off is one tap; refused for a provider without the tool). Only the
+  first provider call of an addressed conversation reply carries the tool (`chatSearchAnswer`, never an active-floor turn): no
+  other lane, continuation or retry, and a retry whose text is used drops the sources. Anthropic only, the basic
+  `web_search_20250305` (`max_uses` 2, a `pause_turn` resumed at most twice inside one timeout). Google stays unavailable: the
+  Gemini API terms require its Search Suggestions widget beside the unmodified answer, which Telegram cannot show; Featherless has
+  no tool. Budgets `web:b` an hour (3 per member and group, 15 per group, 100 in all) count answers that searched (an answer that
+  searched nothing, or a request refused with an HTTP error, gives its unit back); spent, the request is byte for byte the one
+  without the tool. A request with the tool that fails or whose searches all fail is made once without it and is no breaker
+  failure; the search call ends early enough to leave that call 20 s. The sources line (up to 3 site names, `text_link` entities
+  built in Go from the API's citations: https, plain public host, no port or credentials) is on the sent message only, never in
+  the transcript. Usage counts searches as their own lane `websearch`, outside the calls total.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

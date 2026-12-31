@@ -74,8 +74,8 @@ func TestSettingsChatAuthorityPage(t *testing.T) {
 			t.Errorf("the sub-page %q lacks %s", text, want)
 		}
 	}
-	if len(keyboard) != 5 {
-		t.Fatalf("the sub-page has %d rows, want 5: %+v", len(keyboard), keyboard)
+	if len(keyboard) != 6 {
+		t.Fatalf("the sub-page has %d rows, want 6: %+v", len(keyboard), keyboard)
 	}
 	if settingsChatRows(t, env.chat.Id) != 0 {
 		t.Fatal("opening the sub-page created a row")
@@ -247,10 +247,11 @@ func TestSettingsChatAuthorityPageFitsEveryLocale(t *testing.T) {
 		view := settingsView{Tr: tr, Private: true, OwnerKey: "c", OwnerValue: "-1001234567890", GroupID: -1001234567890, GroupTitle: title, OpenerName: "N", Owner: true}
 		for _, audience := range []int{chatconv.AudienceEveryone, chatconv.AudienceAdminsApproved, chatconv.AudienceAdminsOnly, chatconv.AudienceOwnerOnly} {
 			for _, trust := range []int{chatconv.TrustAdminsOwner, chatconv.TrustOwnerOnly} {
-				screen := renderSettingsChatAuthority(view, chatconv.Settings{Audience: audience, TrustLevel: trust},
+				screen := renderSettingsChatAuthority(view, chatconv.Settings{
+					Audience: audience, TrustLevel: trust, WebSearchEnabled: true, Provider: chatconv.ProviderAnthropic},
 					settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))
 				label := fmt.Sprintf("%s audience=%d trust=%d", code, audience, trust)
-				if screen.Omitted != 0 || len(screen.Keyboard.InlineKeyboard) != 5 {
+				if screen.Omitted != 0 || len(screen.Keyboard.InlineKeyboard) != 6 {
 					t.Fatalf("%s: omitted %d, rows %d", label, screen.Omitted, len(screen.Keyboard.InlineKeyboard))
 				}
 				if n := panelUTF16Len(screen.Text); n > 3800 || strings.Contains(screen.Text, "{") {
@@ -268,8 +269,8 @@ func TestSettingsChatAuthorityPageFitsEveryLocale(t *testing.T) {
 						marked++
 					}
 				}
-				if marked != 2 {
-					t.Errorf("%s: %d marked choices, want the audience and the trust level", label, marked)
+				if marked != 3 {
+					t.Errorf("%s: %d marked choices, want the audience, the trust level and web search on", label, marked)
 				}
 			}
 		}

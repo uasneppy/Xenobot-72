@@ -76,6 +76,7 @@ func chatSendReplyIssued(ctx context.Context, b *gotgbot.Bot, job chatJob, text 
 	err, issued := showsUpPaced(ctx, job.chatID, func(callCtx context.Context) error {
 		msg, err := b.SendMessageWithContext(callCtx, job.chatID, text, &gotgbot.SendMessageOpts{
 			MessageThreadId:    job.threadID,
+			Entities:           job.entities,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
 			ReplyParameters: &gotgbot.ReplyParameters{
 				MessageId:                job.messageID,

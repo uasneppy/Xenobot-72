@@ -80,6 +80,9 @@ type ConverseRequest struct {
 	Attachments []ConverseAttachment
 	// Timeout bounds this call, retry included, instead of the client's own limit; 0 is the client's.
 	Timeout time.Duration
+	// WebSearches offers the web search tool with this many searches at most; 0 offers no tool and leaves
+	// the request byte for byte as without it.
+	WebSearches int
 }
 
 // Reply is what the bot reads from a conversation answer.
@@ -93,6 +96,11 @@ type Reply struct {
 	CacheCreationTokens int
 	// Model is the model id the answer reports.
 	Model string
+	// Searches is the number of web searches the answer was billed for, SearchFailed reports that every
+	// search it tried ended in an error, and Sources are the pages the answer's text cites.
+	Searches     int
+	SearchFailed bool
+	Sources      []Source
 }
 
 // conversationHTTP is the transport of a conversation: a longer limit than a
@@ -131,13 +139,14 @@ type cacheControl struct {
 }
 
 type converseMessage struct {
-	Role    string         `json:"role"`
-	Content []contentBlock `json:"content"`
+	Role string `json:"role"`
+	// Content is the user turn's blocks, or a paused answer's content sent back unchanged.
+	Content any `json:"content"`
 }
 
 // converseBody is the conversation request. It carries no thinking field (Opus
-// 5.5 rejects disabled and budgets), no sampling field, no tools and no
-// assistant prefill.
+// 5.5 rejects disabled and budgets), no sampling field, no tool but the web
+// search when it is asked for, and no assistant prefill of its own.
 type converseBody struct {
 	Model        string                `json:"model"`
 	MaxTokens    int                   `json:"max_tokens"`
@@ -145,6 +154,7 @@ type converseBody struct {
 	Messages     []converseMessage     `json:"messages"`
 	OutputConfig outputConfig          `json:"output_config"`
 	Fallbacks    string                `json:"fallbacks,omitempty"`
+	Tools        []webSearchTool       `json:"tools,omitempty"`
 }
 
 // buildConverseBody assembles the request. The static block comes first and
@@ -184,6 +194,9 @@ func buildConverseBody(model string, in ConverseRequest) *converseBody {
 	if ServerFallback(model) {
 		body.Fallbacks = "default"
 	}
+	if in.WebSearches > 0 {
+		body.Tools = []webSearchTool{{Type: webSearchType, Name: webSearchName, MaxUses: in.WebSearches}}
+	}
 	return body
 }
 
@@ -206,11 +219,7 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 		}
 	}
 
-	payload, err := json.Marshal(buildConverseBody(c.Model, in))
-	if err != nil {
-		return nil, notSent(errors.New("claude: encode request"))
-	}
-
+	request := buildConverseBody(c.Model, in)
 	timeout := ConverseTimeout
 	opt := sendOptions{http: c.HTTP}
 	if opt.http == nil {
@@ -228,45 +237,97 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 	if ServerFallback(c.Model) {
 		opt.beta = fallbackBeta
 	}
-	body, err := c.exec(ctx, opt, http.MethodPost, c.baseURL()+"/v1/messages", payload)
-	if err != nil {
-		return nil, err
+	var turn converseResponse
+	for resumes := 0; ; resumes++ {
+		payload, err := json.Marshal(request)
+		if err != nil {
+			return nil, notSent(errors.New("claude: encode request"))
+		}
+		body, err := c.exec(ctx, opt, http.MethodPost, c.baseURL()+"/v1/messages", payload)
+		if err != nil {
+			return nil, err
+		}
+		var raw struct {
+			converseResponse
+			Raw json.RawMessage `json:"content"`
+		}
+		if err := json.Unmarshal(body, &raw); err != nil {
+			return nil, withUsage(body, fmt.Errorf("%w: unreadable answer", ErrNoReply))
+		}
+		var blocks []contentOut
+		if len(raw.Raw) > 0 {
+			if err := json.Unmarshal(raw.Raw, &blocks); err != nil {
+				return nil, withUsage(body, fmt.Errorf("%w: unreadable answer", ErrNoReply))
+			}
+		}
+		turn.add(raw.converseResponse, blocks)
+		// A paused turn of a search continues when its content is sent back unchanged.
+		if turn.StopReason != "pause_turn" || in.WebSearches <= 0 || resumes >= maxResumes {
+			reply, err := replyOf(turn)
+			if len(request.Messages) == 1 {
+				return reply, withUsage(body, err)
+			}
+			return reply, err
+		}
+		request.Messages = append(request.Messages, converseMessage{Role: "assistant", Content: raw.Raw})
 	}
-	reply, err := parseConverseReply(body)
-	return reply, withUsage(body, err)
 }
 
 type converseResponse struct {
-	Model      string `json:"model"`
-	StopReason string `json:"stop_reason"`
-	Content    []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
-	Usage *struct {
-		InputTokens              int `json:"input_tokens"`
-		OutputTokens             int `json:"output_tokens"`
-		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
-		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-	} `json:"usage"`
+	Model      string         `json:"model"`
+	StopReason string         `json:"stop_reason"`
+	Content    []contentOut   `json:"content"`
+	Usage      *converseUsage `json:"usage"`
 }
 
-// parseConverseReply reads the stop reason before the content: end_turn joins
-// the text blocks (thinking and fallback blocks are skipped), max_tokens keeps
-// text that is not blank, refusal is the refused outcome, and anything else,
-// or a blank answer, is no reply.
+type converseUsage struct {
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	ServerToolUse            struct {
+		WebSearchRequests int `json:"web_search_requests"`
+	} `json:"server_tool_use"`
+}
+
+// add joins the next response of one turn onto r: its blocks and usage add up, the rest is the latest.
+func (r *converseResponse) add(next converseResponse, blocks []contentOut) {
+	r.Model, r.StopReason = next.Model, next.StopReason
+	r.Content = append(r.Content, blocks...)
+	if next.Usage == nil {
+		return
+	}
+	if r.Usage == nil {
+		r.Usage = &converseUsage{}
+	}
+	r.Usage.InputTokens += next.Usage.InputTokens
+	r.Usage.OutputTokens += next.Usage.OutputTokens
+	r.Usage.CacheReadInputTokens += next.Usage.CacheReadInputTokens
+	r.Usage.CacheCreationInputTokens += next.Usage.CacheCreationInputTokens
+	r.Usage.ServerToolUse.WebSearchRequests += next.Usage.ServerToolUse.WebSearchRequests
+}
+
+// parseConverseReply reads one response body as a whole answer.
 func parseConverseReply(data []byte) (*Reply, error) {
 	var raw converseResponse
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("%w: unreadable answer", ErrNoReply)
 	}
+	return replyOf(raw)
+}
 
+// replyOf reads the stop reason before the content: end_turn joins the text blocks (thinking and fallback
+// blocks are skipped; after a web search only the text that follows it, never the words before), max_tokens
+// keeps text that is not blank, refusal is the refused outcome, and anything else, or a blank answer, is no
+// reply.
+func replyOf(raw converseResponse) (*Reply, error) {
 	reply := &Reply{Model: truncateRunes(raw.Model, maxTokenRunes)}
 	if raw.Usage != nil {
 		reply.InputTokens = raw.Usage.InputTokens
 		reply.OutputTokens = raw.Usage.OutputTokens
 		reply.CacheReadTokens = raw.Usage.CacheReadInputTokens
 		reply.CacheCreationTokens = raw.Usage.CacheCreationInputTokens
+		reply.Searches = raw.Usage.ServerToolUse.WebSearchRequests
 	}
 
 	switch raw.StopReason {
@@ -281,9 +342,11 @@ func parseConverseReply(data []byte) (*Reply, error) {
 		return nil, fmt.Errorf("%w: stop %s", ErrNoReply, safeToken(raw.StopReason))
 	}
 
+	failed, succeeded, last, sources := searchOf(raw.Content)
+	reply.SearchFailed, reply.Sources = failed > 0 && succeeded == 0, sources
 	var text strings.Builder
-	for _, block := range raw.Content {
-		if block.Type == "text" {
+	for _, block := range raw.Content[last+1:] {
+		if block.Type == blockText {
 			text.WriteString(block.Text)
 		}
 	}

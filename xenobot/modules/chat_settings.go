@@ -63,7 +63,7 @@ func chatOffUnlessAllowed(chatID int64, settings chatconv.Settings) chatconv.Set
 	if !chatGroupAllowed(chatID) {
 		settings.Enabled, settings.LogEnabled, settings.MemoriesEnabled = false, false, false
 		settings.RecallEnabled, settings.CaptionsEnabled = false, false
-		settings.DaysEnabled = false
+		settings.DaysEnabled, settings.WebSearchEnabled = false, false
 	}
 	return settings
 }
@@ -192,6 +192,8 @@ var chatConvWrites = struct {
 	CaptionsEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
 	// Days writes the Daily memory switch and the writer the owner agreed to.
 	Days func(ctx context.Context, chatID int64, on bool, writer string, by int64) error
+	// WebSearchEnabled writes the Web search switch.
+	WebSearchEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	Enabled:  chatconv.SetEnabled,
 	Provider: chatconv.SetProvider,
@@ -204,6 +206,8 @@ var chatConvWrites = struct {
 	RecallEnabled:   chatconv.SetRecallEnabled,
 	CaptionsEnabled: chatconv.SetCaptionsEnabled,
 	Days:            chatconv.SetDays,
+
+	WebSearchEnabled: chatconv.SetWebSearchEnabled,
 }
 
 // chatNotesDeleteChat deletes every member's notes of a chat; a variable only so a test can make the
@@ -326,6 +330,16 @@ func applyChatTrustLevel(ctx context.Context, chatID int64, level int, by int64)
 	}
 	if err := chatConvWrites.TrustLevel(ctx, chatID, level, by); err != nil {
 		log.Warnf("[Chat] saving the trust level of chat %d failed: %v", chatID, err)
+		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+	}
+	return chatReadBack(ctx, chatID)
+}
+
+// applyChatWebSearch stores whether conversation replies may search the web. It judges no person's
+// rights.
+func applyChatWebSearch(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
+	if err := chatConvWrites.WebSearchEnabled(ctx, chatID, on, by); err != nil {
+		log.Warnf("[Chat] saving the web search switch of chat %d failed: %v", chatID, err)
 		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 	}
 	return chatReadBack(ctx, chatID)
