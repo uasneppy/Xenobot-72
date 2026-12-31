@@ -390,7 +390,15 @@ var chatModlogKinds = map[string]string{
 	modrecords.ActionDelete:      "message deleted",
 }
 
+// chatModlogKind words what a record did. A practice record did nothing: a doubt or an abuse alert only
+// flagged the message, and any other practice deletion only would have happened.
 func chatModlogKind(r modrecords.Record) string {
+	if r.Practice && r.Action == modrecords.ActionDelete {
+		if r.Source == modrecords.SourceAIDoubt || r.Source == modrecords.SourceAbuseAlert {
+			return "message flagged"
+		}
+		return "message would have been deleted"
+	}
 	kind := modrecords.Kind(r.Action, r.Source)
 	if word, ok := chatModlogKinds[kind]; ok {
 		return word
@@ -465,10 +473,12 @@ func chatModlogCounts(tally map[string]int) string {
 func chatModlogTotals(records []modrecords.Record, now time.Time, loc *time.Location) string {
 	actions, sources := map[string]int{}, map[string]int{}
 	days := map[string]map[string]int{}
-	practice, overturned := 0, 0
+	practice, overturned := map[string]int{}, 0
+	practiced := 0
 	for _, r := range records {
 		if r.Practice {
-			practice++
+			practiced++
+			practice[chatModlogKind(r)]++
 			continue
 		}
 		if r.Overturned {
@@ -486,7 +496,10 @@ func chatModlogTotals(records []modrecords.Record, now time.Time, loc *time.Loca
 	b.WriteString("By action: " + chatModlogCounts(actions))
 	b.WriteString("\nBy source: " + chatModlogCounts(sources))
 	b.WriteString("\nOf these, called wrong by an admin: " + strconv.Itoa(overturned))
-	b.WriteString("\nPractice records (nothing was done, not counted above): " + strconv.Itoa(practice))
+	b.WriteString("\nPractice records (nothing was done, not counted above): " + strconv.Itoa(practiced))
+	if practiced > 0 {
+		b.WriteString(" (" + chatModlogCounts(practice) + ")")
+	}
 	today := now.In(loc)
 	for i := range 7 {
 		day := today.AddDate(0, 0, -i).Format("2006-01-02")
