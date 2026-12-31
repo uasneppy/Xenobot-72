@@ -85,6 +85,10 @@ Most commands in this module require **admin permissions** in the group.
 - Promote new admins
 - Invite users via link
 
+## Admin guard
+
+The group's owner can turn it on in `/settings` (the bot's private chat), on the Protection page. It is off by default. While it is on, an admin who removes 10 different people within 5 minutes is paused: the bot no longer obeys them in the group, and the owner gets a message to end the pause or to take the admin's rights. The creator is never paused. Telegram does not let the bot stop removals made by hand; only taking the admin's rights does.
+
 ## Technical Notes
 
 **Security Notes**

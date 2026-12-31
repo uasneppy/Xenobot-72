@@ -2410,9 +2410,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit only, so it has no timed word. The largest button of the duration screen is the 30-day preset, 47 bytes private and 43
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
-- The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 36`, `settingsMainOwnerRows == 18`)
+- The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 38`, `settingsMainOwnerRows == 18`)
   shows whether a group is protected; `Hidden` in a Staff Group and when that cannot be read. `protection.go` is the one reader:
-  `protectionRead` (fresh, creates nothing), the seven `protectionParts` (AI practice is not on), `protectionKnownProblems` (no Telegram
+  `protectionRead` (fresh, creates nothing), the eight `protectionParts` (AI practice is not on; the admin guard is one and is never in the recommended set, because only the owner turns it on), `protectionKnownProblems` (no Telegram
   call, so Main can show `settings_state_prot_problem`) and `protectionLiveProblems` (at most two reads of the bot's own record, in the
   group and in its log channel, through the deletion pacer; no answer is one ❔ line). Missing rights come from `botRightFeatures`; a
   missing `botRightInvite` is shown here and never alarmed (`botAlarmRights`). Hints about Telegram's own switches come from the press's
@@ -2422,6 +2422,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/start protect_<chat id>` opens the page; the text after the bot was added (`botJoinedText`) and the last set-up step lead there. A
   new protection needs a part here. `TestSettingsProtection*`, `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`,
   `TestProtectionStartDeepLink`, `TestAddedToGroupLeadsToProtection`.
+- The Admin guard page (`settings_adminguard.go`, page `ag`, `OffMain`, `PrivateOnly`, hidden where Protection is) opens from
+  the Protection page. The switch `s` and `au` (`r` the user, end one pause) are `settingsRightOwner`; writes go through
+  `applyAdminGuard` and `guardEndPause`. `TestSettingsAdminGuard*`, `TestAdminGuardEndToEnd`.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53) opens
   from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
   is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
@@ -5203,7 +5206,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatDaysMoveChat`) rekeys the days, drops the old chat's plans, lines and keys, and only after a successful rekey
   turns its switch off (a write in flight that finds it off deletes what the old chat holds).
 - The Days page (`settings_days.go`, page `wm`, `OffMain`, `PrivateOnly`, `Hidden` in a Staff Group or when that cannot be told; opened
-  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 37). Actions `wn`
+  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 38). Actions `wn`
   (Daily memory, `v`), `wa` (its card), `wk` (Delete everything), `we` (`t` `n` off or `k` all): owner; `wt`, `wz`, `wp` (one point, `r`),
   `wq`, `wu`: `can_change_info`; `wl` (`v` page), `wo` (`r` row, `v` page): any admin. `wn` asks again while the stored writer is not
   `dayWriterOf` (paused, with a second row that turns it off), and the card names the days that come back. Days stored while it is off (a

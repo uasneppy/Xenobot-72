@@ -51,7 +51,10 @@ admin_help_msg: "Jadikan mudah untuk mempromosikan dan menurunkan pengguna denga
   × /demote `<reply/username/mention/userid>`: Turunkan pengguna.
 
   × /title `<reply/username/mention/userid>` `<judul khusus>`: Atur judul khusus untuk
-  pengguna"
+  pengguna
+
+
+  Penjaga admin: pemilik grup dapat menyalakannya di /settings (chat pribadi saya), di halaman perlindungan: admin yang mengeluarkan banyak orang sekaligus akan dijeda sampai pemilik memutuskan."
 admin_promote_admin_title_truncated: Judul admin dipotong menjadi 16 karakter dari %d
 admin_promote_is_admin: Orang ini sudah menjadi admin, bagaimana saya bisa mempromosikannya?
 admin_promote_is_bot_itself: Kalau saja saya bisa melakukan ini pada diri saya sendiri ;_;
@@ -5178,3 +5181,13 @@ guard_done_refused: "⚠️ Saya tidak bisa mencabut hak admin ini. Silakan cabu
 guard_done_ended: "Jeda ini sudah berakhir."
 guard_not_owner: "Hanya pemilik grup yang bisa memutuskan."
 guard_failed: "Tidak berhasil. Coba lagi sebentar lagi."
+settings_page_adminguard: "Penjaga admin"
+settings_ag_group_note: "Penjaga admin diatur di chat pribadi saya."
+settings_ag_intro: "Admin yang mengeluarkan {count} orang berbeda dalam {minutes} menit akan dijeda: saya tidak lagi menurutinya di grup, dan Anda mendapat pesan dengan tombol. Anda tidak pernah dijeda. Hanya Anda yang bisa menyalakan atau mematikannya."
+settings_ag_limits: "Pengeluaran secara manual juga dihitung, tetapi Telegram tidak mengizinkan saya menghentikannya: hanya mencabut hak admin yang bisa. Admin anonim memakai satu akun, jadi saya hanya memberi tahu Anda. Tanpa penyimpanan saya, tidak ada yang dihitung."
+settings_ag_paused: "Admin yang dijeda (ketuk untuk memulihkan):"
+settings_ag_more: "Dan {n} lagi."
+settings_ag_unpaused: "Jeda berakhir, hitungan dimulai lagi."
+settings_ag_already: "Admin itu sudah tidak dijeda."
+settings_btn_ag: "{state} Penjaga admin"
+settings_btn_ag_unpause: "▶️ {name}"

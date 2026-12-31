@@ -336,3 +336,14 @@ P61-01 to P61-15 are the design's calls. P61-16 onward were decided while it was
 | P61-38 | Days looked up for a question | Up to 7 days or months, within 9,000 characters. Weekday names are read too |
 | P61-39 | Which shared words bring back a day | Words that at most 3 points, or 5% of them, contain |
 | P61-40 | Room for past days | 24,000 characters, so seven full days fit |
+
+## Admin guard (2026-12-30)
+
+[Full design](https://github.com/uasneppy/Xenobot-72/blob/main/docs/superpowers/specs/2026-12-30-admin-guard-design.md).
+
+- Ten different people in five minutes. A moderator rarely does that outside a raid, and a hijacked account does it at once.
+- Only the group's owner turns the guard on or off and ends a pause, so no admin can free themself.
+- A pause takes away what the bot would do for the admin, never their Telegram rights: those the owner takes, with one button.
+- The anonymous admin account is never paused, because the creator may be behind it.
+- During a lockdown of a trigger or of somebody else the owner is only told, so that admins can clean up a raid.
+- Limits: people a paused admin adds during a lockdown are still let in, admin-only notes stay readable, "Ban N recent joiners", `/fban`, warn-limit bans and `/zombies` are not counted, and another admin who may promote can end a pause by demoting and promoting again.

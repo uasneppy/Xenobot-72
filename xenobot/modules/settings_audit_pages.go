@@ -7,6 +7,7 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/adminguard"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/advthresholds"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/escalation"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
@@ -41,6 +42,7 @@ func init() {
 		settingsPageSwitches:    settingsAuditSwitches,
 		settingsPageModDefaults: settingsAuditModDefaults,
 		settingsPageNewcomers:   settingsAuditNewcomers,
+		settingsPageAdminGuard:  settingsAuditAdminGuard,
 		settingsPageAdvanced:    settingsAuditAdvanced,
 	} {
 		settingsAudits[page] = read
@@ -246,6 +248,16 @@ func settingsAuditNewcomers(ctx context.Context, v logView, chat *gotgbot.Chat) 
 		settingsAuditNamed(v, "ai", "settings_btn_nc_ai", v.onOff(s.AIOnlyRisky), i18n.TranslationParams{"state": ""}),
 		settingsAuditNamed(v, "reaction", "settings_btn_nc_reaction", v.onOff(s.ReactionGuard), i18n.TranslationParams{"state": ""}),
 	), nil
+}
+
+func settingsAuditAdminGuard(ctx context.Context, v logView, chat *gotgbot.Chat) ([]settingsAuditLine, error) {
+	s, err := adminguard.GetFresh(ctx, chat.Id)
+	if err != nil {
+		return nil, err
+	}
+	return []settingsAuditLine{
+		settingsAuditNamed(v, "on", "settings_btn_ag", v.onOff(s.Enabled), i18n.TranslationParams{"state": ""}),
+	}, nil
 }
 
 func settingsAuditAdvanced(ctx context.Context, v logView, chat *gotgbot.Chat) ([]settingsAuditLine, error) {

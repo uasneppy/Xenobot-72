@@ -214,6 +214,11 @@ func guardEndPause(chatID, adminID int64) (ended bool, err error) {
 	return ended, nil
 }
 
+// applyAdminGuard switches the guard of a group; off ends every pause.
+func applyAdminGuard(ctx context.Context, chatID int64, on bool, by int64) error {
+	return adminguard.SetEnabled(ctx, chatID, on, by)
+}
+
 // guardOnChatMember counts a removal made by hand and ends the pause of whoever stops being an
 // administrator. This bot's own removals are counted where it records them.
 func guardOnChatMember(b *gotgbot.Bot, ctx *ext.Context) (err error) {

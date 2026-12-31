@@ -53,7 +53,10 @@ admin_help_msg:
   × /demote `<responder/nombre de usuario/mención/id de usuario>`: Degradar a un usuario.
 
   × /title `<responder/nombre de usuario/mención/id de usuario>` `<título personalizado>`: Establecer título personalizado para
-  usuario"
+  usuario
+
+
+  Guardia de admins: el dueño del grupo puede activarla en /settings (mi chat privado), en la página de protección: un admin que expulsa a muchas personas de golpe queda en pausa hasta que el dueño decida."
 admin_promote_admin_title_truncated: Título de administrador truncado a 16 caracteres de %d
 admin_promote_is_admin: Esta persona ya es administrador, ¿cómo se supone
   que debo promoverla?
@@ -5151,3 +5154,13 @@ guard_done_refused: "⚠️ No pude quitar los derechos de este administrador. Q
 guard_done_ended: "Esta pausa ya había terminado."
 guard_not_owner: "Solo el propietario del grupo puede decidirlo."
 guard_failed: "No ha funcionado. Inténtalo de nuevo en un momento."
+settings_page_adminguard: "Guardia de admins"
+settings_ag_group_note: "La guardia de admins se configura en mi chat privado."
+settings_ag_intro: "Si un admin expulsa a {count} personas distintas en {minutes} minutos, queda en pausa: dejo de obedecerle en el grupo y recibes un mensaje con botones. Tú nunca quedas en pausa. Solo tú puedes activarlo o desactivarlo."
+settings_ag_limits: "Las expulsiones a mano también cuentan, pero Telegram no me deja impedirlas: solo quitar los permisos al admin lo hace. Los admins anónimos comparten una cuenta, así que solo te aviso. Sin mi almacenamiento no se cuenta nada."
+settings_ag_paused: "Admins en pausa (toca para reactivar):"
+settings_ag_more: "Y {n} más."
+settings_ag_unpaused: "La pausa ha terminado y la cuenta empieza de nuevo."
+settings_ag_already: "Ese admin ya no está en pausa."
+settings_btn_ag: "{state} Guardia de admins"
+settings_btn_ag_unpause: "▶️ {name}"

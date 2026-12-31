@@ -23,7 +23,7 @@ admin_errors_err_cannot_promote: "Échec de la promotion ; il se peut que je ne 
 admin_errors_err_set_title: "Échec de la définition du titre d'administrateur personnalisé ; le titre peut être incorrect ou contenir des emojis."
 admin_errors_title_empty: Vous devez me donner un titre d'administrateur à définir.
 admin_errors_admin_cache_failed: "J'ai du mal à accéder à la liste des administrateurs. Veuillez réessayer plus tard."
-admin_help_msg: "Facilitez la promotion et la rétrogradation des utilisateurs avec le module admin !\n\n\n*Commandes Utilisateur :*\n\n× /adminlist : Lister les administrateurs du chat actuel.\n\n\n*Commandes Admin :*\n\n× /promote `<réponse/nom d'utilisateur/mention/id utilisateur>` : Promouvoir un utilisateur.\n\n× /demote `<réponse/nom d'utilisateur/mention/id utilisateur>` : Rétrograder un utilisateur.\n\n× /title `<réponse/nom d'utilisateur/mention/id utilisateur>` `<titre personnalisé>` : Définir un titre personnalisé pour l'utilisateur"
+admin_help_msg: "Facilitez la promotion et la rétrogradation des utilisateurs avec le module admin !\n\n\n*Commandes Utilisateur :*\n\n× /adminlist : Lister les administrateurs du chat actuel.\n\n\n*Commandes Admin :*\n\n× /promote `<réponse/nom d'utilisateur/mention/id utilisateur>` : Promouvoir un utilisateur.\n\n× /demote `<réponse/nom d'utilisateur/mention/id utilisateur>` : Rétrograder un utilisateur.\n\n× /title `<réponse/nom d'utilisateur/mention/id utilisateur>` `<titre personnalisé>` : Définir un titre personnalisé pour l'utilisateur\n\nGarde des admins : le propriétaire du groupe peut l'activer dans /settings (conversation privée), sur la page de protection : un admin qui retire beaucoup de personnes d'un coup est suspendu jusqu'à la décision du propriétaire."
 admin_promote_admin_title_truncated: Titre d'administrateur tronqué à 16 caractères depuis %d
 admin_promote_is_admin: "Cette personne est déjà administrateur, comment suis-je censé la promouvoir ?"
 admin_promote_is_bot_itself: Si seulement je pouvais me faire ça à moi-même ;_;
@@ -5120,3 +5120,13 @@ guard_done_refused: "⚠️ Je n'ai pas pu retirer les droits de cet administrat
 guard_done_ended: "Cette suspension est déjà terminée."
 guard_not_owner: "Seul le propriétaire du groupe peut en décider."
 guard_failed: "Cela n'a pas marché. Réessayez dans un instant."
+settings_page_adminguard: "Garde des admins"
+settings_ag_group_note: "La garde des admins se règle dans ma conversation privée."
+settings_ag_intro: "Un admin qui retire {count} personnes différentes en {minutes} minutes est suspendu : je ne lui obéis plus dans le groupe et vous recevez un message avec des boutons. Vous n'êtes jamais suspendu. Vous seul pouvez activer ou désactiver ceci."
+settings_ag_limits: "Les retraits à la main sont aussi comptés, mais Telegram ne me laisse pas les empêcher : seul le retrait des droits de l'admin le fait. Les admins anonymes partagent un compte, je vous préviens donc seulement. Sans mon stockage, rien n'est compté."
+settings_ag_paused: "Admins suspendus (touchez pour rétablir) :"
+settings_ag_more: "Et {n} de plus."
+settings_ag_unpaused: "La suspension est levée et le compte repart à zéro."
+settings_ag_already: "Cet admin n'est plus suspendu."
+settings_btn_ag: "{state} Garde des admins"
+settings_btn_ag_unpause: "▶️ {name}"

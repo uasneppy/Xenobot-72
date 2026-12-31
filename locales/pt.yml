@@ -47,7 +47,10 @@ admin_help_msg: "Facilite a promoção e rebaixamento de usuários com o módulo
   × /demote `<reply/username/mention/userid>`: Rebaixa um usuário.
 
   × /title `<reply/username/mention/userid>` `<título personalizado>`: Define título personalizado para
-  o usuário"
+  o usuário
+
+
+  Guarda de admins: o dono do grupo pode ligá-la em /settings (o meu chat privado), na página de proteção: um admin que remove muitas pessoas de uma vez fica em pausa até o dono decidir."
 admin_promote_admin_title_truncated: "Título de administrador truncado para 16 caracteres de %d"
 admin_promote_is_admin: Esta pessoa já é administradora, como eu vou
   promovê-la?
@@ -5137,3 +5140,13 @@ guard_done_refused: "⚠️ Não consegui retirar os direitos deste administrado
 guard_done_ended: "Esta pausa já tinha terminado."
 guard_not_owner: "Só o dono do grupo pode decidir isto."
 guard_failed: "Não resultou. Tente novamente daqui a pouco."
+settings_page_adminguard: "Guarda de admins"
+settings_ag_group_note: "A guarda de admins configura-se no meu chat privado."
+settings_ag_intro: "Um admin que remova {count} pessoas diferentes em {minutes} minutos fica em pausa: deixo de lhe obedecer no grupo e recebes uma mensagem com botões. Tu nunca ficas em pausa. Só tu podes ligar ou desligar isto."
+settings_ag_limits: "As remoções à mão também contam, mas o Telegram não me deixa impedi-las: só retirar os direitos ao admin o faz. Os admins anónimos partilham uma conta, por isso só te aviso. Sem o meu armazenamento nada é contado."
+settings_ag_paused: "Admins em pausa (toca para reativar):"
+settings_ag_more: "E mais {n}."
+settings_ag_unpaused: "A pausa terminou e a contagem recomeça."
+settings_ag_already: "Esse admin já não está em pausa."
+settings_btn_ag: "{state} Guarda de admins"
+settings_btn_ag_unpause: "▶️ {name}"
