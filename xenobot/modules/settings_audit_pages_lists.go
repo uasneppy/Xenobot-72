@@ -107,7 +107,7 @@ func settingsAuditReactions(ctx context.Context, _ logView, chat *gotgbot.Chat) 
 	slices.SortFunc(rows, func(a, b models.Reactions) int { return cmp.Compare(a.ID, b.ID) })
 	lines := make([]settingsAuditLine, 0, len(rows))
 	for _, row := range rows {
-		line := settingsAuditEntry(int64(row.ID), row.Keyword)
+		line := settingsAuditEntry(int64(row.ID), row.Keyword) // #nosec G115 -- a database row ID
 		line.Value = row.Emoji
 		line.Mark = settingsAuditMark(row.WordBoundary, row.MatchCaption, row.ChancePct, row.CooldownSecs)
 		lines = append(lines, line)
