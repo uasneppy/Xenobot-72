@@ -32,6 +32,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/raiddetection"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 const voiceTestKey = "gemini-voice-test-key"
@@ -640,4 +641,26 @@ func TestAISpamVoiceEditsAndJoinList(t *testing.T) {
 			t.Errorf("join list = %v (%v), want 3", members, err)
 		}
 	})
+}
+
+func TestAISpamVoiceLogPost(t *testing.T) {
+	env := newVoiceEnv(t)
+	channel := uniqueModuleChatID()
+	if err := logchannels.Set(env.chat.Id, env.chat.Title, channel); err != nil {
+		t.Fatalf("logchannels.Set: %v", err)
+	}
+	env.say(env.member(), env.voiceMessage(3))
+	var posts []string
+	for _, call := range callsToChat(env.fake.staffBotClient, "sendMessage", channel) {
+		posts = append(posts, fmt.Sprint(call.Params["text"]))
+	}
+	all := strings.Join(posts, "\n")
+	for _, want := range []string{aispamTranscriptMark + " SPAM buy coins", "log_w_spoken"} {
+		if want == "log_w_spoken" {
+			want = logWord(i18n.MustNewTranslator("en"), want, nil)
+		}
+		if want == "" || !strings.Contains(all, want) {
+			t.Errorf("log post lacks %q: %q", want, all)
+		}
+	}
 }
