@@ -5014,6 +5014,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`settings_aispam_review.go`, `ak` with `v` the page, `settingsRightRestrict`): the rows of `modrecords.ListAIDecisions`; a
   number is the `spam|` action `look`, in private only, whose view alone has Right for a real deletion. A text older than 7
   days is not shown, kept or not (`TestSettingsAISpamReview*`).
+- Abuse alerts (`aispam_abuse.go`, `ai_spam_settings.abuse_alerts`, migration `20270102160000_add_abuse_alerts.sql`, off by
+  default, not in backups): the AI spam page's switch (control `a`, the right of Delete spam pictures; On needs the filter On or
+  Practice and a log channel with the automatic category, and it stops asking while those are missing). The filter's one request
+  gets a second question, `abuse` (`jev.State.AskAbuse`, never serialised; off is today's bytes; an unreadable answer never
+  spoils the spam verdict; not the raid-only check). Harassment or a threat from `aispamAbuseBar` (0.85) on a message the verdict
+  does not delete (practice may tell both) posts one `#ABUSE_ALERT`: one per item (48 h), one per member per 10 minutes, 10 a
+  group a day (`xenobot:aispam:abuse:{<chat>}:*`, one script; no Redis, no alert). It is source `abuse_alert`, always
+  `practice`, so no history, `/why`, count, review list or raid counter holds it; its text is ordinary 7-day evidence, left out
+  when the message or member was forgotten meanwhile. The post skips the per-minute cap of automatic posts. Buttons `abuse|v1` (`a` delete, mute, both, fine;
+  log channel only, live rights, one winner per record; `both` needs both rights, mutes then deletes, and either success decides):
+  Delete and the 1 hour mute are each recorded as the presser's, never to an admin, the bot, a service account
+  or somebody muted for longer, and the post gets who decided. No button may mark a text or label it (`TestAbuseAlert*`,
+  `TestSettingsAISpamAbuseSwitch`).
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),

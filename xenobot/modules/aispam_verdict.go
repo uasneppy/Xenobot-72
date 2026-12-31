@@ -40,6 +40,8 @@ var aispamKindKeys = map[string]string{
 	modrecords.CategoryLinkSpam:   "spam_kind_link_spam",
 	modrecords.CategoryRepetition: "spam_kind_repetition",
 	modrecords.CategoryPicture:    "spam_kind_picture",
+	modrecords.CategoryHarassment: "abuse_kind_harassment",
+	modrecords.CategoryThreat:     "abuse_kind_threat",
 }
 
 var aispamSureKeys = map[string]string{

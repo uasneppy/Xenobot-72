@@ -185,6 +185,7 @@ func settingsAuditAISpam(ctx context.Context, v logView, chat *gotgbot.Chat) ([]
 		settingsAuditSwitch(v, "notice", "settings_msg_line_notice", !msgs.Resolve(eventmsg.EventAISpam, eventmsg.DestGroup).Silent),
 		settingsAuditSwitch(v, "improve", "settings_as_line_improve", switches.Improve),
 		settingsAuditSwitch(v, "learn", "settings_as_line_learn", switches.LearnCorrections),
+		settingsAuditSwitch(v, "abuse", "settings_as_line_abuse", switches.AbuseAlerts),
 	}, nil
 }
 

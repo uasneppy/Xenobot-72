@@ -146,6 +146,27 @@ email addresses are not removed. A text that was cut when stored is never kept a
 becomes a supergroup these texts are deleted, as the switch does not move with it. `/forgetme` does not erase
 these texts. Turning the switch off deletes them at once.
 
+## Abuse Alerts
+
+**Abuse alerts**, on the AI spam page, is off by default. It needs the filter on or in practice and a log channel
+that takes automatic actions; turning it on without them is refused, and while they are missing nothing is asked.
+With it on, the request the filter already makes also asks whether the message harasses (insults, humiliation,
+hounding) or threatens (violence, exposure or other harm) a particular person. Swearing with no target, jokes among
+friends, arguing, criticism and quoting or reporting somebody else's abuse do not count. No extra request is made.
+
+When the model is at least 0.85 sure and the message is not deleted as spam (in practice mode both may be told), the
+bot posts to the log channel: who wrote it, the kind and how sure in words, the text (kept 7 days), a link to the
+message and to the message it replies to. It deletes, punishes and says nothing itself. One alert per message or
+album, at most one per member every 10 minutes and 10 per group a day; without Redis none. Alerts are never folded into the
+per-minute summary of automatic posts.
+
+The post has four buttons: **Delete message** (needs the right to delete messages), **Mute for 1 hour** (needs the
+right to restrict members; never an admin or somebody already muted for longer), **Delete and mute** (needs both;
+if only one of the two works, the post says which) and **Fine**. The first press decides
+and the post says who pressed. A deletion or mute is recorded as that admin's action. None of it marks a text as spam
+or good, and alerts are not in the spam figures, the decision list, `/history` or `/why`. Admins, approved members and
+messages the filter skips are not checked.
+
 ## Edits, Quotes And Albums
 
 An edited message is judged again when its text or caption changes, and with
