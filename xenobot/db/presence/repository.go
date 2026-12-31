@@ -149,6 +149,9 @@ type Settings struct {
 	PlansEnabled bool `msgpack:"gp"`
 	// RitualMemory lets the morning line pick up a point of an earlier day (Phase 61).
 	RitualMemory bool `msgpack:"gm"`
+	// HolidaysEnabled greets the group on its country's holidays; HolidayCountry is a holidays code or "".
+	HolidaysEnabled bool   `msgpack:"hd"`
+	HolidayCountry  string `msgpack:"hc"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
@@ -334,6 +337,7 @@ func normalizeSettings(s Settings) Settings {
 	s.DigestWeekday = normalizeDigestWeekday(s.DigestWeekday)
 	s.DigestHour = normalizeDigestHour(s.DigestHour)
 	s.BirthdayHour = normalizeBirthdayHour(s.BirthdayHour)
+	s.HolidayCountry = normalizeHolidayCountry(s.HolidayCountry)
 	return s
 }
 
@@ -421,6 +425,8 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		WelcomeBackEnabled: row.WelcomeBackEnabled,
 		PlansEnabled:       row.PlansEnabled,
 		RitualMemory:       row.RitualMemory,
+		HolidaysEnabled:    row.HolidaysEnabled,
+		HolidayCountry:     row.HolidayCountry,
 	}), nil
 }
 
@@ -712,6 +718,8 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		WelcomeBackEnabled: norm.WelcomeBackEnabled,
 		PlansEnabled:       norm.PlansEnabled,
 		RitualMemory:       norm.RitualMemory,
+		HolidaysEnabled:    norm.HolidaysEnabled,
+		HolidayCountry:     norm.HolidayCountry,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -766,6 +774,8 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"welcome_back_enabled",
 		"plans_enabled",
 		"ritual_memory",
+		"holidays_enabled",
+		"holiday_country",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err

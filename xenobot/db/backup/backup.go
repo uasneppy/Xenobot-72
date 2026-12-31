@@ -1734,6 +1734,8 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			WelcomeBackEnabled: row.WelcomeBackEnabled,
 			PlansEnabled:       row.PlansEnabled,
 			RitualMemory:       row.RitualMemory,
+			HolidaysEnabled:    row.HolidaysEnabled,
+			HolidayCountry:     row.HolidayCountry,
 		},
 	}, nil
 }
@@ -1824,6 +1826,9 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		WelcomeBackEnabled: data.Settings.WelcomeBackEnabled,
 		PlansEnabled:       data.Settings.PlansEnabled,
 		RitualMemory:       data.Settings.RitualMemory,
+		HolidaysEnabled:    data.Settings.HolidaysEnabled,
+		// ReplacePortableTx reads an unknown code as no country.
+		HolidayCountry: data.Settings.HolidayCountry,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.SummariesEnabled, s.FollowupsEnabled); err != nil {
 		return nil, err

@@ -47,6 +47,7 @@ var communityLocaleLimits = map[string]communityLimit{
 	"features_line_banter":      {110, 150},
 	"features_line_rituals":     {110, 150},
 	"features_line_digest":      {110, 150},
+	"features_line_holidays":    {110, 150},
 	"features_line_reactions":   {110, 150},
 	"features_line_consensus":   {110, 150},
 	"features_line_cat":         {110, 150},

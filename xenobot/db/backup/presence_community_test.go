@@ -4,6 +4,7 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -233,4 +234,30 @@ func TestCommunityTablesStayOutOfBackup(t *testing.T) {
 	} {
 		assert.False(t, strings.Contains(text, leak), "the export names %q", leak)
 	}
+}
+
+// TestBackupPresenceHolidays: an untouched group exports no holiday key, and an import drops a country the
+// holiday table does not know while keeping the switch.
+func TestBackupPresenceHolidays(t *testing.T) {
+	chatID := -time.Now().UnixNano()
+	require.NoError(t, chats.EnsureChatInDb(chatID, "holidays"))
+	require.NoError(t, db.DB.Create(communityPresenceRow(chatID, false, false, false, presence.DefaultBirthdayHour)).Error)
+	data, err := exportPresenceData(chatID)
+	require.NoError(t, err)
+	raw, err := json.Marshal(data)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "holiday")
+
+	data.Settings.HolidaysEnabled = true
+	data.Settings.HolidayCountry = "xx"
+	raw, err = json.Marshal(data)
+	require.NoError(t, err)
+	var payload map[string]interface{}
+	require.NoError(t, json.Unmarshal(raw, &payload))
+	_, err = importPresence(db.DB, chatID, payload, &ImportReport{})
+	require.NoError(t, err)
+	got, err := presence.GetFresh(context.Background(), chatID)
+	require.NoError(t, err)
+	assert.True(t, got.HolidaysEnabled)
+	assert.Empty(t, got.HolidayCountry)
 }

@@ -143,6 +143,9 @@ var featuresCatalog = []featuresEntry{
 	{key: "features_line_banter", on: func(s featuresState) bool { return s.ai() && s.pres.MediaBanter }},
 	{key: "features_line_rituals", on: func(s featuresState) bool { return s.ai() && (s.pres.RitualMorning || s.pres.RitualNight) }},
 	{key: "features_line_digest", on: func(s featuresState) bool { return s.withLog() && s.pres.WeeklyDigest }},
+	{key: "features_line_holidays", on: func(s featuresState) bool {
+		return s.ai() && s.pres.HolidaysEnabled && s.pres.HolidayCountry != ""
+	}},
 	{key: "features_line_reactions", on: func(s featuresState) bool { return s.staticReactions > 0 }},
 	{key: "features_line_consensus", on: func(s featuresState) bool { return s.pres.ConsensusEnabled }},
 	{key: "features_line_cat", on: func(s featuresState) bool { return s.pres.CatStickerEnabled }},

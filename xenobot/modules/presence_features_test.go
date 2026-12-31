@@ -64,6 +64,8 @@ func TestFeaturesLines(t *testing.T) {
 		}), []string{"features_line_chat"}},
 		{"ask disabled hides the talk line", featuresAIState(func(s *featuresState) { s.conv.LogEnabled = false; s.disabled = map[string]bool{"ask": true} }), nil},
 		{"referendum without conversations", featuresState{providerOK: true, pres: presence.Settings{ReferendumEnabled: true}}, nil},
+		{"holidays", featuresAIState(func(s *featuresState) { s.pres.HolidaysEnabled, s.pres.HolidayCountry = true, "ua" }), []string{"features_line_chat", "features_line_briefs", "features_line_holidays"}},
+		{"holidays without a country", featuresAIState(func(s *featuresState) { s.pres.HolidaysEnabled = true }), []string{"features_line_chat", "features_line_briefs"}},
 		{"birthdays", featuresState{pres: presence.Settings{BirthdaysEnabled: true}}, []string{"features_line_birthdays"}},
 		{"birthdays disabled in the group", featuresState{pres: presence.Settings{BirthdaysEnabled: true}, disabled: map[string]bool{"birthday": true}}, nil},
 		{"milestones and welcome-backs", featuresState{pres: presence.Settings{MilestonesEnabled: true, WelcomeBackEnabled: true}}, []string{"features_line_milestones", "features_line_welcomeback"}},
@@ -102,6 +104,7 @@ func TestFeaturesLines(t *testing.T) {
 				ReactTranslate: true, MediaBanter: true, RitualMorning: true, WeeklyDigest: true, ConsensusEnabled: true,
 				CatStickerEnabled: true, ArchiveEnabled: true, ArchiveChatID: -1001, ReactHighlight: true, ReactRemind: true,
 				BirthdaysEnabled: true, MilestonesEnabled: true, WelcomeBackEnabled: true,
+				HolidaysEnabled: true, HolidayCountry: "ua",
 			}
 		})
 		var want []string

@@ -271,6 +271,12 @@ func renderSettingsPresenceRituals(v settingsView, stored presence.Settings, con
 		}
 	}
 
+	if holidaysBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pi_holidays"), map[string]string{
+		"a": settingsActPresenceHolidays,
+	}); ok {
+		k.row(holidaysBtn)
+	}
+
 	var nav []gotgbot.InlineKeyboardButton
 	if backBtn, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{
 		"a": settingsActPresenceGestures,

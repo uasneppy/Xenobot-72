@@ -267,8 +267,8 @@ func init() {
 	})
 }
 
-// settingsPresenceMergeControls adds the Personality, Speaking up, Remembers, Gestures, Media, Rituals and
-// Community & Birthdays sub-pages' controls to the page's own.
+// settingsPresenceMergeControls adds the Personality, Speaking up, Remembers, Gestures, Media, Rituals,
+// Community & Birthdays and Holidays sub-pages' controls to the page's own.
 func settingsPresenceMergeControls(own map[string]settingsControl) map[string]settingsControl {
 	maps.Copy(own, settingsPresencePersonalityControls())
 	maps.Copy(own, settingsPresenceSpeakingControls())
@@ -277,11 +277,12 @@ func settingsPresenceMergeControls(own map[string]settingsControl) map[string]se
 	maps.Copy(own, settingsPresenceMediaControls())
 	maps.Copy(own, settingsPresenceRitualsControls())
 	maps.Copy(own, settingsPresenceCommunityControls())
+	maps.Copy(own, settingsPresenceHolidaysControls())
 	return own
 }
 
-// settingsPresenceMergeActions adds the Personality, Speaking up, Remembers, Gestures, Rituals and Community &
-// Birthdays sub-pages' actions to the page's own.
+// settingsPresenceMergeActions adds the Personality, Speaking up, Remembers, Gestures, Rituals, Community &
+// Birthdays and Holidays sub-pages' actions to the page's own.
 func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]settingsPageAction {
 	maps.Copy(own, settingsPresencePersonalityActions())
 	maps.Copy(own, settingsPresenceSpeakingActions())
@@ -290,6 +291,7 @@ func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]
 	maps.Copy(own, settingsPresenceGesturesActions())
 	maps.Copy(own, settingsPresenceRitualsActions())
 	maps.Copy(own, settingsPresenceCommunityActions())
+	maps.Copy(own, settingsPresenceHolidaysActions())
 	return own
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/holidays"
 )
 
 // presenceModule owns the Interactive Presence module state and handlers.
@@ -416,6 +417,8 @@ var presenceWrites = struct {
 	BirthdayHour       func(ctx context.Context, chatID int64, hour int, by int64) error
 	MilestonesEnabled  func(ctx context.Context, chatID int64, on bool, by int64) error
 	WelcomeBackEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
+	HolidaysEnabled    func(ctx context.Context, chatID int64, on bool, by int64) error
+	HolidayCountry     func(ctx context.Context, chatID int64, code string, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -468,6 +471,8 @@ var presenceWrites = struct {
 	BirthdayHour:       presence.SetBirthdayHour,
 	MilestonesEnabled:  presence.SetMilestonesEnabled,
 	WelcomeBackEnabled: presence.SetWelcomeBackEnabled,
+	HolidaysEnabled:    presence.SetHolidaysEnabled,
+	HolidayCountry:     presence.SetHolidayCountry,
 }
 
 // chatSummariesDeleteChat deletes every topic summary row of a chat; a variable only so tests can fail it.
@@ -928,6 +933,23 @@ func applyPresenceRitualThreadID(ctx context.Context, chatID, threadID, by int64
 // applyPresenceWeeklyDigest toggles Weekly Facility Digest for chatID and reads back the stored row.
 func applyPresenceWeeklyDigest(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceSwitch(ctx, chatID, on, by, "weekly_digest", presenceWrites.WeeklyDigest)
+}
+
+// applyPresenceHolidaysEnabled toggles AI holiday greetings for chatID and reads back the stored row.
+func applyPresenceHolidaysEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "holidays_enabled", presenceWrites.HolidaysEnabled)
+}
+
+// applyPresenceHolidayCountry stores the group's holiday country, a code of holidays.Countries.
+func applyPresenceHolidayCountry(ctx context.Context, chatID int64, code string, by int64) presenceApplyResult {
+	if !holidays.Valid(code) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.HolidayCountry(ctx, chatID, code, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving holiday_country failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
 }
 
 // applyPresenceRoomMemoryEnabled toggles opt-in room-life memory capture (Phase 46) for chatID and reads back

@@ -71,6 +71,8 @@ type ChatPresence struct {
 	WelcomeBackEnabled bool      `gorm:"column:welcome_back_enabled;not null" json:"welcome_back_enabled"`
 	PlansEnabled       bool      `gorm:"column:plans_enabled;not null" json:"plans_enabled"`
 	RitualMemory       bool      `gorm:"column:ritual_memory;not null" json:"ritual_memory"`
+	HolidaysEnabled    bool      `gorm:"column:holidays_enabled;not null" json:"holidays_enabled"`
+	HolidayCountry     string    `gorm:"column:holiday_country;not null;size:2;check:chk_chat_presence_holiday_country,holiday_country IN ('', 'ua', 'pl', 'de', 'cz', 'gb', 'us', 'ca', 'fr', 'es', 'pt', 'br')" json:"holiday_country"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

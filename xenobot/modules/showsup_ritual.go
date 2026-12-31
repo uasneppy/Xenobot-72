@@ -118,6 +118,10 @@ type chatRitualTask struct {
 	userID    int64
 	messageID int64
 	member    gotgbot.User
+	// country is the group's holiday country, read only by the holiday kinds; about and from are whom and which
+	// messages a greeting was written from, kept with its own line.
+	country     string
+	about, from []int64
 }
 
 func (t chatRitualTask) key() string {
@@ -545,6 +549,9 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 	if chatCommunityKind(task.kind) {
 		return chatCommunityRun(ctx, root, client, task)
 	}
+	if task.kind == chatHolidayKind || task.kind == chatHolidayPrepKind {
+		return chatHolidayRun(ctx, root, client, task)
+	}
 	if task.isDigest || task.kind == chatDigestKind {
 		return chatRitualDigestRun(ctx, root, client, task)
 	}
@@ -832,8 +839,9 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] the ritual line could not be remembered: %s", chatRedisErrClass(err))
 		}
 		// The weekly digest goes through here too and is not one of the bot's own lines.
-		if task.kind == chatprompt.RitualMorning || task.kind == chatprompt.RitualNight {
-			chatKeepSent(record, client, task.chatID, sent, day.ownWord(chatOwnWord{Thread: task.threadID, Text: text}))
+		if task.kind == chatprompt.RitualMorning || task.kind == chatprompt.RitualNight || task.kind == chatHolidayKind {
+			word := chatOwnWord{Thread: task.threadID, Text: text, About: task.about, From: task.from}
+			chatKeepSent(record, client, task.chatID, sent, day.ownWord(word))
 		}
 		chatRememberLine(client, task.chatID, sent, chatOwnLine{})
 	}
