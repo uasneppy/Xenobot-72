@@ -111,7 +111,7 @@ func TestMemberReqNoticeAIRemedy(t *testing.T) {
 		}
 	})
 
-	t.Run("the rules list names the eight phrases in rule order", func(t *testing.T) {
+	t.Run("the rules list names the nine phrases in rule order", func(t *testing.T) {
 		text := memberReqNoticeText(tr, user, mreqAllRulesMask(), models.RequirementActionMute, nil)
 		last, seen := -1, 0
 		for _, rule := range memberReqRules {
@@ -129,7 +129,7 @@ func TestMemberReqNoticeAIRemedy(t *testing.T) {
 		}
 	})
 
-	t.Run("the real locales keep every notice inside 520 code points with all eight phrases and both tails", func(t *testing.T) {
+	t.Run("the real locales keep every notice inside 520 code points with all nine phrases and both tails", func(t *testing.T) {
 		withRealLocales(t)
 		name := strings.Repeat("Ж", memberReqNameCap)
 		realUser := gotgbot.User{Id: 9007199254740991, FirstName: name}
@@ -153,7 +153,7 @@ func TestMemberReqNoticeAIRemedy(t *testing.T) {
 			}
 			reason := memberReqText(real, "mreq_warn_reason", i18n.TranslationParams{"rules": memberReqRulesText(real, mreqAllRulesMask())})
 			if got := utf8.RuneCountInString(reason); got == 0 || got > 300 {
-				t.Errorf("%s mreq_warn_reason with all eight phrases has %d code points, want 1 to 300", code, got)
+				t.Errorf("%s mreq_warn_reason with all nine phrases has %d code points, want 1 to 300", code, got)
 			}
 		}
 	})

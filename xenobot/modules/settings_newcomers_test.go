@@ -77,7 +77,7 @@ func TestSettingsNewcomersOpens(t *testing.T) {
 		settingsNCPress(env, owner, "a", "op", "p", settingsPageMreq)
 		_, page := env.lastEdit(owner.Id, settingsNCMsgID)
 		row, ok := settingsPageButton(t, page, settingsPageNewcomers)
-		if !ok || len(page) != 7 {
+		if !ok || len(page) != 8 {
 			t.Fatalf("Requirements has no Newcomers row: %+v", page)
 		}
 		env.pressRaw(settingsPrivateChat(owner), owner, settingsNCMsgID, row.CallbackData)
@@ -303,7 +303,7 @@ func TestSettingsNewcomersStaffGroup(t *testing.T) {
 			owner := env.newOwner(env.chat)
 			mreqSwap(t, &settingsNCStaffLookup, lookup)
 			settingsNCPress(env, owner, "a", "op", "p", settingsPageMreq)
-			if _, page := env.lastEdit(owner.Id, settingsNCMsgID); len(page) != 6 {
+			if _, page := env.lastEdit(owner.Id, settingsNCMsgID); len(page) != 7 {
 				t.Errorf("Requirements = %+v, want no Newcomers row", page)
 			}
 			for _, press := range [][]string{
