@@ -489,7 +489,7 @@ func generateLockTypesReference(lockTypes []LockType, outputPath string) error {
 	// Media types section
 	content.WriteString("## Media Type Locks\n\n")
 	content.WriteString("These locks control specific types of media content:\n\n")
-	mediaTypes := []string{"photo", "video", "audio", "voice", "document", "gif", "sticker", "videonote"}
+	mediaTypes := []string{"photo", "video", "audio", "voice", "document", "gif", "sticker", "videonote", "programs"}
 	for _, mediaType := range mediaTypes {
 		for _, lock := range lockTypes {
 			if lock.Name == mediaType && lock.Category == "permission" {

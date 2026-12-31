@@ -32,10 +32,10 @@ import (
 
 const settingsProtMsgID = 9191
 
-// protectionNames are the name keys of the seven lines, in the page's order.
+// protectionNames are the name keys of the eight lines, in the page's order.
 var protectionNames = []string{
 	"settings_page_captcha", "settings_page_antiflood", "settings_prot_repeat", "settings_prot_newcomers",
-	"settings_prot_ai", "settings_prot_disguised", "settings_page_log",
+	"settings_prot_ai", "settings_prot_disguised", "settings_page_log", "settings_page_adminguard",
 }
 
 // protectionEnv is the settings env of a group whose owner works the private menu and whose bot holds
@@ -179,7 +179,7 @@ func protectionProblems(text string) (lines []string) {
 }
 
 func TestSettingsProtectionOpens(t *testing.T) {
-	t.Run("first on Main, then the seven lines and their pages", func(t *testing.T) {
+	t.Run("first on Main, then the eight lines and their pages", func(t *testing.T) {
 		e := newProtectionEnv(t)
 		e.sendPrivate(e.owner, fmt.Sprintf("/start settings_%d", e.chat.Id))
 		sent := settingsPrivateOnlySent(t, e.settingsEnv, e.owner)
@@ -188,7 +188,7 @@ func TestSettingsProtectionOpens(t *testing.T) {
 			t.Fatalf("the first row of Main is %+v, want Protection alone", main[0])
 		}
 		lines := settingsMainLines(fmt.Sprint(sent.Params["text"]))
-		want := staffMarker("settings_page_protection") + " " + staffMarker("settings_state_prot_on") + " 0 7"
+		want := staffMarker("settings_page_protection") + " " + staffMarker("settings_state_prot_on") + " 0 8"
 		if !strings.HasSuffix(lines[0], want) {
 			t.Errorf("the first line of Main = %q, want it to end with %q", lines[0], want)
 		}
@@ -209,11 +209,11 @@ func TestSettingsProtectionOpens(t *testing.T) {
 		}
 		if want := []string{
 			settingsPageCaptcha, settingsPageAntiflood, settingsPageNewcomers, settingsPageNewcomers,
-			settingsPageAISpam, settingsPageBlacklist, settingsPageLog,
+			settingsPageAISpam, settingsPageBlacklist, settingsPageLog, settingsPageAdminGuard,
 		}; !slices.Equal(pages, want) {
 			t.Errorf("the buttons open %v, want %v", pages, want)
 		}
-		if got := settingsNCWidths(keyboard); !slices.Equal(got, []int{1, 2, 2, 2, 1, 2}) {
+		if got := settingsNCWidths(keyboard); !slices.Equal(got, []int{1, 2, 2, 2, 2, 2}) {
 			t.Errorf("rows = %v", got)
 		}
 		for i, name := range protectionNames {
@@ -356,7 +356,7 @@ func TestSettingsProtectionLinesMatchFeatures(t *testing.T) {
 					want = []string{c.name}
 				}
 				state, ok := settingsProtMainState(e.bot, tr, &e.chat)
-				if wantState := fmt.Sprintf("%s %d 7", staffMarker("settings_state_prot_on"), len(want)); !ok || state != wantState {
+				if wantState := fmt.Sprintf("%s %d 8", staffMarker("settings_state_prot_on"), len(want)); !ok || state != wantState {
 					t.Errorf("set %v: Main reads %q (%v), want %q", on, state, ok, wantState)
 				}
 				text, _ := e.open()
@@ -617,7 +617,7 @@ func TestSettingsProtectionStaffGroup(t *testing.T) {
 	})
 }
 
-// A blocked word gives the bot something to delete, whatever the seven lines say.
+// A blocked word gives the bot something to delete, whatever the eight lines say.
 func TestSettingsProtectionNamesOtherFeatures(t *testing.T) {
 	e := newProtectionEnv(t)
 	e.raidsOff()

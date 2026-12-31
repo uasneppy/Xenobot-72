@@ -312,7 +312,7 @@ func (r *settingsInputReply) pageGone(pageKey string) bool {
 // press judges it) and the group itself. It answers the refusal and returns false when the reply may
 // not go on. A loss ends the wait; an answer that cannot be established keeps it.
 func (r *settingsInputReply) authorize(right settingsRight) bool {
-	member, err := lockdownLiveMember(r.b, r.wait.GroupID, r.user.Id)
+	member, err := lockdownLivePresser(r.b, r.wait.GroupID, r.user.Id)
 	if err != nil {
 		log.Warnf("[Settings] live check of user %d in chat %d for a typed reply failed: %v", r.user.Id, r.wait.GroupID, err)
 		if isTelegramClientError(err) {

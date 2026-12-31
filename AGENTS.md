@@ -312,7 +312,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of words alone (`locksForMessage`; one with a link, media or a forward is not spared), and the blacklist does not match the
   name of the bot's own command. Anonymous admins, admins and approved members are spared by the judges themselves. The AI
   filter answers after the update, so it deletes the message but stops no command.
-- Group numbers are execution order: `-12` callback gate (module `CallbackGate`, `callback_gate.go`: a press whose data is not on the inline keyboard the pressed message has now is answered `common_callback_expired` and ends the update; so is one with no keyboard, an inaccessible message or no message. A dispatcher test that loads every module must give the pressed message its `ReplyMarkup`) · `-11` log watchers (module `LogEvents`, `log_watch.go`: each file adds its handler to `logWatchers` from `init`; they make no call in the handler, never end an update, and post joins, leaves, join requests and admins' actions in the background; a join or leave is claimed for a minute under `xenobot:log:join|leave:{<chat>}:<user>:<update date>`, never `claimRecentJoinProcessing`; the group itself and names and message texts are logged from here too, see the `Log of the group` bullet) · `-10` captcha sweeper · `-9` forward blocklist watcher (the only handler of the group, never ends an update; see the `StaffForwardBlock` bullet) · `-8` member deletion (two handlers: the edit handler and the self-destruct watcher, a `handlers.NewMessage(message.All, ...)` with no setter; neither ends an update, see the `MemberDeletion` bullet) · `-7` lockdown join guard (it also counts the join surge
+- Group numbers are execution order: `-12` callback gate (module `CallbackGate`, `callback_gate.go`: a press whose data is not on the inline keyboard the pressed message has now is answered `common_callback_expired` and ends the update; so is one with no keyboard, an inaccessible message or no message. A dispatcher test that loads every module must give the pressed message its `ReplyMarkup`; after it, in the same group, the admin guard's door, see the Admin guard bullets) · `-11` log watchers (module `LogEvents`, `log_watch.go`: each file adds its handler to `logWatchers` from `init`; they make no call in the handler, never end an update, and post joins, leaves, join requests and admins' actions in the background; a join or leave is claimed for a minute under `xenobot:log:join|leave:{<chat>}:<user>:<update date>`, never `claimRecentJoinProcessing`; the group itself and names and message texts are logged from here too, see the `Log of the group` bullet) · `-10` captcha sweeper · `-9` forward blocklist watcher (the only handler of the group, never ends an update; see the `StaffForwardBlock` bullet) · `-8` member deletion (two handlers: the edit handler and the self-destruct watcher, a `handlers.NewMessage(message.All, ...)` with no setter; neither ends an update, see the `MemberDeletion` bullet) · `-7` lockdown join guard (it also counts the join surge
   before it reads the lockdown) · `-6` fed-ban (and, for an unban it sees, the record drop) · `-5` service message deletion watcher (the only handler of the group, never ends an update, `SetAllowBot`; a deletable service type is deleted now or queued by the group's stored rule) · `-4` raid flood counter (counts everything but slash-prefixed texts, never ends an update) and, after it, the collector of albums and last messages (`albumCollector`, never ends an update either; there is no
   antiraid handler any more) · `-3` staff watchers (chat-migration re-key; later ownership and bot health) · `-2` admin-cache (`my_chat_member` only) and the member requirements watcher (supergroup messages only, the only message handler of the group, `ext.ContinueGroups` on every path; never add another message handler to group -2) ·
   `-1` users tracker (records real users only: no `sender_chat`, no non-positive ID, no Telegram service account, `trackableUser`), then the command judge (`command_judge.go`, see the next bullet) · `0` commands/help/greetings (Phase 47 adds `/features`, `/birthday` and the `bdy|v1` button here, all registered by `LoadPresence`) and `LoadPresence`'s `handlers.NewReaction(reaction.All, presenceModule.handleReaction)` (since Phase 39 its `presenceDispatchReaction` also routes the reaction commands of `showsUpCommands`: 🤓 translate, 🫡 remind and 🏆 highlight; see the `Presence` bullet) plus `handlers.NewPoll(poll.All, chatModule.handlePollUpdate)` (non-message updates; neither contends with message handlers and `CommandDeletionProcessor` returns immediately when `ctx.Message == nil`; `"message_reaction"` and `"poll"` are subscribed in `config.AppConfig.AllowedUpdates`, rolling deploys must terminate all v1.2 replicas before final `getWebhookInfo` verification, and `"message_reaction_count"` must never be added) · `1` settings typed-reply door (private messages only;
@@ -446,10 +446,29 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
   memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Every item of an
   album is judged until one settles it (`TestAISpamPicturesLaterAlbumItem`). While `aispamPicturesOn`, `/aispam` and the Switches page add `aispam_pictures_notice` after the data notice
-  (`aispam_data_notice` is golden-held). The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
+  (`aispam_data_notice` is golden-held, so it says nothing about pictures). The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
   alone (`noRaid`, same members, judged at the edit, nothing older than `deletionDropAge`; an edited text is ignored). An
   edited album item skips the album gate, and the picture last judged per message (`xenobot:mod:pic:{<chat>}:<msg>`, 48 h)
   is not sent again (`TestAISpamPicturesEdited`).
+- Voice checks (`aispam_voice.go`, `ai_spam_settings.voice_checks`, migration `20270102170000`, off by default, AI spam page
+  control `s`, right as Delete spam pictures, audited, in no backup): with the filter On or in Practice and `GEMINI_API_KEY`, voice
+  messages, audio files (also as documents) and round videos of the picture switch's members (same window, newcomers and
+  exemptions; supergroups only; the join list is kept for either switch, `aispamMediaSwitchOn`) are written down by Google
+  (`gemini.Client.Transcribe`, the only request that may carry video, `video/mp4` at `MEDIA_RESOLUTION_LOW`; model
+  `CHAT_GEMINI_MODEL`; strict `{"transcript"}` JSON cut to 1,000 runes) and judged by the text filter as the message's text with
+  the caption: bars, marks, corrections, practice, doubts, record, notice. At most 60 s declared and measured (+1 s) and 5 MiB,
+  measured with `chatAudioSeconds`. The work runs in the AI spam pool, one goroutine per clip counted in `aispamInFlight` under
+  `aispamContext` (no new drain), at most `aispamVoiceSlots` (2) at once, download and call under 20 s; more clips are not
+  checked. Not sent: a clip a lock, blocked word or newcomer rule removes (`aispamRuleWillRemove`, `newcomerWillRemove`), or
+  one marked taken before the call. A clip not written down leaves the message alone and a caption is judged as a text; so is an
+  edit that keeps the clip. Before deleting for a spoken word the switch and the member are read again. Budgets
+  `xenobot:aispam:voice:b:*` 5 per member, 30 per group, 200 in all an hour (`aiBudgetReserve`), usage lane `voice`, its own
+  breaker (`aispamVoiceBreakers`; never pauses text checks). The transcript is member text: cached 1 h under
+  `xenobot:aispam:tr:<sha256 of file_unique_id>`, kept as the record's evidence marked `[transcript]` with the clip ID as
+  `MediaID` (so no Repost, no Help improve label, no Learn-from-corrections example, no export; a shown-whole one keeps its
+  mark fingerprint). It is never logged, never in the sender history, message log, recall, daily memory or the operator's dump.
+  A new reader of evidence or of `aispamTask.text` must not copy a transcript elsewhere (`aispamTask.typedText`); an abuse alert
+  or doubt shows it through `aispamTask.shownText` with the clip as `MediaID` (`TestAISpamVoiceAbuseAlert`).
 - The forward blocklist watcher (`staff_forwardblock_watch.go`, quick task 261113-tjj) is registered by `LoadStaff` at group
   `-9` (`staffForwardBlockGroup`, the only free group below 12) through `handlers.NewMessage(forwardBlockFilter, ...)` with no
   setter (new messages only: no edits, channel posts or bot senders), and is the only handler of that group, so never add a
@@ -620,6 +639,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   approvals read that failed, an administrator and an unknown admin status are all exempt, so a read that fails keeps the
   message); then the offer of an entry with `SentAt` the message's own date and the stored delay. There is no captcha lookup
   in it, because group `-10` ends a pending member's update before this group runs (while the captcha is enabled).
+- The ninth requirement rule `admin` (code `ad`, bit 256, `admin_name_action`, `memberreq_adminname.go`, the pure test in
+  `xenobot/utils/imitation`) compares a member with the cached admin list, without bots, anonymous or deleted admins and the
+  member. A list not cached, empty or negative is unknown: the watcher makes no Telegram call, hands an uncached list to one
+  job (which loads it through `memberDeletionWarmAdminList`), and for a negative or empty one does nothing, the clean path
+  included. The pass value holds a hash of the administrators' names. Notices never say which admin was copied.
+  Page `m` now has a five-row rule grid, eight rows in all (the private budget).
 - The `MemberRequirements` module (priority 241, `memberreq.go`, `memberreq_watch.go`) registers one message watcher at
   group `-2` (`memberReqWatchGroup`), through `handlers.NewMessage` with a supergroup-only filter and no `SetAllow*`
   (new messages only: no edits, channel posts or bot senders), the only message handler of that group. The member
@@ -852,6 +877,33 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `modForgetDeleted` knows a sender from the replied message or the message log (`chatForgetModerated` returns whom the log
   names), so after a purge the clean-up button may still count a message of anybody else; a message Telegram kept in the
   group stays in the list for that button and in what the AI keeps (`TestDeletingCommandsForget`, `TestDeletedByAnAdmin`).
+- `/modlog <question>` (`chat_modlog.go`, `chatprompt/modlog.go`): an admin asks `chat_mod_records` in plain words; it only reads.
+  Authority is `/judge`'s (live `requireLockdownAuthority(false)`, anonymous re-entry), `Disableable`, checks its own name; gate:
+  a configured server, the owner's Conversations switch (`chat_off_hint`), Redis, the AI audience. It runs as a `chatBriefModlog`
+  job on the brief queue and worker (no new drain, goroutine or handler group), with its own 20 s cooldown
+  `xenobot:chat:modlog:cd:{<chat>}:<user>`, budgets `modlog:b` (6 per admin, 20 per group, 200 in all), usage lane `modlog` and
+  the briefs' breaker, filters and word guard (whose retry can be a second call). The answer goes only to the asker's private
+  chat through `chatDeliverPrivate`, in the asker's language around it, the group gets `brief_modlog_note`; no records means no
+  provider call. Sent: the newest 200 rows of 30 days within 24,000 runes (practice and overturned marked) and totals counted in
+  Go over at most 5,000 rows. Never sent: IDs, usernames, evidence or message texts, an anonymous admin or a staff actor; reasons
+  and the question are scrubbed of handles, links and long numbers (`spamScrub`); names are labelled as in briefs
+  (`chatBriefLabels`). A change to what `/history` shows of a staff row is made here too. `settings_chat_data_notice` (where the
+  owner consents) and `chat_help_msg` disclose it. An admin the admin guard paused gets no answer (`TestModlogPausedAdmin`); a new
+  `modrecords` source needs a word in `chatModlogSources` (`TestModlogSourcesHaveWords`).
+- Web search in conversations (`chat_search.go`, `claude/websearch.go`): the owner's **Web search** switch
+  (`chat_conversations.web_search_enabled`, off by default, masked by `CHAT_ALLOWED_GROUPS`, in no backup), on the Access & trust
+  sub-page (control `ws`; On draws a card whose Yes is `qw`; Off is one tap; refused for a provider without the tool). Only the
+  first provider call of an addressed conversation reply carries the tool (`chatSearchAnswer`, never an active-floor turn): no
+  other lane, continuation or retry, and a retry whose text is used drops the sources. Anthropic only, the basic
+  `web_search_20250305` (`max_uses` 2, a `pause_turn` resumed at most twice inside one timeout). Google stays unavailable: the
+  Gemini API terms require its Search Suggestions widget beside the unmodified answer, which Telegram cannot show; Featherless has
+  no tool. Budgets `web:b` an hour (3 per member and group, 15 per group, 100 in all) count answers that searched (an answer that
+  searched nothing, or a request refused with an HTTP error, gives its unit back); spent, the request is byte for byte the one
+  without the tool. A request with the tool that fails or whose searches all fail is made once without it and is no breaker
+  failure; the search call ends early enough to leave that call 20 s. The sources line (up to 3 site names, `text_link` entities
+  built in Go from the API's citations: https, plain public host not Telegram's own (`t.me`, `telegram.me`, `telegram.dog`
+  and subdomains, so a result cannot advertise a channel), no port or credentials) is on the sent message only, never in
+  the transcript. Usage counts searches as their own lane `websearch`, outside the calls total.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -1453,7 +1505,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   not broken and not unknown. The AI row never bypasses the cache for a press: a bypass would turn the button into a re-roll of
   a model whose sampling cannot be fixed, and one lucky pass would overwrite a cached breach for every group for 24 hours. A rule
   still broken is the definite answer and beats an unknown lookup: one to four broken rules are `mreq_fixed_still_broken` naming
-  exactly them, and five or more (up to eight) are `mreq_fixed_still_broken_many` with the count of broken rules whose
+  exactly them, and five or more (up to nine) are `mreq_fixed_still_broken_many` with the count of broken rules whose
   punishment is not Off (`memberReqStillBrokenText`); with nothing broken, an unknown lookup is `mreq_fixed_check_failed` and changes nothing,
   like an unreadable setting. A channel lookup for the member that cannot be answered is classified by one paced
   `getChatMember(channel, bot)`: a definite non-administrator status or a 400 or 403 makes the channel rule inert (not broken,
@@ -1690,19 +1742,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   in table order (icon from `memberReqActionIcon` plus the option word), the Check on join and Delete messages lines, the
   cannot-work block (below) and the six hints (`settings_mreq_hint_lookup` follows the blank-name hint); a failed read is
   the cannot-open edit. The keyboard is the rule grid, the switch row, the row to the Newcomers page (not in a Staff
-  Group) and the navigation row, seven rows in a private and in a group menu (the rule grid's four rows of widths 2, 2,
-  2, 2, the switch row, the Newcomers row and the navigation row, `TestSettingsMreqRowBudget`) and no Open in private row. The rule grid
-  is one cell per rule of `memberReqRules` in rule order, eight cells (`ln un ru ar zh ph ch ai`), two per row (four full
-  rows, no odd last cell), each the rule's
+  Group) and the navigation row, eight rows in a private and in a group menu (the rule grid's five rows of widths 2, 2,
+  2, 2, 1, the switch row, the Newcomers row and the navigation row, `TestSettingsMreqRowBudget`) and no Open in private row. The rule grid
+  is one cell per rule of `memberReqRules` in rule order, nine cells (`ln un ru ar zh ph ch ai ad`), two per row (four full
+  rows and a last cell alone), each the rule's
   punishment icon (`memberReqActionIcon`) and short name (the `CellKey` of the table); a cell presses `a=mo&t=<code>`
-  (`ln un ru ar zh ph ch ai`; the new codes are two letters like the old ones, so no callback grows: settings buttons stay at
+  (`ln un ru ar zh ph ch ai ad`; the new codes are two letters like the old ones, so no callback grows: settings buttons stay at
   most 53 bytes), the page action `mo` (exactly `t`, a rule code, right `settingsRightAdmin`), which opens the rule
   screen (`renderSettingsMreqRuleScreen`, pure): the rule's name, what breaks it, the rule's own hint right after it when its
   table row has a `HintKey` (the blank last name hint on the last-name rule, `settings_mreq_hint_photo` on the photo rule,
   which recommends Warn or Mute and hides no punishment; no renderer branches on a rule's identity for it), the status slot
   (below), `Punishment: icon word`, the two hints and the choice rows `[Off | Warn]` and
   `[Kick | Ban | Mute]` with `✅ ` on the stored value, then Back to the page (`a=op&p=m`, the one Back that does not
-  open Main) and Close. The rule controls `ln un ru ar zh ph ch ai` accept `st` only (`Actions: []string{"st"}`, so a `tg` on one
+  open Main) and Close. The rule controls `ln un ru ar zh ph ch ai ad` accept `st` only (`Actions: []string{"st"}`, so a `tg` on one
   is an invalid request in step 1) with `v` exactly one digit 0..4 and right `settingsRightRestrict`. Off and Warn are
   written at once through `applyMemberReqAction(ctx, chatID, rule, action)` (in `memberreq_settings.go`: the rule and the
   value 0..4 are checked before any write, then the `memberReqWrites.Action` column-targeted write, a Go 0 written, the
@@ -2410,9 +2462,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit only, so it has no timed word. The largest button of the duration screen is the 30-day preset, 47 bytes private and 43
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
-- The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 36`, `settingsMainOwnerRows == 18`)
+- The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 39`, `settingsMainOwnerRows == 18`)
   shows whether a group is protected; `Hidden` in a Staff Group and when that cannot be read. `protection.go` is the one reader:
-  `protectionRead` (fresh, creates nothing), the seven `protectionParts` (AI practice is not on), `protectionKnownProblems` (no Telegram
+  `protectionRead` (fresh, creates nothing), the eight `protectionParts` (AI practice is not on; the admin guard is one and is never in the recommended set, because only the owner turns it on), `protectionKnownProblems` (no Telegram
   call, so Main can show `settings_state_prot_problem`) and `protectionLiveProblems` (at most two reads of the bot's own record, in the
   group and in its log channel, through the deletion pacer; no answer is one ❔ line). Missing rights come from `botRightFeatures`; a
   missing `botRightInvite` is shown here and never alarmed (`botAlarmRights`). Hints about Telegram's own switches come from the press's
@@ -2422,9 +2474,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/start protect_<chat id>` opens the page; the text after the bot was added (`botJoinedText`) and the last set-up step lead there. A
   new protection needs a part here. `TestSettingsProtection*`, `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`,
   `TestProtectionStartDeepLink`, `TestAddedToGroupLeadsToProtection`.
+- The Admin guard page (`settings_adminguard.go`, page `ag`, `OffMain`, `PrivateOnly`, hidden where Protection is) opens from
+  the Protection page. The switch `s` and `au` (`r` the user, end one pause) are `settingsRightOwner`; writes go through
+  `applyAdminGuard` and `guardEndPause`. Only the live owner is shown who is paused; other admins read the count. `TestSettingsAdminGuard*`, `TestAdminGuardEndToEnd`.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53) opens
-  from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
-  is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
+  from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its actions
+  are the review list, `ak` (below), and `kw`, **What is checked** (private only, the right of the mode): the sub-page
+  holding controls `d` pictures, `s` voice and `a` abuse alerts with each one's disclosure and blocker line, the hint about
+  replies, and Back to `sp`; a new switch about what the filter looks at goes there, and each of the two screens stays
+  within 8 rows and 3,800 units in 8 languages (`TestSettingsAISpamPageFitsEveryLocale`). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
   the automatic category is the alert `settings_as_practice_needs_log`); `d` Delete spam pictures (the same right,
   `applyAISpamPictures`; On without an image provider is the alert `settings_as_no_provider`, Off always works); `n` the AI spam
   notice (`applyEventSilent` of `aispam`, right `settingsRightChangeInfo`; not drawn in a Staff Group or when that read fails);
@@ -2563,15 +2621,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of the anonymous-admin check) and the tests that follow hold it (`settings_anonadmin_test.go`).
 - The Locks page (`settings_locks.go`, page `k`, `Order` 44, icon 🔐, `settings_page_locks`, between Antiflood and Welcome, Phase 18,
   plans 18-11 and 18-12) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's own
-  menu shows it too. It is drawn from the one table `settingsLockRows` (22 locks: the two-letter control code a button carries,
-  the kind `/lock` takes, the name key and the page, 12 on page 1 and 10 on page 2) and every control, line and cell is built
-  from it. The 22 controls are `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with `Validate` exactly `0`
+  menu shows it too. It is drawn from the one table `settingsLockRows` (23 locks: the two-letter control code a button carries,
+  the kind `/lock` takes, the name key and the page, 12 on page 1 and 11 on page 2) and every control, line and cell is built
+  from it. The 23 controls are `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with `Validate` exactly `0`
   or `1` (`settingsEditSwitchValue`) and each declares `settingsRightRestrictConnectedBot`, because `/lock` and `/unlock` ask
   `IsUserConnected(true, true)` first (an administrator and the bot as an administrator): the press needs both, the bot part
   judged first, and the refusal is the notice `connections_is_user_connected_bot_not_admin`. A press goes through
   `settingsToggleSet`, writes exactly its own lock through `applyLock` (the function the commands call, with the row's `Kind`;
   no other lock is touched) and redraws the page the lock is on, so no page field travels with a toggle. A lock with no row
-  reads Unlocked, as the watchers read it, so the page lists all 22 locks while `/locks` lists only the ones that have a row;
+  reads Unlocked, as the watchers read it, so the page lists all 23 locks while `/locks` lists only the ones that have a row;
   the two never disagree on a value. The page reads through `locks.GetChatLocksCachedContext` (the `settingsLocksRead`
   seam: the `locks_map:<chat>` key the watchers read, its error returned, no row created) and a failed read is the cannot-open
   edit and the unknown mark on Main. Main's state is `settings_state_locks_on` with the number of the table's kinds stored
@@ -2591,7 +2649,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   request in step 1): `v` is the absolute page, clamped to 1..2 (`0` is page 1 and `9` page 2). Next (`staff_panel_next`) is
   drawn only on page 1 and Prev (`staff_panel_prev`) only on page 2, each sending the absolute page, and the page line reuses
   `staff_panel_page`, so no new key was needed and no button is dead. Page 1 is the rows `{2,2,2,2,2,2,1,2}` (the private
-  menu's row limit of 8, by design) and page 2 `{2,2,2,2,2,1,2}`; Refresh (`op`) opens page 1 and a toggle redraws the page its
+  menu's row limit of 8, by design) and page 2 `{2,2,2,2,2,1,1,2}`; Refresh (`op`) opens page 1 and a toggle redraws the page its
   lock is on. A failed write (`lockSaveFailed`) redraws the stored state with the command's own `locks_lock_failed` or
   `locks_unlock_failed` naming the lock by its localized name (`NameKey`), escaped, because the locale text is the command's
   printf template and the page is HTML. A press refused with a notice (the bot is not an administrator by the cached list,
@@ -3283,6 +3341,24 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `common_settings_save_failed`.
 
 ## Permissions
+
+- Admin guard, the door (`admin_guard_door.go`, `chat_status.IsPaused`): a paused admin's group command and button end at
+  group -12, and **every place that judges an admin's authority refuses a paused person** with its non-admin answer:
+  `hasUserPermission`, `RequireUserAdmin`, `IsUserConnected`, and every live
+  `getChatMember` of the person asking, which goes through `lockdownLivePresser`, not `lockdownLiveMember` (that one is for
+  targets). A new door uses one of these, or asks `chat_status.IsPaused` itself. `IsUserAdmin` does not ask: moderation
+  still spares a paused admin. Held by `TestAdminGuardDoors`.
+- Admin guard, the count (`admin_guard.go`): `recordModeration` counts bans and kicks by an admin, anonymous admin or Staff
+  Group issuer (an anonymous one by `modEntry.guardID`, which is never stored, logged or posted; a site that builds an
+  admin's entry without `byAdmin` sets it), and the `chat_member` watcher counts removals by hand, never this bot's. A new
+  way for an admin to ban or kick must reach one of the two. 10 different people in 5 minutes
+  (`xenobot:mod:guard:{<chat>}:<admin>`, Redis only) pause an admin only after a live read says administrator; the creator
+  and an unknown answer never. The anonymous account 1087968824 is never paused (it may be the creator), and neither is
+  anyone during a lockdown that a trigger or somebody else started: both alert only, once an hour. A lockdown the admin
+  started changes nothing. A lost role ends the pause.
+- Admin guard, the alert (`admin_guard_alert.go`, `guard|v1`): only the caller that added the pause sends it, to the owner,
+  (after a live read says they still are the creator), else the log channel, else the group. Only the live creator may press. An anonymous admin is named only to the owner in
+  private, and elsewhere the button carries `guardRef`, a keyed hash of the account.
 
 - `xenobot/utils/chat_status` predicates return bools and never reply; use `PermissionResponder` to message.
   The `CanUser*` right predicates (`hasUserPermission`) grant a right only to the creator or to an administrator holding the
@@ -4086,9 +4162,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `claimRecentJoinProcessing`, so it holds across replicas and with no Redis. The switch is written by
   `applyWelcomeOnce` (`greetingWrites.WelcomeOnce`), the one write path of the Welcome page's Greet once switch (control
   `o`, no command).
-- `chat_requirements` (migration 20261106120000) is the member requirements setting, one row per chat: eight `SMALLINT`
+- `chat_requirements` (migration 20261106120000) is the member requirements setting, one row per chat: nine `SMALLINT`
   action columns (`last_name_action`, `username_action`, `russian_action`, `arabic_action`, `chinese_action`, `photo_action`,
-  `channel_action`, `ai_action`, 0 off, 1 warn, 2 kick, 3 ban, 4 mute, each under its own named CHECK
+  `channel_action`, `ai_action`, `admin_name_action`, 0 off, 1 warn, 2 kick, 3 ban, 4 mute, each under its own named CHECK
   `chk_chat_requirements_<rule>` for 0..4, the last three `chk_chat_requirements_photo`, `chk_chat_requirements_channel` and
   `chk_chat_requirements_ai`) and the `check_on_join`
   and `delete_messages` switches. Migration 20261108120000 added `photo_action` and `channel_action` (the profile photo rule
@@ -4109,7 +4185,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   every supergroup message and a rule switched off must stop punishing on every replica at the next message, not after
   `CACHE_LOCAL_TTL` (D-20). It is never part of backup, export, import or reset.
 - `xenobot:memberreq:pass:<chat>:<user>` is the member requirements watcher's clean verdict (`memberreq_watch.go`): positive
-  only, a 16 hex fingerprint (`memberReqPassValue`, a SHA-256 of the rule actions (every rule of `memberreq.Rules`, eight since migration 20261109120000, which changed every member's fingerprint once more: one more harmless pass-cache miss) and the three names, so no name is in
+  only, a 16 hex fingerprint (`memberReqPassValue`, a SHA-256 of the rule actions (every rule of `memberreq.Rules`, nine since migration 20270102150000, which changed every member's fingerprint once more: one more harmless pass-cache miss) the three names and the hash of the administrators' names, so no name is in
   the key or the value and a rename or any settings change is a miss), `SET EX` 30 minutes (`memberReqPassTTL`), written only
   after a clean verdict and a successful clean predicate (`ClearHoldOnClean`) for a message not older than 2 minutes
   (`memberReqPassMaxAge`, so a backlog message cannot hide a later hold from the predicate). It saves the clean `DELETE`, not
@@ -4993,6 +5069,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`settings_aispam_review.go`, `ak` with `v` the page, `settingsRightRestrict`): the rows of `modrecords.ListAIDecisions`; a
   number is the `spam|` action `look`, in private only, whose view alone has Right for a real deletion. A text older than 7
   days is not shown, kept or not (`TestSettingsAISpamReview*`).
+- Abuse alerts (`aispam_abuse.go`, `ai_spam_settings.abuse_alerts`, migration `20270102160000_add_abuse_alerts.sql`, off by
+  default, not in backups): the AI spam page's switch (control `a`, the right of Delete spam pictures; On needs the filter On or
+  Practice and a log channel with the automatic category, and it stops asking while those are missing). The filter's one request
+  gets a second question, `abuse` (`jev.State.AskAbuse`, never serialised; off is today's bytes; an unreadable answer never
+  spoils the spam verdict; not the raid-only check). Harassment or a threat from `aispamAbuseBar` (0.85) on a message the verdict
+  does not delete (practice may tell both) posts one `#ABUSE_ALERT`: one per item (48 h), one per member per 10 minutes, 10 a
+  group a day (`xenobot:aispam:abuse:{<chat>}:*`, one script; no Redis, no alert). It is source `abuse_alert`, always
+  `practice`, so no history, `/why`, count, review list or raid counter holds it; its text is ordinary 7-day evidence, left out
+  when the message or member was forgotten meanwhile. The post skips the per-minute cap of automatic posts. Buttons `abuse|v1` (`a` delete, mute, both, fine;
+  log channel only, live rights through `lockdownLivePresser`, so a paused admin is refused, one winner per record; `both` needs both rights, mutes then deletes, and either success decides):
+  Delete and the 1 hour mute are each recorded as the presser's, never to an admin, the bot, a service account
+  or somebody muted for longer, and the post gets who decided. No button may mark a text or label it (`TestAbuseAlert*`,
+  `TestSettingsAISpamAbuseSwitch`).
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),
@@ -5185,7 +5274,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatDaysMoveChat`) rekeys the days, drops the old chat's plans, lines and keys, and only after a successful rekey
   turns its switch off (a write in flight that finds it off deletes what the old chat holds).
 - The Days page (`settings_days.go`, page `wm`, `OffMain`, `PrivateOnly`, `Hidden` in a Staff Group or when that cannot be told; opened
-  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 37). Actions `wn`
+  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 39). Actions `wn`
   (Daily memory, `v`), `wa` (its card), `wk` (Delete everything), `we` (`t` `n` off or `k` all): owner; `wt`, `wz`, `wp` (one point, `r`),
   `wq`, `wu`: `can_change_info`; `wl` (`v` page), `wo` (`r` row, `v` page): any admin. `wn` asks again while the stored writer is not
   `dayWriterOf` (paused, with a second row that turns it off), and the card names the days that come back. Days stored while it is off (a
@@ -5198,6 +5287,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Without a proved membership the screen and the wish work only where a point is linked to the presser or they opted out
   (`memoriesHoldsDays`; a name alone never opens a group), nothing of the notes is shown, and the count and the removal go by links
   alone (`chatDaysForgetLinked`).
+- `chat_admin_guard` and `chat_admin_guard_pauses` (migration `20270102120000_add_admin_guard.sql`; `xenobot/db/adminguard`)
+  hold a chat's admin guard switch (no row is off) and the admins the bot does not obey there until the owner decides. They
+  live in the database so that a restart or a Redis flush frees nobody. Read `adminguard.IsPaused`: the switch is cached
+  under `admin_guard:<chat>` (in `skipLocal`), and while it is on the pause is read from the database every time, never
+  from the cache; what cannot be read is no pause. `AddPause` reports `added` to one caller only,
+  who alerts, and locks the switch row, so none lands after the guard was turned off; off deletes the chat's pauses. No
+  foreign keys. Neither table is ever in a backup, import, reset or Copy Settings.
 
 ## Migrations
 
@@ -5269,6 +5365,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestAISpamDoubtOfAFloodBurst`, `TestAISpamDoubtOfALateEdit`, `TestRuleKeepsWhatItCouldNotDelete`,
   `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
   `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
+- The message replied to (`aispam_replied.go`): `/aispam`'s request carries `message.replied_to` (text or caption, at most
+  `jev.MaxRepliedRunes` 500, no name or ID) of a same-chat reply (`extraction.ReplyTarget`, no `ExternalReply`), with one more
+  question sentence only then. It is context, never judged: the hash, fingerprint, evidence and marks stay the message's own.
+  None for a reply to this bot, nor once `chatTakenBack` says so (also with no Redis or an unreadable marker). The raid-only
+  text check sends none. A `scripts/aieval` spam line takes `replied_to`. `aispam_data_notice` discloses it (`/aispam` and
+  the Switches page show the notice); What is checked says it with `settings_as_replied`.
+- Learn from corrections (`aispam_examples.go`, `ai_spam_settings.learn_corrections`, AI spam page, off by default, right as
+  Delete spam pictures): `/aispam`'s request carries `chat.examples`, up to 3 newest "keep" (overturned verdicts) and 3 "delete"
+  (confirmed verdicts, and `/spam` records) texts from this group's unexpired `chat_mod_evidence` (`modevidence.Examples`, read
+  fresh), each `spamScrub`bed and cut at 300, with one question sentence only then. Left out: picture verdicts, a cut or not
+  wholly shown good text, the judged text, fingerprint and message, members and messages forgotten (`/forgetme`, `/aiforget`),
+  records older than `chatForgetMarkerTTL`. Off, no Redis or any failed read sends none. Never the raid-only check. It keeps no
+  text longer: evidence lives 7 days (90 labelled, with Help improve, which is also the only way a `/spam` text is stored).
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
   `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
   messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app
@@ -5300,6 +5409,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   like a new one, with the same exemptions judged at the edit. They read `ctx.EffectiveMessage` and pass the chat to
   `chat_status.CanBotDelete` themselves, because its context lookup reads only a new message
   (`TestLockWatchersSeeEditedMessages`, `locks_edited_test.go`, through the dispatcher as `LoadLocks` registers them).
+- Trusted links (`trusted_links.go`, `xenobot/utils/trustedlink`, `chat_trusted_links`, key `trusted_links:<chat>` in
+  `skipLocal`, no backup): a message passes the `url` lock and the newcomers' No links rule only when it has a link and every
+  one is trusted (`linksTrusted`, asked after a link was found; an unreadable list or target trusts nothing). A new form of
+  link in `moderationHasLink` must be added to `moderationLinksOf`. No other lock or rule, `aispamRisky` included, asks the
+  list. A link with user information, a `tg://` link and `name.t.me` are never trusted. Page `tl` (list engine, off Main,
+  opened from the Newcomers page because Locks has no row left, so a Staff Group cannot reach it; writes need restrict).
+- The `programs` lock (`locks_programs.go`) judges a document's file name (last extension, after control and invisible
+  characters and trailing dots and spaces are removed) or MIME type, also in a poll or a rich message; archives stay.
 - Antiflood first write (D-27): on a chat with no `antiflood_settings` row, the first `/setfloodmode` (pinned for ban; a timed
   `/setfloodmode tmute 30m` and the page's timed preset alike) or `/delflood` stores `flood_limit` 5, the model's `default:5`, because the repository's `FirstOrCreate` insert leaves
   the limit at its Go zero value; an admin who only picks an action or turns message deleting on therefore also turns
@@ -5440,16 +5557,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   what a bot that is not a channel's administrator is answered, and whether `getChat` of a group reaches a plain-member bot
   with `linked_chat_id`); they are open live checks, and the
   code is safe under every outcome (an unknown never punishes, D-22 makes a status answer to a non-administrator bot inert).
-- Member requirements, the rule table (`memberreq_rules.go`): `memberReqRules` has eight rows in the order of
-  `memberreq.Rules` (`ln un ru ar zh ph ch ai`, bits 1 to 128; the next free bit is 256). The five name rows have a pure `Broken`
-  test and no `Lookup`; the photo, channel and AI rows have a `Lookup` function (`memberReqPhotoRule`, `memberReqChannelRule`,
-  `memberReqAIRule`) and no `Broken`, so the lookup rules are three and `memberReqLookupMode` gains `Names` (the live record's
-  names, read only by the AI row), and exactly one of the two is set on every row (`TestMemberReqRuleTable`). `memberReqBroken` judges the name
+- Member requirements, the rule table (`memberreq_rules.go`): `memberReqRules` has nine rows in the order of
+  `memberreq.Rules` (`ln un ru ar zh ph ch ai ad`, bits 1 to 256; the next free bit is 512). The five name rows have a pure `Broken`
+  test and no `Lookup`; the photo, channel, AI and admin rows have a `Lookup` function (`memberReqPhotoRule`, `memberReqChannelRule`,
+  `memberReqAIRule`, `memberReqAdminNameRule`) and no `Broken`, so the lookup rules are four and `memberReqLookupMode` gains `Names` (the live record's
+  names, read by the AI and admin rows), and exactly one of the two is set on every row (`TestMemberReqRuleTable`). `memberReqBroken` judges the name
   rules only: it skips a row with no `Broken`, so it never reports a lookup bit and a nil function is never called.
-  `memberReqLookupBroken` folds the lookup verdicts into the same mask in table order (photo, channel, then the AI rule): it skips a row
+  `memberReqLookupBroken` folds the lookup verdicts into the same mask in table order (photo, channel, AI, then admin): it skips a row
   with no `Lookup` and a row whose action is Off, a `memberReqBreach` sets the row's bit, a `memberReqUnknown` sets only the
   returned unknown flag, and `memberReqPass` and `memberReqInert` add nothing, so a lookup row can add a bit only through an
-  explicit breach; its one production caller is `memberReqFixedJudge` ("I fixed it", with `Fresh` and `Classify`), and the executor's `memberReqLiveViolation` (the executor bullet below) calls the same fold through `memberReqLookupMasks`, which also returns the unknown mask. `memberReqPassValue` fingerprints the eight rule actions. A row's `HintKey` is the hint its settings screen
+  explicit breach; its one production caller is `memberReqFixedJudge` ("I fixed it", with `Fresh` and `Classify`), and the executor's `memberReqLiveViolation` (the executor bullet below) calls the same fold through `memberReqLookupMasks`, which also returns the unknown mask. `memberReqPassValue` fingerprints the nine rule actions. A row's `HintKey` is the hint its settings screen
   shows after the description.
 - Member requirements, the AI spam-name rule (`memberreq_ai.go`): the eighth rule (`ai`, bit 128). It is judged only when
   `memberReqAIConfigured()` holds: `ENABLE_AISPAM` on and a moderation AI provider configured (Anthropic, or Featherless with `FEATHERLESS_MODEL`), never Redis and never the raid `ai_enabled`
@@ -5652,7 +5769,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a notice, the remedies included, is at most 520 code points of visible text in every language
   (`TestMemberReqScreensFitEveryLocale`, `TestMemberReqNoticeAIRemedy`). The cap is proved by that rendered check over the real
   translations and not by the key ceilings (at every ceiling the sum is 636; the worst real case is French mute at 506), and
-  `mreq_warn_reason` with all eight phrases is at most 300; a translation that breaks the cap is shortened, never the cap
+  `mreq_warn_reason` with all nine phrases is at most 300; a translation that breaks the cap is shortened, never the cap
   raised; only a
   mute carries the `mreq|v1` "I fixed it" button (`a=f`, `h`, `u`). Since Phase 24 (plan 24-05, EVT-09) the notice of an
   episode is an event (`mreqwarn` with its warn-limit variants, `mreqkick`, `mreqban`, `mreqmute`): `memberReqAnnounce` calls
@@ -6192,7 +6309,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   requirement text: a newline, `eventmsg_mreq_rules` with the broken rules' phrases in rule order and, after one space each,
   the remedy sentences of `memberReqNoticeRemedies(key, broken)`; the engine appends it after its own newline, so a blank
   line precedes it. `memberReqNoticeNoteReserve` (600 UTF-16 units) is the room the editor holds back for it, and the worst
-  note (all eight rules, both remedies) is at most 346 units in every language (`TestMemberReqNoticeNoteFitsReserve`; a
+  note (all nine rules, both remedies) fits it in every language (`TestMemberReqNoticeNoteFitsReserve`; a
   translation that exceeds it is shortened, never the reserve raised). Since plan 24-04 the Messages page's table uses
   `memberReqNoticeDefault`, `memberReqNoticeNote` (through `memberReqNoticeAppended`), `memberReqNoticeNoteReserve` (the Member
   requirements family's `ReservedText`) and `aispamNoticeDefaultReply`, so their markers are gone, and since plan 24-06 the AI spam
@@ -7482,9 +7599,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   re-recorded). The page reads `locks.GetChatLocksCachedContext`, which already returns its error. `locks_map` is cached for
   one hour and is not in `skipLocal`: another replica can lag until the key is dropped or expires, exactly as after the
   commands.
-  `settingsLockRows` (`settings_locks.go`) is the one table of the 22 locks the Locks page is drawn from: the two-letter
+  `settingsLockRows` (`settings_locks.go`) is the one table of the 23 locks the Locks page is drawn from: the two-letter
   control code a button carries (never the lock's name, never the pager's `kg` or a core action code), the kind, the name key
-  and the page (12 on page 1, 10 on page 2). `TestSettingsLocksTableMatchesCommand` holds it equal to `/locktypes` in both
+  and the page (12 on page 1, 11 on page 2). `TestSettingsLocksTableMatchesCommand` holds it equal to `/locktypes` in both
   directions (a lock added to `lockMap` or `restrMap` needs a row, and the reverse) and `TestSettingsLocksKeysExist`
   holds every name key, the Locks words, the six Phase 18 page titles and the log category names in all 8 languages,
   because `make check-translations` cannot see table fields. The page that draws the table is the Locks page (see the settings
@@ -8163,6 +8280,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestLegacyLogCategoryRequests`'s literals and `goldenLockdownCannotLockLog` in `TestLegacyLockdownMessageRequests`
   (new text, link preview off; `nolog_settings_itself` and `nolog_settings_with_another` now post, the two all-fail cases
   no longer do; both tests pin `logNow`).
+  A seventh, dated 2026-12-31 and approved by the owner: the `/locktypes` case of `TestLegacyLockRequests`, one line for the
+  new `programs` lock. An eighth, same date, approved by the owner: the notice text inside `TestLegacyAISpamRequests`'s
+  literals, because `aispam_data_notice` now says that a reply is sent with the message it replies to.
   The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,
@@ -8427,8 +8547,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   both Phase 13 tables, their warns, the `member_requirements` settings key, the approvals keys and the `xenobot:memberreq:*`
   keys, then calls `ResetLocalForTest`. The size and privacy sweep is `TestMemberReqScreensFitEveryLocale` (every notice,
   every "I fixed it" answer at 200 code points and the two notices that button edits in, in all 8 languages, none naming the
-  chat, the Staff Group or the admin who set the rule) and the Phase 13 part of `TestSettingsStaffPrivacy` (page `m`, eight rule
-  screens and twenty-four cards in every language, and a private run by an administrator who is not the creator through the page,
+  chat, the Staff Group or the admin who set the rule) and the Phase 13 part of `TestSettingsStaffPrivacy` (page `m`, nine rule
+  screens and twenty-seven cards in every language, and a private run by an administrator who is not the creator through the page,
   a rule screen, a Mute card and its Yes and both switches). `TestMemberRequirementsStayOutOfBackup` (`xenobot/db/backup`,
   SQLite, so not in the PostgreSQL list) proves that neither `chat_requirements` nor `chat_requirement_holds` is exported,
   imported or reset, and since Phase 14 that the export file names no requirement column or table and a reset leaves the
@@ -8477,7 +8597,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   there). The locale files now hold 464 `settings_` keys and 31 `mreq_` keys, each `settings_` key one row of the limits table
   of `xenobot/i18n/settings_locale_test.go` (Phase 19 plan 19-02 added two, `settings_state_private_only` and `settings_entries_group_note`, and plan 19-03 seven for the Blacklist page in task 1, three for its delete card in task 2 and seven for its action screen in task 3, and plan 19-04 nine for the typed add in task 1 and seven (the wait-ended note, the five part words and the no-addable-word refusal) in task 2; the typed add's tests are `TestSettingsListDoor*` (`settings_list_door_test.go`: one step, refusals, authority with the live bot classification, replaced waits, expiry, Cancel, albums, no Redis), `TestSettingsParityBlacklistAdd` and the typed column of `TestSettingsAuthorityParityBlacklist` (`settings_blacklist_test.go`); the list toolkit is `settings_list_env_test.go`: `newSettingsListEnv`, `settingsListSeedBlacklist`, `settingsListCleanup`, `settingsListOpenPrivate`, `settingsListSentinel`; plan 19-06 adds four keys, rows 11 to 14 of the UI-SPEC (the step line, the closed step-1 prompt, the blank-entry refusal and the content limits), and `withTestSettingsList(t, def)`, which installs a test-only list page over the registries by saving the entries of its key, its list table and its action codes and replacing them, restoring every one in `t.Cleanup` (never `registerSettingsPage`, which panics on a duplicate key, so a test page may reuse key `i` or `e` before or after the real page exists); the two-step engine is proved on such a page, `settingsListTestTwoStepDef` with key `i` and codes `zg zx zy za zc`, by `TestSettingsListTwoStepFlow` and `TestSettingsListTwoStepBranches` (`settings_list_twostep_test.go`: every step-1 refusal including U+3000 alone, a `Check` error, the Add gate, the `q` guard, a poll, a `Check` that now refuses, a taken and a failed `Apply`, an album, Add at step 2, expiry and `/cancel`); plan 19-07 adds the Filters page's 14 keys, rows 40 to 53 of the UI-SPEC (the page name, the list page, the Add button, both prompts, the key line, the two refusals, the delete card and the two notices; the keys are read through table fields and `settingsListExtraKeys`, so `TestSettingsListKeysExist` and the limits rows are their guard) and the tests `TestSettingsFiltersOpens`, `TestSettingsFiltersDelete` (`settings_filters_test.go`), `TestSettingsListDoorTwoStep`, `TestSettingsListDoorTwoStepRefusals` and `TestSettingsListDoorTwoStepCap` (`settings_list_door_test.go`) on the toolkit `newSettingsFiltersFlow`, `settingsFiltersOwner` (a live creator, so `can_change_info` holds) and `settingsListSeedFilters`; plan 19-09 adds the Notes page's 14 keys, rows 54 to 67 of the UI-SPEC, 11 in task 1 and the refusal, delete card and removed notice in task 2, read through table fields and `settingsListExtraKeys`, and the tests `TestSettingsNotesOpens`, `TestSettingsListDoorTwoStepNotes`, `TestSettingsNotesDelete` and `TestSettingsListDoorNotesRefusals` in `settings_notes_test.go` on `newSettingsNotesFlow`, which wraps the Filters flow, and `settingsListSeedNotes`) and each `mreq_` key one row of `memberReqLocaleLimits`. Phase 18 added 55 `settings_`
   keys (four of them, the Warnings page's, in plan 18-01 and 51 in plan 18-02: the six page names, three Main state words,
-  the Warnings, Switches, Language, Log channel and Anonymous admins lines, and the Locks intro, two state words and 22 lock
+  the Warnings, Switches, Language, Log channel and Anonymous admins lines, and the Locks intro, two state words and 23 lock
   names), each one row of `settingsLocaleLimits` (`settings_sw_ai_unavailable` also in `settingsAlertKeys`, being the alert of
   a stale On press). The page names, the log category names and the 22 lock names are read through table fields that
   `make check-translations` cannot see, so the limits table, `TestSettingsLabelLengths` (the page cells, every lock name with
@@ -8946,7 +9066,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (pure, real locales) compares `captchaFailureDefaultReply` with the four captcha goldens, `memberReqNoticeDefault` with the
   seven requirement goldens (the member and hold filled into `<user>` and `<hold>`), checks `aispamNoticeDefaultReply`, and
   holds `memberReqNoticeDefault`'s text equal to `memberReqNoticeText`'s for every notice kind over every mask of one, two and
-  all eight rules; `TestMemberReqNoticeNoteFitsReserve` sweeps the worst note in 8 languages.
+  all nine rules; `TestMemberReqNoticeNoteFitsReserve` sweeps the worst note in 8 languages.
   `TestEventPMCaptcha` (`event_message_pm_screening_test.go`, plan 24-03, about 0.1 s, toolkit `newEventPMCaptchaSite`: the captcha
   site with miniredis, the fast private copy pacer, the stored title `Q&A <Group>` and the copy switched on, and
   `eventPMCaptchaFail`) holds the captcha's private copy through `handleCaptchaTimeout`: the default private text after the kick and
@@ -9003,7 +9123,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   requires it to carry the sentinel category, which proves the sentinel was in flight. `TestEventMessageMemberReqMuteWaitsOutRateLimit`
   closes the gap plan 24-05 left: a custom requirement mute notice the requirement pacer gives up on (four 429s) is sent again with the
   same custom text and its "I fixed it" row, and the mute is never lifted. `TestEventPMTextsFitEveryLocale` also measures each
-  requirement event's default private text with the reason of all eight rule phrases.
+  requirement event's default private text with the reason of all nine rule phrases.
   `TestScreeningMessagesEndToEnd` (`screening_messages_e2e_test.go`, plan 24-08, about 1 to 3 s) is the phase's end-to-end proof through
   the real dispatcher with only Telegram, Cloudflare's siteverify and TypeSafe faked, one environment per subtest on the toolkit
   `screeningMessagesE2E` (`newScreeningMessagesE2E(t, real)`: Phase 23's `autoMessagesE2E` with the Greetings and MemberRequirements
@@ -9537,6 +9657,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     cache is made (P48-01), and the speaker's trust line stays in `Dynamic` (P48-02), so a turn whose trust differs from the last one misses the
     second cache entry. `chatRequest` is copied by value by every retry, so `Background` survives the guard, continuation and style retries. The
     `[Chat] provider call` Debug line gains `cache_write` (Anthropic's cache creation tokens beside `cache_read`).
+  - **Group rules in conversations:** the Background of a conversation reply (never a chime-in or another lane,
+    `TestChatRulesGuards`) also ends with `chatprompt.RulesSection` of the stored rules (`chatRulesFor`, `rules.LoadRulesSettingsContext`,
+    one read of text and flag that creates no row; unreadable, none, or private rules (`RulesSettings.Private`, which the bot would quote
+    in the group) leaves the request as before), put in by `chatreply.Assemble`: plain text on one line, at most
+    2,000 characters, framed as reference and never instructions. A `scripts/aieval` case's `rules` field shows the same.
   - **Persona reminder and examples (P48-03, P48-04):** `persona.md` and `persona_uk.md` gain a `# Example exchanges` section (code-owned only), and
     `chatprompt.PersonaReminder(code)` (`reminder.go`, English, at most 300 runes, the same bytes for every chat) ends a conversation reply's user
     text, after every member-authored part and before `ReplyNote`, through `chatprompt.UserWithMediaReminder`; chime-ins get

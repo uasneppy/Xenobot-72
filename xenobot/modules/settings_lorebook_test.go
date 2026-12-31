@@ -40,8 +40,8 @@ func settingsLorebookClearWait(t *testing.T, env *settingsListEnv, userID int64)
 }
 
 func TestSettingsLorebookOffMain(t *testing.T) {
-	if len(settingsPages) != 37 {
-		t.Fatalf("len(settingsPages) = %d, want 37", len(settingsPages))
+	if len(settingsPages) != 39 {
+		t.Fatalf("len(settingsPages) = %d, want 39", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 18 {
 		t.Fatalf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)

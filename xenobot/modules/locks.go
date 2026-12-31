@@ -68,6 +68,7 @@ var (
 		"photo":     message.Photo,
 		"gif":       message.Animation,
 		"url":       moderationHasLink,
+		"programs":  lockPrograms,
 		"bots":      message.NewChatMembers,
 		// A shared story is a forward, as in the newcomer rules.
 		"forward": func(msg *gotgbot.Message) bool {
@@ -613,6 +614,9 @@ func (moduleStruct) permHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		if perm == "bots" {
+			continue
+		}
+		if perm == "url" && linksTrusted(msg) {
 			continue
 		}
 

@@ -20,7 +20,8 @@ import (
 	xenoerrors "github.com/uasneppy/Xenobot-72/xenobot/utils/errors"
 )
 
-// Rule is the ID of one member requirement rule. Its action column is "<id>_action".
+// Rule is the ID of one member requirement rule. Its action column is "<id>_action",
+// except RuleAdmin's, which is admin_name_action.
 type Rule string
 
 // The rules of chat_requirements.
@@ -33,10 +34,11 @@ const (
 	RulePhoto    Rule = "photo"
 	RuleChannel  Rule = "channel"
 	RuleAI       Rule = "ai"
+	RuleAdmin    Rule = "admin"
 )
 
 // Rules lists every rule in the order the settings page shows them.
-var Rules = []Rule{RuleLastName, RuleUsername, RuleRussian, RuleArabic, RuleChinese, RulePhoto, RuleChannel, RuleAI}
+var Rules = []Rule{RuleLastName, RuleUsername, RuleRussian, RuleArabic, RuleChinese, RulePhoto, RuleChannel, RuleAI, RuleAdmin}
 
 var (
 	// ErrActionOutOfRange is returned for an action outside 0..4. Nothing is written.
@@ -58,6 +60,7 @@ var ruleColumns = map[Rule]string{
 	RulePhoto:    "photo_action",
 	RuleChannel:  "channel_action",
 	RuleAI:       "ai_action",
+	RuleAdmin:    "admin_name_action",
 }
 
 // actionField returns a pointer to the action column of rule in row, or nil for a rule it
@@ -80,6 +83,8 @@ func actionField(row *models.ChatRequirements, rule Rule) *int {
 		return &row.ChannelAction
 	case RuleAI:
 		return &row.AIAction
+	case RuleAdmin:
+		return &row.AdminNameAction
 	}
 	return nil
 }

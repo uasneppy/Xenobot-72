@@ -185,9 +185,23 @@ func TestPhase61EndToEnd(t *testing.T) {
 		e.deliver(msg)
 	}
 	say := func(from *gotgbot.User, text string) { t.Helper(); post(e.message(from, text)) }
+	// A ritual job runs on its own worker while the rest of the tick still writes. SQLite refuses the write of a
+	// transaction that has read (daymem.OfferMorning) while another one writes, and the line then goes out
+	// without its point, so the job waits for the tick to end.
+	var ticking sync.RWMutex
+	ritual := chatRitualProcess
+	chatSwap(t, &chatRitualProcess, func(task chatRitualTask) {
+		ticking.RLock()
+		defer ticking.RUnlock()
+		ritual(task)
+	})
 	tick := func() {
 		chatDaysCursor = presence.RitualCursorStart
-		showsUpTickOnce(ctx, e.bot)
+		func() {
+			ticking.Lock()
+			defer ticking.Unlock()
+			showsUpTickOnce(ctx, e.bot)
+		}()
 		chatJobs.wait()
 	}
 	morning := func(days int) {

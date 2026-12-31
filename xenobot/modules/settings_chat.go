@@ -106,6 +106,10 @@ func init() {
 				Right: settingsRightOwner, Set: settingsChatSetTrust,
 				Actions: []string{settingsActSet}, Validate: func(v string) bool { _, ok := settingsChatTrustCodes[v]; return ok },
 			},
+			settingsChatControlSearch: {
+				Right: settingsRightOwner, Set: settingsChatSetSearch,
+				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+			},
 			settingsChatControlLog: {
 				Right: settingsRightOwner, Set: settingsChatSetLog,
 				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
@@ -148,6 +152,11 @@ func init() {
 				// The owner field c exists only on a private menu's buttons.
 				Validate: func(fields map[string]string) bool { return fields["c"] != "" },
 				Run:      settingsChatRunAuthority,
+			},
+			settingsActChatSearchYes: {
+				Fields: []string{"e"}, Right: settingsRightOwner,
+				Validate: func(fields map[string]string) bool { return fields["c"] != "" && fields["e"] != "" },
+				Run:      settingsChatSearchYes,
 			},
 			settingsActChatUsage: {
 				Fields: []string{"v"}, Right: settingsRightOwner,

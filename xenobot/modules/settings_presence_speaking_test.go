@@ -755,8 +755,8 @@ func TestSettingsSpeakingPageFitsEveryLocale(t *testing.T) {
 // the three controls are registered, the two new typed parts are served by the existing typed-reply table,
 // and the page and Main row counts are unchanged.
 func TestPhase37Codes(t *testing.T) {
-	if len(settingsPages) != 37 {
-		t.Errorf("registered pages = %d, want 37", len(settingsPages))
+	if len(settingsPages) != 39 {
+		t.Errorf("registered pages = %d, want 39", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 18 {
 		t.Errorf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)

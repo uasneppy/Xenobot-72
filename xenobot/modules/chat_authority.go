@@ -11,6 +11,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 )
 
 // chatMemberRole is a live Telegram chat member status collapsed to the four authority tiers
@@ -30,7 +31,7 @@ var chatAudienceApproved = approvals.IsUserApprovedContext
 // chatLiveMemberRole reads a member's live status from Telegram, bounded by the caller's context. It
 // is never answered from the admin cache; see chatRoleMemo for the one thing remembered. A variable
 // only so tests can swap or inject lookup failures deterministically.
-var chatLiveMemberRole = chatLookupLiveMemberRole
+var chatLiveMemberRole = chatUnpausedMemberRole
 
 // chatRoleMemoTTL and chatRoleErrorMemoTTL are how long this replica remembers an answer that can only
 // keep a person out: a live role that is neither creator nor administrator, and a lookup that failed.
@@ -92,6 +93,16 @@ func chatRoleRemember(key chatRoleKey, role chatMemberRole, err error) {
 		}
 	}
 	chatRoleMemo.seen[key] = chatRoleSeen{role: role, err: err, until: now.Add(ttl)}
+}
+
+// chatUnpausedMemberRole is chatLookupLiveMemberRole with an admin the admin guard has paused read
+// as a plain member. The pause is asked every time, so the role memo never outlives its end.
+func chatUnpausedMemberRole(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (chatMemberRole, error) {
+	role, err := chatLookupLiveMemberRole(ctx, b, chatID, userID)
+	if role == chatRoleAdmin && chat_status.IsPaused(chatID, userID) {
+		return chatRoleNone, err
+	}
+	return role, err
 }
 
 func chatLookupLiveMemberRole(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (chatMemberRole, error) {

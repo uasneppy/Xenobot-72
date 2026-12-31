@@ -62,12 +62,14 @@ var newcomerSeenUsers = func(ctx context.Context, chatID int64) ([]int64, error)
 
 // newcomerRuleHit names the first rule of s that msg breaks, "" for none. It reads nothing itself:
 // outsider answers whether a mentioned name (without its @) or user is someone from outside the
-// group, false when that cannot be told.
+// group, false when that cannot be told. trusted, asked only for a link the rule found, reports
+// that every link of the message leads somewhere the group trusts.
 func newcomerRuleHit(
 	msg *gotgbot.Message, view moderationView, s newcomers.Settings, outsider func(name string, mentioned *gotgbot.User) bool,
+	trusted func() bool,
 ) string {
 	switch {
-	case s.NoLinks && newcomerHasLink(msg, view):
+	case s.NoLinks && newcomerHasLink(msg, view) && !trusted():
 		return newcomerKindLinks
 	case s.NoForwards && newcomerIsForward(msg):
 		return newcomerKindForwards
@@ -273,7 +275,8 @@ func newcomerJudge(b *gotgbot.Bot, ctx *ext.Context) string {
 	}
 	view := moderationViewOf(msg)
 	// Any mention may be a hit until it is looked up.
-	if newcomerRuleHit(msg, view, s, func(string, *gotgbot.User) bool { return true }) == "" {
+	anyOutsider := func(string, *gotgbot.User) bool { return true }
+	if newcomerRuleHit(msg, view, s, anyOutsider, func() bool { return false }) == "" {
 		return ""
 	}
 	if presenceIsStaffGroupMemo(ctx, msg.Chat.Id) {
@@ -289,7 +292,7 @@ func newcomerJudge(b *gotgbot.Bot, ctx *ext.Context) string {
 	channel := sync.OnceValue(func() newcomerChannel { return newcomerLinkedChannel(b, msg.Chat.Id) })
 	return newcomerRuleHit(msg, view, s, func(name string, mentioned *gotgbot.User) bool {
 		return newcomerOutsider(b, &msg.Chat, userID, name, mentioned, channel)
-	})
+	}, func() bool { return linksTrusted(msg) })
 }
 
 // newcomerWillRemove reports whether the rule, which runs later, is going to delete the message:

@@ -63,6 +63,8 @@ type settingsSwState struct {
 	AIAvailable bool
 	// Pictures is aispamPicturesOn: new members' pictures leave the server.
 	Pictures bool
+	// Voice is aispamVoiceOn: new members' clips leave the server.
+	Voice bool
 }
 
 // count is how many of the three switches are on.
@@ -134,6 +136,7 @@ func settingsSwReadState(ctx context.Context, chatID int64) (settingsSwState, er
 		return settingsSwState{}, err
 	}
 	s.Pictures = aispamPicturesOn(ctx, chatID)
+	s.Voice = aispamVoiceOn(ctx, chatID)
 	return s, nil
 }
 
@@ -190,6 +193,9 @@ func settingsSwAIBlock(v settingsView, s settingsSwState) []string {
 	}
 	if s.Pictures {
 		block = append(block, settingsText(v.Tr, "aispam_pictures_notice"))
+	}
+	if s.Voice {
+		block = append(block, settingsText(v.Tr, "aispam_voice_notice"))
 	}
 	return block
 }

@@ -97,6 +97,12 @@ func (e *phase52Env) turnOnWithDrawnButtons() {
 
 	settingsASPress(e.settings, e.owner, "a", settingsActOpen, "p", settingsPageAISpam)
 	_, keyboard := e.settings.lastEdit(e.owner.Id, settingsASMsgID)
+	button, ok = settingsButtonByMarker(keyboard, "settings_btn_as_checked")
+	if !ok {
+		e.t.Fatal("the AI spam page has no What is checked button")
+	}
+	e.settings.pressRaw(settingsPrivateChat(e.owner), e.owner, settingsASMsgID, button.CallbackData)
+	_, keyboard = e.settings.lastEdit(e.owner.Id, settingsASMsgID)
 	button, ok = settingsButtonByMarker(keyboard, "settings_btn_as_pictures")
 	if !ok {
 		e.t.Fatal("the AI spam page has no Delete spam pictures switch")

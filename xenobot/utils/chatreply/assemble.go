@@ -26,6 +26,9 @@ type Conversation struct {
 	Summary        string
 	Lore           []string
 	LorebookAlways []chatprompt.LorebookItem
+	// Rules are the group's own rules as the bot stores them, cacheable like the lore. Only a conversation
+	// reply carries them (see chatprompt.RulesSection).
+	Rules string
 
 	// The sections of the user turn. Now is the present time in the group's zone; zero leaves it out.
 	Now             time.Time
@@ -79,7 +82,7 @@ func Assemble(c Conversation) Prompt {
 			SpeakerTrust: c.Trust,
 		}),
 		User:       user(c.MediaNotes),
-		Background: Background(c.Days, c.Summary, c.Lore, c.LorebookAlways),
+		Background: Background(c.Days, c.Summary, c.Lore, c.LorebookAlways) + chatprompt.RulesSection(c.Rules),
 	}
 	if c.HasMedia {
 		p.UserNoMedia = user(c.NoMediaNotes)

@@ -50,7 +50,7 @@ var (
 	// presenceIsAdmin checks whether userID is an administrator of chatID.
 	// Package variable only so tests can count or stub live getChatMember calls.
 	presenceIsAdmin = func(b *gotgbot.Bot, chatID, userID int64) bool {
-		return chat_status.IsUserAdmin(b, chatID, userID)
+		return chat_status.IsUserAdmin(b, chatID, userID) && !chat_status.IsPaused(chatID, userID)
 	}
 )
 

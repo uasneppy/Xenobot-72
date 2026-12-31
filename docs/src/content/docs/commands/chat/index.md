@@ -7,7 +7,7 @@ description: Complete guide to Chat module commands and features
 
 **🗨 Conversations**
 
-In a group whose owner turned conversations on, I answer members who talk to me. Briefly. I have no powers in conversation: a chat line from me bans, mutes or changes nothing. In a group whose owner keeps a message log, I also write briefs of what was said.
+In a group whose owner turned conversations on, I answer members who talk to me. Briefly. I have no powers in conversation: a chat line from me bans, mutes or changes nothing.
 
 **Commands for everyone**
 - /ask `<text>` — asks me something. /xeno works too.
@@ -23,17 +23,18 @@ In a group whose owner turned conversations on, I answer members who talk to me.
 **Admin commands**
 - /reboot — breaks my reply loop: in this topic I forget what I said.
 - /judge `[group|pm|staff]` — gives an AI opinion of who was at fault, from the message you reply to until now, with a score for each person. `group` posts it in the group, `pm` sends it to your private chat, `staff` to the Staff Group; with no word it goes where the owner chose in /settings.
+- /modlog `<question>` — answers in private from 30 days of moderation records.
 
 **Message log**
-The owner turns it on in /settings in private. While it is on, I keep the newest 1000 messages of the group: texts, captions, a media tag such as [photo], each sender's first name and ID, and edits. Turning the log off deletes them. An older message, or one sent before the log was on, cannot be briefed. The AI gets the topic's last 16 messages for a follow-up, and up to 150 for a reply with room context on.
+The owner turns it on in /settings in private. While it is on, I keep the newest 1000 messages of the group: texts, captions, a media tag such as [photo], each sender's first name and ID, and edits. Turning the log off deletes them. Older or earlier messages cannot be briefed. The AI gets the topic's last 16 messages for a follow-up, and up to 150 for a reply with room context on.
 
 **Chime-ins**
-With the message log and chime-ins on in /settings (Presence, Personality, Speaking up), I may add a short unprompted line or answer an 8-minute unanswered question, using configured frequency, tone and card. Recent messages go with first names only to the owner's AI provider. Chime-ins never ban or mute.
+With the message log and chime-ins on in /settings (Presence, Personality, Speaking up), I may add a short unprompted line or answer an 8-minute unanswered question, using configured frequency, tone and card. Recent messages go with first names only to the owner's AI provider.
 
 **Notes**
 I answer a message that mentions me, a reply to one of my conversation replies, and /ask; several messages in a row get one answer. I start no conversation, except a chime-in the admins allowed, and I never talk in a private chat. Only the group's owner can turn conversations on, in /settings in private.
-What goes to the AI provider the owner chose: for a conversation, the message (with attached photo/sticker/file, GIF/video preview frame, or audio on Google), the message it replies to or a quote from another chat with its title, forwarded posts, and the group's recent conversation with me; for a brief or a verdict, the stretch of messages. Always members' first names, the group's title and language, and the date and time. No IDs and no usernames.
-A verdict is an AI opinion and decides nothing: no one is warned, muted or banned because of a score.
+What goes to the AI provider the owner chose: for a conversation, the message (with attached photo/sticker/file, GIF/video preview frame, or audio on Google), the message it replies to or a quote from another chat with its title, forwarded posts, the group's rules and its recent conversation with me; for a brief or a verdict, the stretch of messages; for /modlog, your question and those records (first names, actions, reasons). Always members' first names, the group's title and language, and the date and time. No IDs and no usernames.
+A verdict is an AI opinion and decides nothing.
 If the owner turns memories on in /settings, I keep up to 12 short notes per member, only in that group, from what a member tells me about themselves when talking to me or after one of my chime-ins; the admins may also let me note what members say in the room (in /settings). I use notes only when I answer that member. Notes are never used in briefs, verdicts or reactions, and no one else can read them. They go to the same provider. Turning memories or conversations off wipes everyone's notes.
 Daily memory (/settings: Presence, Personality, Days; owner only): I keep a short memory of each day, with names; its writer gets the messages.
 The owner sees the group's AI calls and tokens (kept 90 days): /settings → Conversations → Access & trust → Usage.
@@ -45,6 +46,7 @@ The owner sees the group's AI calls and tokens (kept 90 days): /settings → Con
 | `/forgetme` | No description available | ✅ |
 | `/inspect` | No description available | ✅ |
 | `/judge` | No description available | ✅ |
+| `/modlog` | for a conversation, the message (with attached photo/sticker/file, GIF/video preview frame, or audio on Google), the message it replies to or a quote from another chat with its title, forwarded posts, the group's rules and its recent conversation with me; for a brief or a verdict, the stretch of messages; for /modlog, your question and those records (first names, actions, reasons). Always members' first names, the group's title and language, and the date and time. No IDs and no usernames. | ✅ |
 | `/referendum` | No description available | ✅ |
 | `/remember` | No description available | ✅ |
 | `/unrolllong` | No description available | ✅ |

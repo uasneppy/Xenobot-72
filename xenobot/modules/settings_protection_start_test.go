@@ -84,8 +84,8 @@ func TestAddedToGroupLeadsToProtection(t *testing.T) {
 			if !slices.Equal(got, c.want) {
 				t.Errorf("the text says %v, want %v: %q", got, c.want, text)
 			}
-			if c.want[len(c.want)-1] == some && !strings.HasSuffix(text, " 1 7") {
-				t.Errorf("text = %q, want 1 of 7", text)
+			if c.want[len(c.want)-1] == some && !strings.HasSuffix(text, " 1 8") {
+				t.Errorf("text = %q, want 1 of 8", text)
 			}
 			keyboard := staffKeyboardOf(sent.Params["reply_markup"])
 			want := fmt.Sprintf("https://t.me/%s?start=protect_%d", e.bot.Username, e.chat.Id)

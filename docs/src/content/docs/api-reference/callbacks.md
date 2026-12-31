@@ -214,7 +214,7 @@ lookups that bypass the positive caches, under a 5 second budget of the press's 
 the live names too but always answers from its verdict cache: for unchanged names the press gives the same answer every
 time with no request, and only a renamed member costs one request, through the rule's breaker, gate and hourly budgets. An
 AI that is not configured is inert, and an answer the AI cannot give is "could not check". A rule still broken beats a
-lookup that cannot be answered: one to four broken rules are named in the answer, five or more (up to eight) are counted,
+lookup that cannot be answered: one to four broken rules are named in the answer, five or more (up to nine) are counted,
 and with nothing broken an unknown lookup answers "could not check" and changes nothing. A channel lookup that cannot be answered
 for a bot that is definitely not an administrator of the channel makes the channel rule inert (not broken).
 
@@ -288,15 +288,15 @@ The Member requirements page (`m`, the Requirements page of the menu) has these 
 
 | Item | Code | Fields | Notes |
 |------|------|--------|-------|
-| Rule screen | `a=mo` | `t` a rule code (`ln` last name, `un` username, `ru` Russian, `ar` Arabic, `zh` Chinese, `ph` profile photo, `ch` channel, `ai` AI spam name) | opens the screen of one rule |
-| Rule controls | `ln` `un` `ru` `ar` `zh` `ph` `ch` `ai` | `a=st`, `t`, `v` one digit `0` to `4` | `st` only (a `tg` on one is an invalid request); `0` Off, `1` Warn, `2` Kick, `3` Ban, `4` Mute |
+| Rule screen | `a=mo` | `t` a rule code (`ln` last name, `un` username, `ru` Russian, `ar` Arabic, `zh` Chinese, `ph` profile photo, `ch` channel, `ai` AI spam name, `ad` copying an administrator) | opens the screen of one rule |
+| Rule controls | `ln` `un` `ru` `ar` `zh` `ph` `ch` `ai` `ad` | `a=st`, `t`, `v` one digit `0` to `4` | `st` only (a `tg` on one is an invalid request); `0` Off, `1` Warn, `2` Kick, `3` Ban, `4` Mute |
 | Confirm card | `a=my` | `t`, `v` (`2` to `4`), `e` expiry in unix minutes | the Yes of the card a Kick, Ban or Mute press draws; Off and Warn are written at once |
 | Switches | `j` Check on join, `d` Delete messages | `a=tg` or `a=st`, `t`, `v` `0` or `1` | any other `v` is an invalid request |
 
 Each control declares the actions it accepts (the `Actions` allow-list of the control), and a press with any other code is
 refused before any lookup.
 
-The page has eight rule cells in four rows, a switch row and the navigation row. Its body ends with a status block, a
+The page has nine rule cells in five rows, a switch row and the navigation row. Its body ends with a status block, a
 list of lines saying when a rule cannot work in this group: a basic group (rules act on supergroups only), a channel rule
 with no linked channel, or a linked channel whose bot is not an administrator, and an AI rule while the AI is not
 configured (`ENABLE_AISPAM` off or no Anthropic key on the server); a check that could not be made shows the

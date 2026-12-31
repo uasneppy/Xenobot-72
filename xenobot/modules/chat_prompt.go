@@ -63,6 +63,8 @@ type chatRequest struct {
 	// Timeout bounds the call for a request that needs longer than the provider client's own limit; 0 is
 	// the client's.
 	Timeout time.Duration
+	// WebSearches offers the provider's web search tool with this many searches at most (Anthropic only).
+	WebSearches int
 }
 
 // maxTokens is the request's output cap.
@@ -89,6 +91,11 @@ type chatAnswer struct {
 	Tagged bool
 	// TextOnly is set when the answer came from a retry that dropped the request's images.
 	TextOnly bool
+	// Searches is the number of web searches billed, SearchFailed reports that every one tried failed, and
+	// Sources are the pages the answer cites.
+	Searches     int
+	SearchFailed bool
+	Sources      []chatSource
 }
 
 // chatProvider is one provider's conversation call.
@@ -145,7 +152,7 @@ func (p chatAnthropicProvider) converse(ctx context.Context, req chatRequest) (c
 	}
 	reply, err := client.Converse(ctx, claude.ConverseRequest{
 		Static: req.Static, Dynamic: req.Dynamic, User: req.User, Background: req.Background, MaxTokens: req.maxTokens(), Attachments: attachments,
-		Timeout: req.Timeout,
+		Timeout: req.Timeout, WebSearches: req.WebSearches,
 	})
 	if err != nil {
 		return chatAnswer{}, err
@@ -154,6 +161,7 @@ func (p chatAnthropicProvider) converse(ctx context.Context, req chatRequest) (c
 		reply.InputTokens, reply.OutputTokens)
 	answer.CacheReadTokens = reply.CacheReadTokens
 	answer.CacheWriteTokens = reply.CacheCreationTokens
+	answer.Searches, answer.SearchFailed, answer.Sources = reply.Searches, reply.SearchFailed, reply.Sources
 	return answer, nil
 }
 
@@ -308,7 +316,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, hist
 		Days: job.days.View, TodayNotes: job.days.Today, OlderDays: job.days.Older,
 		Summary: job.summary, Lore: job.lore, LorebookAlways: job.lorebookAlways,
 		MemoryNotes: job.memoryNotes, RecallChunks: job.recallChunks, KnowledgeChunks: job.kbChunks,
-		LorebookHits: job.lorebookHits, History: history, Quoted: job.quoted, Message: job.turn,
+		Rules: job.rules, LorebookHits: job.lorebookHits, History: history, Quoted: job.quoted, Message: job.turn,
 		Files: media.Files, ActiveFloor: job.activeFloor, MediaNotes: media.mediaNotes(job.audioSeen),
 	}
 	if len(media.Attachments) > 0 {

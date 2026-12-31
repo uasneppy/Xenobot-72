@@ -373,7 +373,7 @@ func (moduleStruct) historyCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !ok {
 		return ext.EndGroups
 	}
-	member, err := lockdownLiveMemberContext(callCtx, b, chatID, query.From.Id)
+	member, err := lockdownLivePresserContext(callCtx, b, chatID, query.From.Id)
 	if err != nil || member.Status != gotgbot.ChatMemberStatusCreator && member.Status != gotgbot.ChatMemberStatusAdministrator {
 		return ext.EndGroups
 	}

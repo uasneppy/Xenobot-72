@@ -551,7 +551,7 @@ func (p *cardPress) apply(query *gotgbot.CallbackQuery) (text string, alert bool
 // presserRefusal asks Telegram, live, whether the presser holds the right the button's command asks
 // for, and returns the refusal's key or "".
 func (p *cardPress) presserRefusal() string {
-	member, err := lockdownLiveMemberContext(p.callCtx, p.b, p.chat.Id, p.presser.Id)
+	member, err := lockdownLivePresserContext(p.callCtx, p.b, p.chat.Id, p.presser.Id)
 	if err != nil {
 		return "common_member_check_failed"
 	}
@@ -743,6 +743,7 @@ func (p *cardPress) removeAfter() int64 {
 // record stores what a button did, as the presser's action.
 func (p *cardPress) record(e modEntry) {
 	e.Chat, e.TargetID, e.Source = p.chat, p.report.TargetID, modrecords.SourceReport
+	e.guardID = p.presser.Id
 	_, e.TargetName, _ = extraction.GetUserInfo(e.TargetID)
 	if p.anonymous {
 		e.ActorKind = modrecords.ActorAnonAdmin

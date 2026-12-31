@@ -53,7 +53,7 @@ func botRequest(c testCase) (request, []string) {
 	}
 	conversation := chatreply.Conversation{
 		Code: c.Lang, Language: languageNames[c.Lang], Date: caseDate, Now: caseNow, BotUsername: botUsername,
-		Title: groupTitles[c.Lang], Trust: trust, Days: daysView(c.Days, c.Mood), TodayNotes: c.Today, OlderDays: olderDays(c.Older), Lore: c.Lore, MemoryNotes: c.Notes, History: history,
+		Title: groupTitles[c.Lang], Trust: trust, Days: daysView(c.Days, c.Mood), TodayNotes: c.Today, OlderDays: olderDays(c.Older), Lore: c.Lore, Rules: c.Rules, MemoryNotes: c.Notes, History: history,
 		Message: chatprompt.Turn{Name: c.speaker(), Text: c.Message, At: caseNow},
 	}
 	if c.Quote != nil {

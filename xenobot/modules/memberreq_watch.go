@@ -150,7 +150,7 @@ func memberReqClean(ctx context.Context, chatID, userID int64, msgDate time.Time
 
 // memberReqCleanMember is the watcher's path for a member whose names break no rule.
 func memberReqCleanMember(ctx context.Context, chatID, userID, msgDate int64, settings *models.ChatRequirements, names memberReqNames) {
-	value := memberReqPassValue(settings, names)
+	value := memberReqPassValue(settings, names, "")
 	if memberReqPassHit(chatID, userID, value) {
 		return
 	}
@@ -162,11 +162,17 @@ func memberReqCleanMember(ctx context.Context, chatID, userID, msgDate int64, se
 // is not Off and the process is configured: an unconfigured stored value counts as Off here, or
 // every message of every member would start a job for ever).
 type memberReqLookupRules struct {
-	Photo, Channel, AI bool
+	Photo, Channel, AI, Admin bool
 }
 
 // any reports whether at least one lookup rule is on.
 func (r memberReqLookupRules) any() bool {
+	return r.cached() || r.Admin
+}
+
+// cached reports whether a rule that the watcher answers from Redis is on. The administrator
+// name rule is judged on the cached admin list instead (memberReqAdminsOf).
+func (r memberReqLookupRules) cached() bool {
 	return r.Photo || r.Channel || r.AI
 }
 
@@ -176,6 +182,7 @@ func memberReqLookupRulesOf(settings *models.ChatRequirements) memberReqLookupRu
 		Photo:   memberreq.ActionOf(settings, memberreq.RulePhoto) != models.RequirementActionOff,
 		Channel: memberreq.ActionOf(settings, memberreq.RuleChannel) != models.RequirementActionOff,
 		AI:      memberReqAILive(settings),
+		Admin:   memberreq.ActionOf(settings, memberreq.RuleAdmin) != models.RequirementActionOff,
 	}
 }
 
@@ -410,25 +417,51 @@ func memberReqStartJob(ctx *ext.Context, b *gotgbot.Bot, chat *gotgbot.Chat, msg
 // member open only because of a paused AI rule gets neither a job nor the clean path
 // (memberReqAIOnlyPaused, WR-04).
 func memberReqWatchClean(ctx context.Context, update *ext.Context, b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message, userID int64, settings *models.ChatRequirements, names memberReqNames) {
-	if !memberReqLookupRulesOf(settings).any() {
+	rules := memberReqLookupRulesOf(settings)
+	if !rules.any() {
 		memberReqCleanMember(ctx, chat.Id, userID, msg.Date, settings, names)
 		return
 	}
-	value := memberReqPassValue(settings, names)
-	satisfied, passHit := memberReqLookupCached(settings, chat.Id, userID, value, names)
-	if satisfied {
-		if !passHit {
+	admins, judge, stuck := memberReqWatchAdmins(rules, chat.Id, userID, names)
+	value := memberReqPassValue(settings, names, admins.hash())
+	satisfied, passHit := true, false
+	if rules.cached() {
+		satisfied, passHit = memberReqLookupCached(settings, chat.Id, userID, value, names)
+	} else {
+		passHit = memberReqPassHit(chat.Id, userID, value)
+	}
+	if satisfied && !judge {
+		// An unknown is neither a breach nor clean: the clean path would delete the hold of a
+		// member held for copying an administrator.
+		if !stuck && !passHit {
 			memberReqClean(ctx, chat.Id, userID, time.Unix(msg.Date, 0), value)
 		}
 		return
 	}
-	if memberReqAIOnlyPaused(settings, chat.Id, userID, value, names) {
+	if !judge && memberReqAIOnlyPaused(settings, chat.Id, userID, value, names) {
 		return
 	}
 	if memberReqMissExempt(ctx, chat.Id, userID) {
 		return
 	}
 	memberReqStartJob(update, b, chat, msg, settings)
+}
+
+// memberReqWatchAdmins judges the administrator name rule for the watcher, on the cached admin
+// list alone. judge is true when a job can act on it (a copy, or a list that is not cached yet,
+// which the job loads); stuck when it cannot be judged and a job could not either.
+func memberReqWatchAdmins(rules memberReqLookupRules, chatID, userID int64, names memberReqNames) (admins memberReqAdmins, judge, stuck bool) {
+	if !rules.Admin {
+		return memberReqAdmins{}, false, false
+	}
+	admins = memberReqAdminsOf(chatID, userID)
+	switch admins.verdict(names) {
+	case memberReqBreach:
+		return admins, true, false
+	case memberReqUnknown:
+		return admins, !admins.cached, admins.cached
+	}
+	return admins, false, false
 }
 
 // memberReqMissExempt reports whether a member with a lookup cache miss costs no job (D-25): the

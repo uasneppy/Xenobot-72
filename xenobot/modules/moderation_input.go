@@ -109,36 +109,63 @@ func joinNonEmpty(parts ...string) string {
 }
 
 // moderationRichText is the text of a rich message, "" for none: what the library's PlainText gives,
-// then the parts it leaves out (folded quotes, the captions of tables and files, buttons inside a line).
+// then the parts it leaves out at any depth (folded quotes, the captions of tables and files, buttons
+// inside a line).
 func moderationRichText(rich *gotgbot.RichMessage) string {
 	if rich == nil {
 		return ""
 	}
-	parts := []string{rich.PlainText()}
-	add := func(texts ...gotgbot.RichText) {
-		for _, text := range texts {
-			parts = append(parts, gotgbot.RichTextContent(text))
+	// The library's own walk does not enter a quotation or a list, so the parts come from moderationRichOf.
+	extra := moderationRichOf(&gotgbot.Message{RichMessage: rich}).extra
+	return joinNonEmpty(append([]string{rich.PlainText()}, extra...)...)
+}
+
+// moderationWireText is the plain text of a rich text in its wire form, as gotgbot.RichTextContent
+// gives it: the runs joined with nothing between them.
+func moderationWireText(node any) string {
+	switch v := node.(type) {
+	case string:
+		return v
+	case []any:
+		var text strings.Builder
+		for _, child := range v {
+			text.WriteString(moderationWireText(child))
+		}
+		return text.String()
+	case map[string]any:
+		if expression, ok := v["expression"].(string); ok {
+			return expression
+		}
+		if alternative, ok := v["alternative_text"].(string); ok {
+			return alternative
+		}
+		return moderationWireText(v["text"])
+	}
+	return ""
+}
+
+// moderationWireExtra are the texts of one block or button that PlainText leaves out.
+func moderationWireExtra(node map[string]any) []string {
+	var parts []any
+	switch node["type"] {
+	case gotgbot.RichBlockTypeExpandableBlockquote:
+		parts = []any{node["text"], node["credit"]}
+	case gotgbot.RichBlockTypeTable:
+		parts = []any{node["caption"]}
+	case gotgbot.RichBlockTypeDocument:
+		if caption, ok := node["caption"].(map[string]any); ok {
+			parts = []any{caption["text"], caption["credit"]}
+		}
+	case gotgbot.RichTextTypeButton:
+		if button, ok := node["button"].(map[string]any); ok {
+			parts = []any{button["text"]}
 		}
 	}
-	rich.Walk(func(block gotgbot.RichBlock) bool {
-		switch v := block.(type) {
-		case gotgbot.RichBlockExpandableBlockQuotation:
-			add(v.Text, v.Credit)
-		case gotgbot.RichBlockTable:
-			add(v.Caption)
-		case gotgbot.RichBlockDocument:
-			if v.Caption != nil {
-				add(v.Caption.Text, v.Caption.Credit)
-			}
-		}
-		return true
-	}, func(text gotgbot.RichText) bool {
-		if button, ok := text.(gotgbot.RichTextButton); ok {
-			add(button.Button.Text)
-		}
-		return true
-	})
-	return joinNonEmpty(parts...)
+	texts := make([]string, 0, len(parts))
+	for _, part := range parts {
+		texts = append(texts, moderationWireText(part))
+	}
+	return texts
 }
 
 // moderationChecklistText is the title and the tasks of a checklist, one per line.
@@ -297,8 +324,14 @@ func moderationPollMedia(poll *gotgbot.Poll) []*gotgbot.PollMedia {
 type moderationRich struct {
 	link, media bool
 	links       []string
-	names       []string
-	users       []gotgbot.User
+	// written are the links found in the blocks' text; unread is a link with no target.
+	written   []string
+	unread    bool
+	names     []string
+	users     []gotgbot.User
+	documents []gotgbot.Document
+	// extra are the texts PlainText leaves out, in the order of the blocks.
+	extra []string
 }
 
 // moderationRichOf walks a rich message in its wire form, where every block and every piece of text
@@ -319,7 +352,10 @@ func moderationRichOf(msg *gotgbot.Message) (found moderationRich) {
 	walk = func(node any) {
 		switch v := node.(type) {
 		case string:
-			found.link = found.link || aispamURLPattern.MatchString(v)
+			if matches := aispamURLPattern.FindAllString(v, -1); matches != nil {
+				found.link = true
+				found.written = append(found.written, matches...)
+			}
 		case []any:
 			for _, child := range v {
 				walk(child)
@@ -329,9 +365,13 @@ func moderationRichOf(msg *gotgbot.Message) (found moderationRich) {
 				found.link = true
 				found.links = append(found.links, url)
 			}
+			found.extra = append(found.extra, moderationWireExtra(v)...)
 			switch v["type"] {
 			case "url":
 				found.link = true
+				if url, _ := v["url"].(string); url == "" {
+					found.unread = true
+				}
 			case "mention":
 				if name, _ := v["username"].(string); name != "" {
 					found.names = append(found.names, strings.TrimPrefix(name, "@"))
@@ -344,6 +384,11 @@ func moderationRichOf(msg *gotgbot.Message) (found moderationRich) {
 				}
 			case "photo", "video", "animation", "audio", "voice_note", "document":
 				found.media = true
+				if file, ok := v["document"].(map[string]any); ok {
+					name, _ := file["file_name"].(string)
+					mimeType, _ := file["mime_type"].(string)
+					found.documents = append(found.documents, gotgbot.Document{FileName: name, MimeType: mimeType})
+				}
 			}
 			// In the order of the names, so one message always gives one list.
 			for _, name := range slices.Sorted(maps.Keys(v)) {

@@ -61,3 +61,17 @@ func TestAssemble(t *testing.T) {
 		t.Errorf("UserNoMedia = %q", p.UserNoMedia)
 	}
 }
+
+// TestAssembleRules: the group's rules end the cached part and reach nothing else.
+func TestAssembleRules(t *testing.T) {
+	c := Conversation{Code: "en", Lore: []string{"LORE"}, Message: chatprompt.Turn{Name: "C", Text: "MESSAGE"}}
+	without := Assemble(c)
+	c.Rules = "<b>No ads</b>"
+	with := Assemble(c)
+	if with.Background != without.Background+chatprompt.RulesSection(c.Rules) {
+		t.Errorf("Background = %q", with.Background)
+	}
+	if with.Static != without.Static || with.Dynamic != without.Dynamic || with.User != without.User {
+		t.Error("the rules changed more than the background")
+	}
+}

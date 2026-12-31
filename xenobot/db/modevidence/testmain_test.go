@@ -11,5 +11,5 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	os.Exit(testdb.Run(m, &models.ChatModEvidence{}))
+	os.Exit(testdb.Run(m, &models.ChatModEvidence{}, &models.ChatModRecord{}))
 }

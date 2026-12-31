@@ -151,7 +151,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	}
 	admit, first := true, false
 	// Doubtful messages have a daily cap of their own (aispamDoubtClaim) and never wait in a summary.
-	if auto && e.Source != modrecords.SourceAIDoubt {
+	if auto && e.Source != modrecords.SourceAIDoubt && e.Source != modrecords.SourceAbuseAlert {
 		counted := modrecords.Kind(e.Action, e.Source)
 		if e.Practice {
 			counted = modLogPractice
@@ -171,6 +171,12 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	var markup *gotgbot.InlineKeyboardMarkup
 	if e.Evidence != nil && id > 0 {
 		markup = spamPostButtons(view.Tr, modrecords.Record{ID: id, Source: e.Source, Practice: e.Practice, TargetIsChat: e.TargetIsChat})
+	}
+	if e.Source == modrecords.SourceAbuseAlert {
+		markup = nil
+		if id > 0 {
+			markup = abuseButtons(view.Tr, id)
+		}
 	}
 	if reactionSource(e.Source) && id > 0 {
 		markup = spamBanOnly(view.Tr, id)
@@ -265,6 +271,9 @@ func modLogHead(v logView, e modEntry) logPost {
 
 // modLogPostOf is the post of one action.
 func modLogPostOf(v logView, e modEntry, id int64) logPost {
+	if e.Source == modrecords.SourceAbuseAlert {
+		return abusePost(v, e, id)
+	}
 	post := modLogHead(v, e)
 	var actor logActor
 	switch e.ActorKind {

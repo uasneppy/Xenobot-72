@@ -57,9 +57,9 @@ func storedRequirements(t *testing.T, chatID int64) (models.ChatRequirements, bo
 	return rows[0], true
 }
 
-// actionsOf returns the eight actions in rule order.
-func actionsOf(row *models.ChatRequirements) [8]int {
-	var out [8]int
+// actionsOf returns the nine actions in rule order.
+func actionsOf(row *models.ChatRequirements) [9]int {
+	var out [9]int
 	for i, rule := range Rules {
 		out[i] = ActionOf(row, rule)
 	}
@@ -79,7 +79,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s read: %v", name, err)
 			}
-			if got.ChatID != chatID || actionsOf(got) != [8]int{} || got.CheckOnJoin || got.DeleteMessages {
+			if got.ChatID != chatID || actionsOf(got) != [9]int{} || got.CheckOnJoin || got.DeleteMessages {
 				t.Errorf("%s read = %+v, want every rule off and both switches off for chat %d", name, got, chatID)
 			}
 			if AnyRuleOn(got) {
@@ -103,7 +103,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetSettings: %v", err)
 		}
-		if want := [8]int{0, 0, 0, 3, 0, 0, 0, 0}; actionsOf(got) != want {
+		if want := [9]int{0, 0, 0, 3, 0, 0, 0, 0, 0}; actionsOf(got) != want {
 			t.Errorf("actions = %v, want %v (the write must delete the cached read)", actionsOf(got), want)
 		}
 		if !AnyRuleOn(got) {
@@ -140,7 +140,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetSettingsFresh: %v", err)
 		}
-		if want := [8]int{0, 2, 0, 0, 0, 0, 0, 0}; actionsOf(got) != want {
+		if want := [9]int{0, 2, 0, 0, 0, 0, 0, 0, 0}; actionsOf(got) != want {
 			t.Errorf("actions after the switch writes = %v, want %v (switches never touch the actions)", actionsOf(got), want)
 		}
 
@@ -152,7 +152,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetSettings: %v", err)
 		}
-		if want := [8]int{0, 2, 0, 0, 0, 4, 0, 0}; actionsOf(got) != want {
+		if want := [9]int{0, 2, 0, 0, 0, 4, 0, 0, 0}; actionsOf(got) != want {
 			t.Errorf("actions after the photo write = %v, want %v (the write must delete the cached read)", actionsOf(got), want)
 		}
 		if err := SetRuleAction(ctx, chatID, RuleChannel, models.RequirementActionKick); err != nil {
@@ -175,7 +175,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetSettings: %v", err)
 		}
-		if want := [8]int{0, 2, 0, 0, 0, 4, 0, 4}; actionsOf(got) != want {
+		if want := [9]int{0, 2, 0, 0, 0, 4, 0, 4, 0}; actionsOf(got) != want {
 			t.Errorf("actions after the AI write = %v, want %v (the write must delete the cached read)", actionsOf(got), want)
 		}
 		if err := SetRuleAction(ctx, chatID, RuleAI, models.RequirementActionKick); err != nil {
@@ -220,7 +220,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetSettingsFresh: %v", err)
 		}
-		if want := [8]int{0, 0, 1, 0, 4, 3, 2, 1}; actionsOf(got) != want {
+		if want := [9]int{0, 0, 1, 0, 4, 3, 2, 1, 0}; actionsOf(got) != want {
 			t.Errorf("actions = %v, want %v", actionsOf(got), want)
 		}
 	})
@@ -256,7 +256,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 		}
 		for _, rule := range Rules {
 			for _, bad := range []int{5, -1} {
-				err := db.DB.Exec(fmt.Sprintf("UPDATE chat_requirements SET %s_action = ? WHERE chat_id = ?", rule), bad, chatID).Error
+				err := db.DB.Exec(fmt.Sprintf("UPDATE chat_requirements SET %s = ? WHERE chat_id = ?", ruleColumns[rule]), bad, chatID).Error
 				if err == nil {
 					t.Errorf("%s_action = %d was accepted by the database", rule, bad)
 					continue
@@ -317,7 +317,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetSettingsFresh: %v", err)
 			}
-			if actionsOf(got) != [8]int{} || AnyRuleOn(got) {
+			if actionsOf(got) != [9]int{} || AnyRuleOn(got) {
 				t.Errorf("old row read %v, want all eight rules off", actionsOf(got))
 			}
 		}
@@ -342,13 +342,13 @@ func TestChatRequirementsSettings(t *testing.T) {
 		if err := msgpack.Unmarshal(raw, &decoded); err != nil {
 			t.Fatalf("decode the previous build's value: %v", err)
 		}
-		if want := [8]int{0, 2, 0, 0, 0, 0, 0, 0}; actionsOf(&decoded) != want || !decoded.CheckOnJoin {
+		if want := [9]int{0, 2, 0, 0, 0, 0, 0, 0, 0}; actionsOf(&decoded) != want || !decoded.CheckOnJoin {
 			t.Errorf("previous build's cached value decoded as %v (join %v), want %v with photo, channel and AI off", actionsOf(&decoded), decoded.CheckOnJoin, want)
 		}
 	})
 
 	t.Run("rule order", func(t *testing.T) {
-		want := []Rule{"last_name", "username", "russian", "arabic", "chinese", "photo", "channel", "ai"}
+		want := []Rule{"last_name", "username", "russian", "arabic", "chinese", "photo", "channel", "ai", "admin"}
 		if len(Rules) != len(want) {
 			t.Fatalf("Rules = %v, want %v", Rules, want)
 		}
@@ -358,7 +358,7 @@ func TestChatRequirementsSettings(t *testing.T) {
 			}
 		}
 		row := &models.ChatRequirements{LastNameAction: 1, UsernameAction: 2, RussianAction: 3, ArabicAction: 4, PhotoAction: 2, ChannelAction: 3, AIAction: 1}
-		if got := actionsOf(row); got != [8]int{1, 2, 3, 4, 0, 2, 3, 1} {
+		if got := actionsOf(row); got != [9]int{1, 2, 3, 4, 0, 2, 3, 1, 0} {
 			t.Errorf("ActionOf per rule = %v, want [1 2 3 4 0 2 3 1]", got)
 		}
 		if !AnyRuleOn(&models.ChatRequirements{ChineseAction: 1}) {

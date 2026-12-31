@@ -27,7 +27,7 @@ func settingsLocksWantWidths(page int) []int {
 	if page == 1 {
 		return []int{2, 2, 2, 2, 2, 2, 1, 2}
 	}
-	return []int{2, 2, 2, 2, 2, 1, 2}
+	return []int{2, 2, 2, 2, 2, 1, 1, 2}
 }
 
 func TestSettingsLocksCallbackBytes(t *testing.T) {

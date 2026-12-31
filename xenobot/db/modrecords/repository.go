@@ -62,6 +62,9 @@ const (
 	// SourceAIDoubt is a message the AI spam filter was not sure about and left in the group. It is always
 	// stored as practice, because nothing was done, so no list or count of actions holds it.
 	SourceAIDoubt = "aispam_doubt"
+	// SourceAbuseAlert is a message the abuse alerts told the admins of. Like a doubt it is always stored
+	// as practice: nothing was done to it, and it is no spam verdict.
+	SourceAbuseAlert = "abuse_alert"
 )
 
 // The kind of spam the AI spam filter named; empty when it named none.
@@ -71,6 +74,9 @@ const (
 	CategoryLinkSpam   = "link_spam"
 	CategoryRepetition = "repetition"
 	CategoryPicture    = "picture"
+	// The kinds of an abuse alert.
+	CategoryHarassment = "harassment"
+	CategoryThreat     = "threat"
 )
 
 // How sure the filter was, never as a number; empty when no model was asked.
@@ -115,9 +121,12 @@ var (
 	sources = []string{
 		SourceCommand, SourceReport, SourceFlood, SourceBlacklist, SourceFwdBlock, SourceWarnLimit,
 		SourceRequirement, SourceCaptcha, SourceAISpam, SourceNewcomer, SourceRepeat, SourceReaction, SourceStaff,
-		SourceReactionKept, SourceSpamMark, SourceAIDoubt,
+		SourceReactionKept, SourceSpamMark, SourceAIDoubt, SourceAbuseAlert,
 	}
-	categories  = []string{"", CategoryPromotion, CategoryScam, CategoryLinkSpam, CategoryRepetition, CategoryPicture}
+	categories = []string{
+		"", CategoryPromotion, CategoryScam, CategoryLinkSpam, CategoryRepetition, CategoryPicture,
+		CategoryHarassment, CategoryThreat,
+	}
 	certainties = []string{"", CertaintyUnsure, CertaintySure, CertaintyVery}
 )
 
@@ -333,6 +342,19 @@ func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit in
 		Offset(max(offset, 0)), limit)
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the moderation records of chat %d target %d", chatID, targetID)
+	}
+	return rows, nil
+}
+
+// ListSince returns the chat's records since the given time, newest first, practice rows included
+// (the caller marks them). A limit of 0 or less returns nothing.
+func ListSince(ctx context.Context, chatID int64, since time.Time, limit int) ([]Record, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation records")
+	}
+	rows, err := newest(after(db.DB.WithContext(ctx).Where("chat_id = ?", chatID), since), limit)
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the moderation records of chat %d", chatID)
 	}
 	return rows, nil
 }

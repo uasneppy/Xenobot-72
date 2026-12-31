@@ -43,6 +43,10 @@ type example struct {
 	Links   []string `json:"links,omitempty"`
 	Quote   string   `json:"quote,omitempty"`
 	Forward bool     `json:"forward,omitempty"`
+	// RepliedTo is the text of the message this one replies to in the same group.
+	RepliedTo string `json:"replied_to,omitempty"`
+	// Examples are earlier decisions of the group's admins: a text and "keep" or "delete".
+	Examples []jev.Example `json:"examples,omitempty"`
 
 	line int
 }
@@ -83,7 +87,8 @@ func parseExamples(file io.Reader) ([]example, error) {
 		}
 		ex := example{line: number}
 		if json.Unmarshal(line, &ex) != nil || strings.TrimSpace(ex.Text) == "" ||
-			(ex.Label != "spam" && ex.Label != "good") || ex.Language == "" {
+			(ex.Label != "spam" && ex.Label != "good") || ex.Language == "" ||
+			slices.ContainsFunc(ex.Examples, func(e jev.Example) bool { return e.Label != "keep" && e.Label != "delete" }) {
 			return nil, fmt.Errorf(`line %d is not {"text":"…","label":"spam|good","language":"…"}`, number)
 		}
 		ex.Language = strings.ToLower(ex.Language)
@@ -156,6 +161,9 @@ func stateOf(ex example) jev.State {
 		QuotedExternal:   ex.Quote,
 		LinkDomains:      jev.LinkDomains(links),
 		IsForward:        ex.Forward,
+		IsReply:          ex.RepliedTo != "",
+		RepliedTo:        ex.RepliedTo,
+		Examples:         ex.Examples,
 		HasDisguisedLetters: lookalike.LooksDisguised(
 			strings.Join(slices.Concat([]string{ex.Text, ex.Quote}, ex.Links), "\n")),
 	})

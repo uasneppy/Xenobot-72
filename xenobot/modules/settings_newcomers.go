@@ -220,6 +220,7 @@ func renderSettingsNewcomers(v settingsView, s newcomers.Settings, right, notice
 		k.row(button)
 	}
 	toggle(settingsNCReactionKey, "settings_btn_nc_reaction", s.ReactionGuard)
+	settingsTrustedOpenRow(k)
 	k.navRowBack(false, map[string]string{"a": settingsActOpen, "p": settingsPageMreq})
 	return k.screen(settingsCompose(v, "settings_page_newcomers", body, notice, false))
 }

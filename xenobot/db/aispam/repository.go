@@ -79,6 +79,11 @@ func SetImprove(ctx context.Context, chatID int64, on bool) error {
 	return upsert(ctx, models.AISpamSettings{ChatID: chatID, Improve: on}, "improve")
 }
 
+// SetLearnCorrections turns the sending of the admins' earlier decisions on or off.
+func SetLearnCorrections(ctx context.Context, chatID int64, on bool) error {
+	return upsert(ctx, models.AISpamSettings{ChatID: chatID, LearnCorrections: on}, "learn_corrections")
+}
+
 // upsert writes only the named columns of the chat's row and drops the cached settings.
 func upsert(ctx context.Context, row models.AISpamSettings, columns ...string) error {
 	err := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
@@ -94,7 +99,9 @@ func upsert(ctx context.Context, row models.AISpamSettings, columns ...string) e
 }
 
 // Settings are the switches of a chat's AI spam row. Enabled is true only in ModeOn.
-type Settings struct{ Enabled, DeleteImages, Practice, Improve bool }
+type Settings struct {
+	Enabled, DeleteImages, VoiceChecks, Practice, Improve, LearnCorrections, AbuseAlerts bool
+}
 
 // Mode is the chat's mode; practice wins.
 func (s Settings) Mode() Mode {
@@ -135,8 +142,9 @@ func LoadSettingsFresh(ctx context.Context, chatID int64) (Settings, error) {
 
 func switchesOf(settings *models.AISpamSettings) Settings {
 	return Settings{
-		Enabled: effectiveEnabled(settings), DeleteImages: settings.DeleteImages,
-		Practice: settings.Practice, Improve: settings.Improve,
+		Enabled: effectiveEnabled(settings), DeleteImages: settings.DeleteImages, VoiceChecks: settings.VoiceChecks,
+		Practice: settings.Practice, Improve: settings.Improve, LearnCorrections: settings.LearnCorrections,
+		AbuseAlerts: settings.AbuseAlerts,
 	}
 }
 
@@ -144,6 +152,17 @@ func switchesOf(settings *models.AISpamSettings) Settings {
 // own switch as it is.
 func SetDeleteImages(ctx context.Context, chatID int64, on bool) error {
 	return upsert(ctx, models.AISpamSettings{ChatID: chatID, DeleteImages: on}, "delete_images")
+}
+
+// SetAbuseAlerts turns the abuse alerts on or off, leaving the filter's other switches as they are.
+func SetAbuseAlerts(ctx context.Context, chatID int64, on bool) error {
+	return upsert(ctx, models.AISpamSettings{ChatID: chatID, AbuseAlerts: on}, "abuse_alerts")
+}
+
+// SetVoiceChecks turns the checking of new members' voice messages on or off, leaving the filter's own
+// switch as it is.
+func SetVoiceChecks(ctx context.Context, chatID int64, on bool) error {
+	return upsert(ctx, models.AISpamSettings{ChatID: chatID, VoiceChecks: on}, "voice_checks")
 }
 
 func getAISpamSettingsCachedContext(ctx context.Context, chatID int64) (*models.AISpamSettings, error) {

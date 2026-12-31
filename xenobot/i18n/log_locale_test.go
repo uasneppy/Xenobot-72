@@ -35,6 +35,7 @@ var logLocaleShared = map[string]int{
 	"log_l_count":       12,
 	"log_l_command":     12,
 	"log_l_text":        10,
+	"log_w_spoken":      75,
 	"log_l_title":       10,
 	"log_l_name":        10,
 	"log_l_username":    20,

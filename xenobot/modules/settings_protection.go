@@ -13,7 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// The Protection page (page gd) is the first row of Main: what does not work right now, the seven parts
+// The Protection page (page gd) is the first row of Main: what does not work right now, the eight parts
 // of the group's protection with a button to the page of each, and Telegram's own switches that help. It
 // exists only in the bot's private chat and is hidden in a Staff Group. What it says is read in
 // protection.go; it names neither a Staff Group nor the log channel.

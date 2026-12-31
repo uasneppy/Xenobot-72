@@ -116,6 +116,8 @@ type chatJob struct {
 	lore []string
 	// summary is the topic's rolling summary, read alongside lore for Background (Phase 49).
 	summary string
+	// rules are the group's stored rules, "" for none, cached in the background like the lore.
+	rules string
 	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
 	lorebookAlways []chatprompt.LorebookItem
 	lorebookHits   []chatprompt.LorebookItem
@@ -149,6 +151,8 @@ type chatJob struct {
 	cooldownTries int
 	// stopTyping ends the refreshed "typing" of the running job; every send of the job calls it first.
 	stopTyping func()
+	// entities are the links of the sources line, for the reply's send.
+	entities []gotgbot.MessageEntity
 }
 
 var (
@@ -530,6 +534,7 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 		job.memoryNotes = chatMemoryNotesFor(ctx, job.chatID, job.userID)
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
+	job.rules = chatRulesFor(ctx, job.chatID)
 	job.summary = chatSummaryFor(ctx, job.chatID, job.threadID)
 	job.stopTyping = chatKeepTyping(ctx, *job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
@@ -605,7 +610,7 @@ func chatProcessJob(job chatJob) {
 	if !ok {
 		return
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneConversation, ChatID: job.chatID}, job.provider, request)
+	answer, err := chatSearchAnswer(ctx, root, client, &job, request)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			// Shutdown: neither a failure nor a success, and nothing is said.
@@ -637,11 +642,14 @@ func chatProcessJob(job chatJob) {
 	if !chatHandleRunOutcome(ctx, client, job, outcome) {
 		return
 	}
-	chatFinishSendAndRecord(ctx, client, job, fields, text, answer, memories)
+	// The sources are on the message alone; what is kept is the answer.
+	line, entities := chatSourcesLine(text, languageCode, answer.Sources)
+	job.entities = entities
+	chatFinishSendAndRecord(ctx, client, job, fields, text, line, answer, memories)
 }
 
-func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chatJob, fields log.Fields, text string, answer chatAnswer, memories bool) {
-	sent, err := chatSendReply(ctx, job.bot, job, text)
+func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chatJob, fields log.Fields, text, sources string, answer chatAnswer, memories bool) {
+	sent, err := chatSendReply(ctx, job.bot, job, text+sources)
 	if err != nil && chatReplyTargetGone(err) {
 		chatShedCount.Add(1)
 		log.WithFields(fields).Debug("[Chat] the addressed message was deleted before the reply, nothing sent")
@@ -717,6 +725,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 				if retried := chatFilterAnswer(retry); retried != "" {
 					text = retried
 					activeReq = langReq
+					answer.Sources = nil
 					answer.InputTokens += retry.InputTokens
 					answer.OutputTokens += retry.OutputTokens
 				}
@@ -750,6 +759,9 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 	}
 	answer.InputTokens += retryAns.InputTokens
 	answer.OutputTokens += retryAns.OutputTokens
+	if retryAns.Text != "" {
+		answer.Sources = nil
+	}
 	return chatRunStyleRetry(ctx, root, job, fields, languageCode, activeReq, answer, guarded, recentBot)
 }
 
@@ -824,6 +836,7 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 	}
 	answer.InputTokens += second.InputTokens + againAns.InputTokens
 	answer.OutputTokens += second.OutputTokens + againAns.OutputTokens
+	answer.Sources = nil
 	return again, chatRunSend
 }
 

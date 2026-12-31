@@ -128,6 +128,8 @@ type aispamTask struct {
 	user      gotgbot.User
 	threadID  int64
 	text      string
+	// replied is the message this one replies to, sent along as context (aispamRepliedTo).
+	replied aispamReplied
 	// quotedExternal is moderationView.QuotedExternal, "" for no quote from another chat.
 	quotedExternal string
 	linkDomains    []string
@@ -140,12 +142,20 @@ type aispamTask struct {
 	hold *moderationHold
 	// edited marks an edit, which does not count as another message of its sender.
 	edited bool
+	// sentAt is the message's date, for the forget marks.
+	sentAt int64
+	// askAbuse has the request also ask about abuse of a person (aispam_abuse.go).
+	askAbuse bool
 	// fingerprint is spamFingerprint of the message, "" for one too short to be marked.
 	fingerprint string
 	// repeatOn says the repeat rule was on: it may delete and report this message first.
 	repeatOn bool
 	// pictureID is set for a deletion of the picture check: the picture's unique ID.
 	pictureID string
+	// spoken marks a check of a clip (aispam_voice.go): caption is what the member typed, text holds
+	// what was said too, and spokenUniqueID is the clip's once it was written down.
+	spoken                  bool
+	caption, spokenUniqueID string
 	// view is everything the message was judged by, the link targets its text does not show included.
 	view moderationView
 	// noCall marks a check that only a mark can decide: the provider's breaker was open, or the group
@@ -185,12 +195,15 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 		WarnCount:        aispamWarnCount(t.userID, t.chatID),
 
 		Text:                t.text,
+		RepliedTo:           t.repliedText(),
+		Examples:            t.examples(),
 		QuotedExternal:      t.quotedExternal,
 		LinkDomains:         t.linkDomains,
 		IsForward:           t.isForward,
 		IsReply:             t.isReply,
 		HasDisguisedLetters: aispamDisguised(t.view),
 		RecentFromSender:    recent,
+		AskAbuse:            t.askAbuse,
 	})
 }
 
@@ -198,6 +211,9 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 // before anything is enqueued, or handed to the worker pool. It always returns
 // ContinueGroups: AI moderation is never allowed to consume an update.
 func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
+	if queueAISpamClip(b, ctx) {
+		return ext.ContinueGroups
+	}
 	// A practice candidate of the raid check that is not queued here is judged by the raid path,
 	// as with the filter off.
 	candidate := takeRaidCandidate(ctx)
@@ -286,12 +302,14 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		itemKey:        raidAIItemKey(msg),
 		chatID:         chat.Id,
 		messageID:      msg.MessageId,
+		sentAt:         msg.Date,
 		userID:         user.Id,
 		userName:       formatting.GetFullName(user.FirstName, user.LastName),
 		user:           user,
 		threadID:       threadID,
 		text:           text,
 		quotedExternal: view.QuotedExternal,
+		replied:        aispamRepliedTo(b, msg),
 		linkDomains:    domains,
 		isForward:      msg.ForwardOrigin != nil,
 		isReply:        extraction.ReplyTarget(msg) != nil,
@@ -320,6 +338,14 @@ func aispamEnqueueHeld(ctx *ext.Context, task aispamTask) bool {
 	}
 	setUpdateModerationHold(ctx, task.hold)
 	return true
+}
+
+// typedText is the text the member typed: for a clip its caption, never what was said in it.
+func (t aispamTask) typedText() string {
+	if t.spoken {
+		return t.caption
+	}
+	return t.text
 }
 
 // aispamEligible reports whether the update is even a candidate: a group message
@@ -474,7 +500,7 @@ func processAISpam(task aispamTask) {
 		// No earlier texts: the message's own earlier version would read as repetition.
 		lastHour = peekAISpamSender(task.chatID, task.userID, time.Now())
 	default:
-		recent, lastHour = observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.text, aispamHistoryTextLen), time.Now())
+		recent, lastHour = observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.typedText(), aispamHistoryTextLen), time.Now())
 	}
 
 	// The group's mark on this text decides it without the provider (Phase 53). It speaks for the
@@ -520,6 +546,7 @@ func processAISpam(task aispamTask) {
 	// its verdict counts toward no lockdown.
 	counts := task.raid != nil && raidAIReserveTextBudget(raidRedis(), task.chatID, task.userID)
 
+	task.askAbuse = task.text != "" && aispamAbuseOn(ctx, task.chatID)
 	sent := ctx.Err() == nil
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
 	aiCountJev(sent, task.chatID, aiusage.LaneAISpam, verdict, err)
@@ -572,6 +599,10 @@ func processAISpam(task aispamTask) {
 
 	task.messageLanguage = verdict.Language
 	task.category, task.certainty = aispamCategoryOf(verdict.Category), aispamCertainty(verdict.DeleteProbability, threshold)
+	// A deletion wins; in practice nothing is deleted, so both may be told.
+	if !deleting || task.practice {
+		aispamAbuse(ctx, task, verdict)
+	}
 	if !deleting {
 		aispamKept.Add(1)
 		// A kept message is not removed: its ambient capture may go ahead.
@@ -599,6 +630,11 @@ func (t aispamTask) askRaid() {
 
 // aispamDelete is a deletion of the text filter. verdict is nil for a text marked as spam.
 func aispamDelete(task aispamTask, verdict *aispamVerdict) {
+	if task.spoken && !aispamSpokenStillDue(task) {
+		aispamKept.Add(1)
+		task.hold.Release()
+		return
+	}
 	aispamDeleted.Add(1)
 	aispamRemoveRetrying(aispamContext(), &aispamInFlight, task, func(removed modRemoval) {
 		if verdict != nil && removed.confirmed {
@@ -859,6 +895,9 @@ func aispamEntry(task aispamTask) modEntry {
 	if task.marked {
 		entry.ActorKind, entry.Source = modrecords.ActorRule, modrecords.SourceSpamMark
 	}
+	if task.spokenUniqueID != "" {
+		entry.Details = []logLine{{"log_l_text", "log_w_spoken"}}
+	}
 	return entry
 }
 
@@ -951,7 +990,8 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 		formatting.HtmlEscape(task.userName), task.userID,
 		verdict.DeleteProbability, formatting.HtmlEscape(verdict.Category),
 		formatting.HtmlEscape(verdict.Model), verdict.InputTokens, verdict.OutputTokens,
-		formatting.HtmlEscape(aispamTruncate(task.text, aispamMaxMirrorLen)),
+		// What was said is not copied: it is kept nowhere but with the record.
+		formatting.HtmlEscape(aispamTruncate(task.typedText(), aispamMaxMirrorLen)),
 	)
 	if task.quotedExternal != "" {
 		text += "\n<b>Quoted from another chat:</b>\n" +
@@ -1422,9 +1462,16 @@ var aispamDropLabelled = modevidence.DropLabelled
 var aispamWrites = struct {
 	SetEnabled  func(chatID int64, enabled bool) error
 	SetPictures func(ctx context.Context, chatID int64, on bool) error
+	SetVoice    func(ctx context.Context, chatID int64, on bool) error
 	SetMode     func(ctx context.Context, chatID int64, mode aispam.Mode) error
 	SetImprove  func(ctx context.Context, chatID int64, on bool) error
-}{SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode, SetImprove: aispam.SetImprove}
+	SetLearn    func(ctx context.Context, chatID int64, on bool) error
+	SetAbuse    func(ctx context.Context, chatID int64, on bool) error
+}{
+	SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode,
+	SetImprove: aispam.SetImprove, SetLearn: aispam.SetLearnCorrections, SetAbuse: aispam.SetAbuseAlerts,
+	SetVoice: aispam.SetVoiceChecks,
+}
 
 // aispamSettingsRead reads a chat's two AI spam switches. A variable only so a test can make it fail.
 var aispamSettingsRead = aispam.LoadSettings
@@ -1463,6 +1510,8 @@ const (
 	aispamSaveFailed
 	aispamNoImageProvider
 	aispamNoLogChannel
+	aispamNoAbuseAlerts
+	aispamNoVoiceKey
 )
 
 // aispamApplyResult is what applyAISpamEnabled returns: the outcome, the locale key the command
@@ -1566,6 +1615,35 @@ func applyAISpamImprove(ctx context.Context, chatID int64, on bool) aispamApplyR
 	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
 }
 
+// applyAISpamLearn turns the sending of the admins' earlier decisions on or off. It has no command
+// and judges no person's rights.
+func applyAISpamLearn(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	if err := aispamWrites.SetLearn(ctx, chatID, on); err != nil {
+		log.Errorf("[AISpam] failed to save the learning switch of chat %d: %s", chatID, escalationErrClass(err))
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+}
+
+// applyAISpamAbuse turns the abuse alerts on or off. Turning them on is refused before any write unless
+// the filter can run, is on or in practice and a log channel takes the alert; off is never refused.
+// Enabled in the result is the switch. It has no command and judges no person's rights.
+func applyAISpamAbuse(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	if on {
+		switch {
+		case !aispamConfigured():
+			return aispamApplyResult{Outcome: aispamNoKey, Key: "settings_sw_ai_unavailable"}
+		case aispamModeNow(ctx, chatID) == aispam.ModeOff || !aispamPracticeLog(ctx, chatID):
+			return aispamApplyResult{Outcome: aispamNoAbuseAlerts, Key: "settings_as_abuse_needs"}
+		}
+	}
+	if err := aispamWrites.SetAbuse(ctx, chatID, on); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Error("[AISpam] failed to save the abuse alerts switch")
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+}
+
 // applyAISpamPictures turns the deletion of new members' spam pictures on or off. Turning it on is
 // refused before any write while no image provider is configured; turning it off is never refused.
 // Enabled in the result is the picture switch. It has no command and judges no person's rights.
@@ -1585,6 +1663,20 @@ func applyAISpamPictures(ctx context.Context, chatID int64, on bool) aispamApply
 		return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
 	}
 	return aispamApplyResult{Outcome: aispamApplied, Enabled: settings.DeleteImages}
+}
+
+// applyAISpamVoice turns the checking of new members' clips on or off. Turning it on is refused before
+// any write while no Gemini key is set; turning it off is never refused. Enabled in the result is the
+// switch. It has no command and judges no person's rights.
+func applyAISpamVoice(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	if on && !aispamVoiceConfigured() {
+		return aispamApplyResult{Outcome: aispamNoVoiceKey, Key: "settings_as_no_voice_key"}
+	}
+	if err := aispamWrites.SetVoice(ctx, chatID, on); err != nil {
+		log.Errorf("[AISpam] failed to save the voice switch of chat %d: %s", chatID, escalationErrClass(err))
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
 }
 
 // aispamAnon is /aispam re-entered after an anonymous admin's proof tap.
@@ -1609,6 +1701,10 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 		}
 		status := aispamStatusText(c.Tr, settings.Mode(), aispamPicturesOn(context.Background(), c.Chat.Id),
 			aispamPracticeLog(context.Background(), c.Chat.Id), aispamOnlyRiskyOn(c.Chat.Id))
+		if aispamVoiceOn(context.Background(), c.Chat.Id) {
+			line, _ := c.Tr.GetString("aispam_voice_notice")
+			status += "\n\n" + line
+		}
 		if settings.Mode() == aispam.ModeOn && aispamConfigured() {
 			status += aispamRightLine(c)
 		}
@@ -1733,6 +1829,9 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, spamDesc, aispamModule.spam)
 	// A log channel's post is pressed too, which gotgbot drops unless the handler allows it.
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(spamCallbackNamespace+"|"), aispamModule.spamCallback).
+		SetAllowChannel(true))
+
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(abuseCallbackNamespace+"|"), aispamModule.abuseCallback).
 		SetAllowChannel(true))
 
 	dispatcher.AddHandlerToGroup(

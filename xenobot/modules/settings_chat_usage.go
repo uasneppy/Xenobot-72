@@ -34,6 +34,7 @@ var settingsUsageFeatures = []struct {
 }{
 	{"settings_chat_usage_f_conversations", []string{aiusage.LaneConversation}},
 	{"settings_chat_usage_f_briefs", []string{aiusage.LaneBrief}},
+	{"settings_chat_usage_f_modlog", []string{aiusage.LaneModlog}},
 	{"settings_chat_usage_f_reactions", []string{aiusage.LaneReaction}},
 	{"settings_chat_usage_f_toys", []string{aiusage.LaneInspect, aiusage.LaneReferendum, aiusage.LaneTiebreak}},
 	{"settings_chat_usage_f_chimes", []string{aiusage.LaneChime}},
@@ -49,7 +50,9 @@ var settingsUsageFeatures = []struct {
 	{"settings_chat_usage_f_spam", []string{aiusage.LaneAISpam}},
 	{"settings_chat_usage_f_raid", []string{aiusage.LaneRaidText}},
 	{"settings_chat_usage_f_pictures", []string{aiusage.LaneRaidImage}},
+	{"settings_chat_usage_f_voice", []string{aiusage.LaneVoice}},
 	{"settings_chat_usage_f_names", []string{aiusage.LaneNames}},
+	{"settings_chat_usage_f_websearch", []string{aiusage.LaneWebSearch}},
 }
 
 // settingsUsageSum adds the counts the screen shows.
@@ -112,10 +115,17 @@ func renderSettingsChatUsage(v settingsView, days int, rows []aiusage.Row) setti
 		if sum.Calls == 0 {
 			continue
 		}
-		total = settingsUsageSum(total, sum)
+		// Searches are counted per search, not per AI call, so they are no part of the total and have no tokens.
+		search := feature.lanes[0] == aiusage.LaneWebSearch
+		if !search {
+			total = settingsUsageSum(total, sum)
+		}
 		body = append(body, settingsText(v.Tr, "settings_chat_usage_line", i18n.TranslationParams{
 			"feature": html.EscapeString(settingsText(v.Tr, feature.key)), "calls": number(sum.Calls),
 		}))
+		if search {
+			continue
+		}
 		if sum.Input == 0 && sum.Output == 0 {
 			unreported = true
 		} else {

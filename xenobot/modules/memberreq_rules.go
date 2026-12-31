@@ -33,7 +33,7 @@ func memberReqNamesOf(u gotgbot.User) memberReqNames {
 // how the rule is judged. Exactly one of Broken and Lookup is set on every row. A name rule has
 // a pure Broken test of the member's names; it judges the first and the last name and never the
 // username. A lookup rule (the photo, the channel and the AI rule) has a Lookup function that
-// asks Telegram or the AI provider and answers a verdict, and no Broken: only
+// asks Telegram, the AI provider or the cached administrator list and answers a verdict, and no Broken: only
 // memberReqLookupBroken calls it, and only an explicit memberReqBreach adds the rule's bit. HintKey, when set, is a locale key the rule's
 // settings screen shows right after the description (the blank last name hint, the photo rule's
 // Warn or Mute recommendation); it is the one field a renderer reads in place of a test of the
@@ -118,8 +118,8 @@ func memberReqHasHan(s string) bool {
 }
 
 // memberReqRules is the rule table in rule order: last name, username, Russian, Arabic,
-// Chinese, profile photo, channel subscription, AI spam names. A later phase appends rows (the
-// next free bit is 256); the order is the order of the settings page and of the {rules} list in a notice, and it
+// Chinese, profile photo, channel subscription, AI spam names, imitation of an administrator. A
+// later phase appends rows (the next free bit is 512); the order is the order of the settings page and of the {rules} list in a notice, and it
 // equals memberreq.Rules.
 var memberReqRules = []memberReqRule{
 	{Code: "ln", Bit: 1, Store: memberreq.RuleLastName, LineKey: "settings_mreq_rule_lastname", CellKey: "settings_btn_mreq_lastname", DescKey: "settings_mreq_desc_lastname", PhraseKey: "mreq_rule_lastname", HintKey: "settings_mreq_hint_blank",
@@ -144,6 +144,8 @@ var memberReqRules = []memberReqRule{
 			models.RequirementActionBan:  "settings_mreq_confirm_ai_ban",
 			models.RequirementActionMute: "settings_mreq_confirm_ai_mute",
 		}},
+	{Code: "ad", Bit: 256, Store: memberreq.RuleAdmin, LineKey: "settings_mreq_rule_admin", CellKey: "settings_btn_mreq_admin", DescKey: "settings_mreq_desc_admin", PhraseKey: "mreq_rule_admin",
+		Lookup: memberReqAdminNameRule, HintKey: "settings_mreq_hint_admin", NamesBound: true, RemedyKey: "mreq_remedy_admin"},
 }
 
 // memberReqNamesBoundMask is the mask of the rules whose verdict is bound to the names they judged
@@ -158,7 +160,7 @@ func memberReqNamesBoundMask() int {
 	return mask
 }
 
-// memberReqRuleByCode finds a rule by its callback code (ln un ru ar zh ph ch ai).
+// memberReqRuleByCode finds a rule by its callback code (ln un ru ar zh ph ch ai ad).
 func memberReqRuleByCode(code string) (memberReqRule, bool) {
 	for _, rule := range memberReqRules {
 		if rule.Code == code {
@@ -211,7 +213,7 @@ func memberReqBroken(settings *models.ChatRequirements, names memberReqNames) in
 }
 
 // memberReqLookupBroken folds the verdicts of the lookup rules into a broken mask, in table
-// order (photo, channel, then the AI rule). It skips a row with no Lookup (a name rule) and a row whose stored
+// order (photo, channel, the AI rule, then the administrator name rule). It skips a row with no Lookup (a name rule) and a row whose stored
 // action is Off, and asks the others with the chat, the member and the mode it was given. A
 // memberReqBreach sets the rule's bit; a memberReqUnknown (also the zero verdict) sets the
 // returned unknown flag and no bit; memberReqPass and memberReqInert add nothing. A lookup can
@@ -306,12 +308,13 @@ func memberReqStrictest(settings *models.ChatRequirements, broken int) int {
 }
 
 // memberReqPassValue is a fingerprint of everything that decides whether a member is
-// clean in a chat: the eight actions in rule order and the three names. It is the first 16
+// clean in a chat: the nine actions in rule order, the three names and, while the administrator
+// name rule is on, the hash of the administrators' names (empty otherwise). It is the first 16
 // hex characters of a SHA-256, not a secret. The watcher stores it per member so it can
 // skip the clean-path DELETE while nothing changed, and any rename or settings change
 // gives another value (D-12, D-20). Each field is length-prefixed, so no name can slide
 // into its neighbour. Nil settings read as every rule off.
-func memberReqPassValue(settings *models.ChatRequirements, names memberReqNames) string {
+func memberReqPassValue(settings *models.ChatRequirements, names memberReqNames, adminsHash string) string {
 	if settings == nil {
 		settings = &models.ChatRequirements{}
 	}
@@ -320,7 +323,7 @@ func memberReqPassValue(settings *models.ChatRequirements, names memberReqNames)
 		sb.WriteString(strconv.Itoa(memberreq.ActionOf(settings, rule)))
 		sb.WriteByte(';')
 	}
-	for _, field := range []string{names.First, names.Last, names.Username} {
+	for _, field := range []string{names.First, names.Last, names.Username, adminsHash} {
 		sb.WriteString(strconv.Itoa(len(field)))
 		sb.WriteByte(':')
 		sb.WriteString(field)

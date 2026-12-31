@@ -147,7 +147,7 @@ func overwritePressTarget(
 	if err != nil || card == nil || card.UserID == 0 || card.UserID != presser || card.ChatID >= 0 {
 		return 0, overwritePressStale
 	}
-	if !chat_status.IsUserAdmin(b, card.ChatID, presser) {
+	if !chat_status.IsUserAdmin(b, card.ChatID, presser) || chat_status.IsPaused(card.ChatID, presser) {
 		return 0, overwritePressNotAdmin
 	}
 	if !requireChangeInfoRight(b, ctx, &gotgbot.Chat{Id: card.ChatID, Type: "supergroup"}, presser) {

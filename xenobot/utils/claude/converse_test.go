@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -392,5 +394,54 @@ func TestConverseAttachments(t *testing.T) {
 	bad.Attachments = []ConverseAttachment{{MIMEType: "image/gif", Data: []byte("GIF89a")}}
 	if _, err := testClient(server, testConverseModel).Converse(context.Background(), bad); !errors.Is(err, ErrUnsupportedImage) {
 		t.Errorf("unsupported attachment err = %v, want ErrUnsupportedImage", err)
+	}
+}
+
+// With no searches asked the request is the one without the feature; with them it carries the tool.
+func TestConverseWebSearchRequest(t *testing.T) {
+	in := ConverseRequest{Static: "s", User: "u", MaxTokens: 10}
+	off, err := json.Marshal(buildConverseBody("claude-haiku-5-5", in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(off), "tools") {
+		t.Errorf("off: %s", off)
+	}
+	in.WebSearches = 2
+	on, err := json.Marshal(buildConverseBody("claude-haiku-5-5", in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":2}]`
+	if !strings.Contains(string(on), want) || strings.Replace(string(on), ","+want, "", 1) != string(off) {
+		t.Errorf("on: %s", on)
+	}
+}
+
+// A paused turn is sent back unchanged and the answer is read over both responses.
+func TestConverseResumesPausedSearch(t *testing.T) {
+	const paused = `[{"type":"server_tool_use","id":"a","name":"web_search","input":{"query":"q"}},{"type":"web_search_tool_result","tool_use_id":"a","content":[{"type":"web_search_result","url":"https://a.example","encrypted_content":"e"}]}]`
+	var bodies []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(body))
+		if len(bodies) == 1 {
+			_, _ = io.WriteString(w, `{"stop_reason":"pause_turn","content":`+paused+`,"usage":{"input_tokens":5,"output_tokens":1,"server_tool_use":{"web_search_requests":1}}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"stop_reason":"end_turn","content":[{"type":"text","text":"Found.","citations":[{"type":"web_search_result_location","url":"https://a.example","title":"A"}]}],"usage":{"input_tokens":7,"output_tokens":2,"server_tool_use":{"web_search_requests":1}}}`)
+	}))
+	defer server.Close()
+	client := &Client{Endpoint: server.URL, APIKey: "test-value", Model: "claude-haiku-5-5", HTTP: server.Client()}
+	reply, err := client.Converse(context.Background(), ConverseRequest{Static: "s", User: "u", MaxTokens: 10, WebSearches: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply.Text != "Found." || reply.Searches != 2 || reply.InputTokens != 12 || reply.OutputTokens != 3 || reply.SearchFailed ||
+		len(reply.Sources) != 1 || reply.Sources[0].URL != "https://a.example" {
+		t.Fatalf("reply = %+v", reply)
+	}
+	if len(bodies) != 2 || !strings.Contains(bodies[1], `{"role":"assistant","content":`+paused+`}`) {
+		t.Fatalf("bodies = %q", bodies)
 	}
 }

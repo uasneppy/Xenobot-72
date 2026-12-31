@@ -159,6 +159,7 @@ func settingsAuditChat(ctx context.Context, v logView, chat *gotgbot.Chat) ([]se
 			settingsText(v.Tr, settingsChatAudienceKey(s.Audience))),
 		settingsAuditRow(v, "trust", "settings_chat_trust_line", "trust",
 			settingsText(v.Tr, settingsChatTrustKey(s.TrustLevel))),
+		sw("websearch", "settings_chat_search_line", s.WebSearchEnabled),
 		sw("log", "settings_chat_log_status", s.LogEnabled),
 		sw("memories", "settings_chat_memory_status", s.MemoriesEnabled),
 		sw("days", "settings_days_status_memory", s.DaysEnabled),
@@ -182,8 +183,11 @@ func settingsAuditAISpam(ctx context.Context, v logView, chat *gotgbot.Chat) ([]
 		settingsAuditRow(v, "mode", "settings_as_line_mode", "state",
 			settingsText(v.Tr, settingsSwAIModes[switches.Mode()].word)),
 		settingsAuditSwitch(v, "pictures", "settings_as_line_pictures", switches.DeleteImages),
+		settingsAuditSwitch(v, "voice", "settings_as_line_voice", switches.VoiceChecks),
 		settingsAuditSwitch(v, "notice", "settings_msg_line_notice", !msgs.Resolve(eventmsg.EventAISpam, eventmsg.DestGroup).Silent),
 		settingsAuditSwitch(v, "improve", "settings_as_line_improve", switches.Improve),
+		settingsAuditSwitch(v, "learn", "settings_as_line_learn", switches.LearnCorrections),
+		settingsAuditSwitch(v, "abuse", "settings_as_line_abuse", switches.AbuseAlerts),
 	}, nil
 }
 

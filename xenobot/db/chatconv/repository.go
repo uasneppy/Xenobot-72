@@ -79,6 +79,9 @@ type Settings struct {
 	DaysEnabled bool `msgpack:"d"`
 	// DaysWriter is the provider the owner agreed would write the days; "" while none was agreed.
 	DaysWriter string `msgpack:"dw"`
+	// WebSearchEnabled is the owner's Web search switch. A value an older build cached has no field
+	// and decodes to off.
+	WebSearchEnabled bool `msgpack:"ws"`
 }
 
 // Defaults is the setting of a chat with no row: off, Anthropic, everyone.
@@ -144,6 +147,8 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		CaptionsEnabled: row.CaptionsEnabled,
 		DaysEnabled:     row.DaysEnabled,
 		DaysWriter:      row.DaysWriter,
+
+		WebSearchEnabled: row.WebSearchEnabled,
 	}, nil
 }
 
@@ -213,6 +218,13 @@ func SetCaptionsEnabled(ctx context.Context, chatID int64, on bool, by int64) er
 	row := defaultRow(chatID, by)
 	row.CaptionsEnabled = on
 	return upsert(ctx, row, "captions_enabled")
+}
+
+// SetWebSearchEnabled writes the Web search switch with one column-targeted upsert and drops the key.
+func SetWebSearchEnabled(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.WebSearchEnabled = on
+	return upsert(ctx, row, "web_search_enabled")
 }
 
 // SetDays writes the Daily memory switch and the provider the owner agreed to with one column-targeted

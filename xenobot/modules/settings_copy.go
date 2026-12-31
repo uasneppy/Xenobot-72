@@ -352,7 +352,7 @@ func settingsCopyVerifyTarget(ctx context.Context, b *gotgbot.Bot, presser gotgb
 	if targetID >= 0 || targetID == sourceID {
 		return nil, copyTargetUnavailable
 	}
-	member, err := lockdownLiveMember(b, targetID, presser.Id)
+	member, err := lockdownLivePresser(b, targetID, presser.Id)
 	if err != nil {
 		log.Warnf("[Settings] live check of user %d in copy target chat %d failed: %v", presser.Id, targetID, err)
 		if isTelegramClientError(err) {

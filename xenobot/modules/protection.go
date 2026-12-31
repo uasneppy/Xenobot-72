@@ -8,6 +8,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/adminguard"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
@@ -24,7 +25,7 @@ import (
 // What protects a group and what of it does not work. The Protection page, its line on Main and the
 // text after the bot was added all read it here, so they cannot disagree.
 
-// protectionState is what the seven parts of a group's protection are set to.
+// protectionState is what the eight parts of a group's protection are set to.
 type protectionState struct {
 	Captcha   *models.CaptchaSettings
 	Flood     *models.AntifloodSettings
@@ -32,6 +33,7 @@ type protectionState struct {
 	AI        aispam.Mode
 	Disguised bool
 	Log       *models.LogChannel // nil without a linked log channel
+	Guard     bool               // the admin guard, which only the owner turns on
 }
 
 // protectionRead is a variable so a test can fail it.
@@ -59,11 +61,15 @@ func readProtection(ctx context.Context, chatID int64) (s protectionState, err e
 		return s, err
 	}
 	s.Disguised = words.CatchDisguised
-	s.Log, err = logchannels.LoadContext(ctx, chatID)
+	if s.Log, err = logchannels.LoadContext(ctx, chatID); err != nil {
+		return s, err
+	}
+	guard, err := adminguard.GetFresh(ctx, chatID)
+	s.Guard = guard.Enabled
 	return s, err
 }
 
-// protectionParts are the seven parts in the page's order, each with the settings page that owns it.
+// protectionParts are the eight parts in the page's order, each with the settings page that owns it.
 var protectionParts = []struct {
 	NameKey, Page string
 	On            func(protectionState) bool
@@ -77,6 +83,7 @@ var protectionParts = []struct {
 	{"settings_prot_ai", settingsPageAISpam, func(s protectionState) bool { return s.AI == aispam.ModeOn }},
 	{"settings_prot_disguised", settingsPageBlacklist, func(s protectionState) bool { return s.Disguised }},
 	{"settings_page_log", settingsPageLog, func(s protectionState) bool { return s.Log != nil }},
+	{"settings_page_adminguard", settingsPageAdminGuard, func(s protectionState) bool { return s.Guard }},
 }
 
 // protectionCount returns how many of the parts are on.
@@ -129,6 +136,9 @@ func protectionWithoutRedis(ctx context.Context, chatID int64, s protectionState
 	}
 	if s.Newcomers.ReactionGuard {
 		names = append(names, "modlog_rule_reaction")
+	}
+	if s.Guard {
+		names = append(names, "settings_page_adminguard")
 	}
 	raid, err := raidSettingsLookup(ctx, chatID)
 	if err != nil {

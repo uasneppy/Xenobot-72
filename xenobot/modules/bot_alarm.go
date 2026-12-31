@@ -121,21 +121,29 @@ func sendBotAlarm(b *gotgbot.Bot, chatID int64, targets []botAlarmTarget, key st
 			view := logView{Tr: to.Tr, Loc: chatClockOf(chatID)}
 			text = botAlarmLogPost(view, text).html(view, to.LogChat, logNow())
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), raidPostTimeout)
-		_, err := b.SendMessageWithContext(ctx, to.ChatID, text, &gotgbot.SendMessageOpts{
-			ParseMode: formatting.HTML, LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
-		})
-		cancel()
-		if err == nil {
-			return true
-		}
-		log.Warnf("[BotAlarm] %s of chat %d was not delivered to its %s: %s", key, chatID, to.Name, forwardBlockErrClass(err))
-		var tgErr *gotgbot.TelegramError
-		if !errors.As(err, &tgErr) || tgErr.Code < 400 || tgErr.Code > 499 {
+		if botAlarmSendTo(b, chatID, to, key, text, nil) {
 			return true
 		}
 	}
 	return false
+}
+
+// botAlarmSendTo sends one copy of an alarm, with a keyboard when markup is not nil, and reports
+// that no other target is to be tried: it arrived, or the answer never came. Only a refusal by
+// Telegram says somebody else should be told.
+func botAlarmSendTo(b *gotgbot.Bot, chatID int64, to botAlarmTarget, key, text string, markup gotgbot.ReplyMarkup) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), raidPostTimeout)
+	defer cancel()
+	_, err := b.SendMessageWithContext(ctx, to.ChatID, text, &gotgbot.SendMessageOpts{
+		ParseMode: formatting.HTML, LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
+		ReplyMarkup: markup,
+	})
+	if err == nil {
+		return true
+	}
+	log.Warnf("[BotAlarm] %s of chat %d was not delivered to its %s: %s", key, chatID, to.Name, forwardBlockErrClass(err))
+	var tgErr *gotgbot.TelegramError
+	return !errors.As(err, &tgErr) || tgErr.Code < 400 || tgErr.Code > 499
 }
 
 func botAlarmKey(chatID int64, kind string) string {

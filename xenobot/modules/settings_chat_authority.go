@@ -21,6 +21,10 @@ const (
 	settingsActChatAuthority = "pt"
 	// settingsChatControlTrust is the directive trust choice (st only, v a or o).
 	settingsChatControlTrust = "tr"
+	// settingsChatControlSearch is the Web search toggle (tg only, v 0 or 1). Turning it on draws a card.
+	settingsChatControlSearch = "ws"
+	// settingsActChatSearchYes is that card's Yes (fields: e).
+	settingsActChatSearchYes = "qw"
 )
 
 // settingsChatAudienceCodes maps a button's v to the stored audience.
@@ -86,7 +90,14 @@ func settingsChatChoiceRow(k *settingsKeyboard, control string, stored int, code
 func renderSettingsChatAuthority(v settingsView, stored chatconv.Settings, notice string) settingsScreen {
 	body := []string{settingsText(v.Tr, "settings_chat_auth_intro"), ""}
 	body = append(body, settingsChatAuthorityLines(v.Tr, stored)...)
-	body = append(body, "", settingsText(v.Tr, "settings_chat_auth_hint"))
+	offered := chatSearchAvailable(v.GroupID, stored.Provider)
+	body = append(body, settingsText(v.Tr, "settings_chat_search_line",
+		i18n.TranslationParams{"state": settingsStateWord(v.Tr, stored.WebSearchEnabled)}))
+	if !offered {
+		body = append(body, "🚫 "+settingsText(v.Tr, "settings_chat_search_unavailable",
+			i18n.TranslationParams{"provider": chatProviderName(stored.Provider)}))
+	}
+	body = append(body, "", settingsText(v.Tr, "settings_chat_auth_hint"), "", settingsText(v.Tr, "settings_chat_search_notice"))
 
 	k := newSettingsKeyboard(v)
 	settingsChatChoiceRow(k, settingsChatControlAudience, stored.Audience, settingsChatAudienceCodes,
@@ -96,6 +107,14 @@ func renderSettingsChatAuthority(v settingsView, stored chatconv.Settings, notic
 	settingsChatChoiceRow(k, settingsChatControlTrust, stored.TrustLevel, settingsChatTrustCodes,
 		[2]string{"a", "settings_btn_chat_trust_admins"}, [2]string{"o", "settings_btn_chat_trust_owner"})
 
+	// A provider without the tool shows it as unavailable; a switch left on can still be turned off.
+	if offered || stored.WebSearchEnabled {
+		label := settingsText(v.Tr, "settings_btn_chat_search", i18n.TranslationParams{"state": settingsStateIcon(stored.WebSearchEnabled)})
+		k.row(settingsToggleButton(k, settingsPageChat, settingsChatControlSearch, label, stored.WebSearchEnabled)...)
+	} else if button, ok := k.button(settingsText(v.Tr, "settings_btn_chat_search_na"),
+		map[string]string{"a": settingsActToggle, "p": settingsPageChat, "t": settingsChatControlSearch, "v": "1"}); ok {
+		k.row(button)
+	}
 	if button, ok := k.button(settingsText(v.Tr, "settings_btn_chat_usage"), map[string]string{"a": settingsActChatUsage, "v": "7"}); ok {
 		k.row(button)
 	}
@@ -170,5 +189,82 @@ func settingsChatSetTrust(p *settingsPress, value string) *settingsScreen {
 	return settingsChatAuthorityStore(p, func(stored chatconv.Settings) bool { return stored.TrustLevel == level },
 		func(ctx context.Context) chatApplyResult {
 			return applyChatTrustLevel(ctx, p.group.Id, level, p.query.From.Id)
+		})
+}
+
+// chatSearchAvailable reports whether the group's stored provider can search the web on this server.
+func chatSearchAvailable(chatID int64, provider string) bool {
+	return chatSearchOffered(provider) && chatProviderConfigured(provider) && chatGroupAllowed(chatID)
+}
+
+// renderSettingsChatSearchCard draws the card of turning web search on: what it does, and [Yes | No].
+func renderSettingsChatSearchCard(v settingsView) settingsScreen {
+	k := newSettingsKeyboard(v)
+	settingsCardRowsTo(k, map[string]string{"a": settingsActChatSearchYes}, map[string]string{"a": settingsActChatAuthority})
+	body := []string{settingsText(v.Tr, "settings_chat_search_confirm"), "", settingsText(v.Tr, "settings_chat_search_notice")}
+	return k.screen(settingsCompose(v, "settings_page_chat_authority", body, "", false))
+}
+
+// settingsChatSearchRefused answers a press to turn web search on that the provider cannot serve, and
+// repairs the stale screen.
+func settingsChatSearchRefused(p *settingsPress, provider string) *settingsScreen {
+	p.answer(settingsText(p.tr, "settings_chat_search_unavailable", i18n.TranslationParams{"provider": chatProviderName(provider)}), true)
+	if screen := settingsChatAuthorityRedraw(p, ""); screen != nil {
+		p.edit(*screen)
+	}
+	return nil
+}
+
+// settingsChatSetSearch serves the toggle: 0 turns web search off at once; 1 draws the card, and writes
+// nothing.
+func settingsChatSetSearch(p *settingsPress, value string) *settingsScreen {
+	if value == "0" {
+		return settingsChatAuthorityStore(p, func(stored chatconv.Settings) bool { return !stored.WebSearchEnabled },
+			func(ctx context.Context) chatApplyResult {
+				return applyChatWebSearch(ctx, p.group.Id, false, p.query.From.Id)
+			})
+	}
+	if settingsChatGroupRefused(p) {
+		return nil
+	}
+	stored, err := settingsChatReadSettings(p.group.Id)
+	if err != nil {
+		p.cannotOpen()
+		return nil
+	}
+	if !chatSearchAvailable(p.group.Id, stored.Provider) {
+		return settingsChatSearchRefused(p, stored.Provider)
+	}
+	if stored.WebSearchEnabled {
+		return settingsChatAuthorityRedraw(p, "")
+	}
+	screen := renderSettingsChatSearchCard(p.view())
+	return &screen
+}
+
+// settingsChatSearchYes turns web search on after the card's expiry and the provider check again.
+func settingsChatSearchYes(p *settingsPress) *settingsScreen {
+	if settingsChatGroupRefused(p) {
+		return nil
+	}
+	expired, ok := settingsCardExpired(p.fields)
+	if !ok {
+		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
+		return nil
+	}
+	if expired {
+		return settingsChatAuthorityRedraw(p, settingsNoticeWarn(settingsText(p.tr, "settings_card_expired")))
+	}
+	stored, err := settingsChatReadSettings(p.group.Id)
+	if err != nil {
+		p.cannotOpen()
+		return nil
+	}
+	if !chatSearchAvailable(p.group.Id, stored.Provider) {
+		return settingsChatSearchRefused(p, stored.Provider)
+	}
+	return settingsChatAuthorityStore(p, func(stored chatconv.Settings) bool { return stored.WebSearchEnabled },
+		func(ctx context.Context) chatApplyResult {
+			return applyChatWebSearch(ctx, p.group.Id, true, p.query.From.Id)
 		})
 }

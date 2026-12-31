@@ -602,6 +602,10 @@ func staffGroupPrechecks(
 	if reason := staffIssuerSkipReason(issuer); reason != "" {
 		return early(reason, "")
 	}
+	// An admin paused in this group has no authority over it, from a Staff Group either.
+	if issuer.Status == gotgbot.ChatMemberStatusAdministrator && chat_status.IsPaused(link.GroupChatID, card.Issuer) {
+		return early(staffReasonSkipIssuerNotAdmin, "")
+	}
 
 	if card.Target == b.Id {
 		return early(staffReasonSkipTargetBot, "")
