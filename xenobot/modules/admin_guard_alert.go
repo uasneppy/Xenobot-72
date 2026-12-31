@@ -230,7 +230,7 @@ func guardPaused(ctx context.Context, b *gotgbot.Bot, chatID int64, ref string) 
 		return userID, false, err
 	}
 	for _, p := range pauses {
-		if p.UserID == userID || guardRef(b, chatID, p.UserID) == ref {
+		if p.UserID == userID || hmac.Equal([]byte(guardRef(b, chatID, p.UserID)), []byte(ref)) {
 			return p.UserID, true, nil
 		}
 	}

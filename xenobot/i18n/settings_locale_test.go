@@ -444,6 +444,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_ag_intro":           {220, 260},
 	"settings_ag_limits":          {230, 260},
 	"settings_ag_paused":          {50, 60},
+	"settings_ag_paused_count":    {70, 80},
 	"settings_ag_more":            {30, 30},
 	"settings_ag_unpaused":        {60, 70},
 	"settings_ag_already":         {50, 50},

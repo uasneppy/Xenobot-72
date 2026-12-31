@@ -136,15 +136,17 @@ func guardTally(b *gotgbot.Bot, chat *gotgbot.Chat, adminID, targetID int64) {
 			return
 		}
 	}
-	removed := guardRemoved(ctx, chat.Id, key)
+	removed := guardRemoved(chat.Id, key)
 	if chat.Title == "" {
 		chat.Title = chats.GetChatSettings(chat.Id).ChatName
 	}
 	alert := guardAlert{chat: chat, adminID: adminID, member: member, count: count, removed: removed}
 
 	if anonymous := adminID == lockdownGroupAnonymousBot; anonymous || guardLockdownOfOthers(chat.Id, adminID) {
-		won, err := client.SetNX(ctx, guardLockKey(chat.Id, adminID), "1", guardAlertOnlyEvery).Result()
-		if err == nil && won {
+		won, err := guardTakeLatch(client, chat.Id, adminID)
+		if err != nil {
+			log.Warnf("[AdminGuard] an alert of chat %d was not sent: %s", chat.Id, escalationErrClass(err))
+		} else if won {
 			alert.lockdown = !anonymous
 			alert.send(b)
 		}
@@ -163,6 +165,13 @@ func guardTally(b *gotgbot.Bot, chat *gotgbot.Chat, adminID, targetID int64) {
 	}
 }
 
+// guardTakeLatch takes the hour's latch of an alert about an admin who is not paused.
+func guardTakeLatch(client *redis.Client, chatID, adminID int64) (bool, error) {
+	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
+	defer cancel()
+	return client.SetNX(ctx, guardLockKey(chatID, adminID), "1", guardAlertOnlyEvery).Result()
+}
+
 // guardLockdownOfOthers reports an active lockdown that a trigger or somebody else than adminID
 // started, during which removing many people is cleaning up. A lockdown the admin started
 // themself changes nothing, so /lockdown is no way round the guard. An unreadable one counts as
@@ -173,7 +182,10 @@ func guardLockdownOfOthers(chatID, adminID int64) bool {
 }
 
 // guardRemoved are the people in an admin's window; a failed read lists nobody.
-func guardRemoved(ctx context.Context, chatID int64, key string) []int64 {
+func guardRemoved(chatID int64, key string) []int64 {
+	// Its own time: the live lookup before it may have taken longer than a Redis round trip may.
+	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
+	defer cancel()
 	members, err := raidRedis().ZRange(ctx, key, 0, -1).Result()
 	if err != nil {
 		log.Warnf("[AdminGuard] the removed people of chat %d could not be read: %s", chatID, escalationErrClass(err))

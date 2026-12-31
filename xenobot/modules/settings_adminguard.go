@@ -7,6 +7,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/adminguard"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
@@ -75,20 +76,23 @@ func settingsAGDraw(p *settingsPress, notice string) (settingsScreen, error) {
 	if err != nil {
 		return settingsScreen{}, err
 	}
+	v := p.view()
 	more := max(len(pauses)-settingsAGListed, 0)
 	listed := make([]settingsAGPause, 0, len(pauses)-more)
 	ids := make([]int64, 0, len(pauses)-more)
 	for _, pause := range pauses[:len(pauses)-more] {
 		ids = append(ids, pause.UserID)
 	}
-	known, err := user.FindUsersByIDs(ids)
-	if err != nil {
-		log.Warnf("[Settings] the paused admins of chat %d could not be named: %s", p.group.Id, escalationErrClass(err))
+	var known map[int64]models.User
+	if v.Owner { // nobody else is shown a name
+		if known, err = user.FindUsersByIDs(ids); err != nil {
+			log.Warnf("[Settings] the paused admins of chat %d could not be named: %s", p.group.Id, escalationErrClass(err))
+		}
 	}
 	for _, id := range ids {
 		listed = append(listed, settingsAGPause{UserID: id, Name: plainName(known[id].Name)})
 	}
-	return renderSettingsAdminGuard(p.view(), state.Enabled, listed, more, notice), nil
+	return renderSettingsAdminGuard(v, state.Enabled, listed, more, notice), nil
 }
 
 func settingsAGOpen(p *settingsPress, notice string) (settingsScreen, error) {
@@ -143,7 +147,7 @@ func settingsAGUnpause(p *settingsPress) *settingsScreen {
 
 // renderSettingsAdminGuard draws the page: what the guard does and what it cannot, the paused admins
 // with a button each; then the switch and Back to Protection. more is the count of pauses not listed.
-// It is pure.
+// Only the owner is shown who is paused; anybody else reads how many. It is pure.
 func renderSettingsAdminGuard(v settingsView, on bool, pauses []settingsAGPause, more int, notice string) settingsScreen {
 	numbers := i18n.TranslationParams{
 		"count": strconv.Itoa(guardRemovals), "minutes": strconv.Itoa(int(guardWindow.Minutes())),
@@ -158,6 +162,10 @@ func renderSettingsAdminGuard(v settingsView, on bool, pauses []settingsAGPause,
 	k := newSettingsKeyboard(v)
 	label := settingsText(v.Tr, "settings_btn_ag", i18n.TranslationParams{"state": settingsStateIcon(on)})
 	k.row(settingsToggleButton(k, settingsPageAdminGuard, settingsAGSwitchKey, label, on)...)
+	if count := len(pauses) + more; count > 0 && !v.Owner {
+		body = append(body, "", settingsText(v.Tr, "settings_ag_paused_count", i18n.TranslationParams{"n": strconv.Itoa(count)}))
+		pauses, more = nil, 0
+	}
 	if len(pauses) > 0 {
 		body = append(body, "", settingsText(v.Tr, "settings_ag_paused"))
 	}

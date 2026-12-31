@@ -2424,7 +2424,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestProtectionStartDeepLink`, `TestAddedToGroupLeadsToProtection`.
 - The Admin guard page (`settings_adminguard.go`, page `ag`, `OffMain`, `PrivateOnly`, hidden where Protection is) opens from
   the Protection page. The switch `s` and `au` (`r` the user, end one pause) are `settingsRightOwner`; writes go through
-  `applyAdminGuard` and `guardEndPause`. `TestSettingsAdminGuard*`, `TestAdminGuardEndToEnd`.
+  `applyAdminGuard` and `guardEndPause`. Only the live owner is shown who is paused; other admins read the count. `TestSettingsAdminGuard*`, `TestAdminGuardEndToEnd`.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53) opens
   from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
   is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
