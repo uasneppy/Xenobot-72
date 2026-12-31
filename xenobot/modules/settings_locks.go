@@ -13,7 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// The Locks page of the settings menu (page k, Phase 18) turns each of the 22 lock types of /lock on
+// The Locks page of the settings menu (page k, Phase 18) turns each of the 23 lock types of /lock on
 // or off over two pages. Every cell writes exactly one lock through applyLock, the function /lock and
 // /unlock use, and redraws the page the lock is on. The page reads the locks the way the watchers do,
 // with the error returned, and a lock with no row reads Unlocked, as the enforcement does. Every draw
@@ -260,8 +260,8 @@ type settingsLockRow struct {
 	Page int
 }
 
-// settingsLockRows lists the 22 locks in the order the page draws them: the 16 locks of lockMap
-// and the six restrictions of restrMap, 12 on page 1 and 10 on page 2.
+// settingsLockRows lists the 23 locks in the order the page draws them: the 17 locks of lockMap
+// and the six restrictions of restrMap, 12 on page 1 and 11 on page 2.
 var settingsLockRows = []settingsLockRow{
 	{Code: "sk", Kind: "sticker", NameKey: "settings_lock_sticker", Page: 1},
 	{Code: "gf", Kind: "gif", NameKey: "settings_lock_gif", Page: 1},
@@ -284,5 +284,6 @@ var settingsLockRows = []settingsLockRow{
 	{Code: "md", Kind: "media", NameKey: "settings_lock_media", Page: 2},
 	{Code: "ot", Kind: "other", NameKey: "settings_lock_other", Page: 2},
 	{Code: "pv", Kind: "previews", NameKey: "settings_lock_previews", Page: 2},
+	{Code: "xe", Kind: "programs", NameKey: "settings_lock_programs", Page: 2},
 	{Code: "al", Kind: "all", NameKey: "settings_lock_all", Page: 2},
 }

@@ -39,7 +39,7 @@ If you run several groups, one Staff Group of trusted admins can act on all of t
 | Area | In short |
 | --- | --- |
 | **Moderation** | Bans, mutes, kicks and warnings with silent and timed variants, an escalation ladder, saved reasons, appeals, and a moderation record (`/history`, `/why`) |
-| **Spam** | Antiflood, 22 lock types, blacklists of whole words that can also catch disguised ones, repeated-message and newcomer rules, and an AI spam filter with a practice mode |
+| **Spam** | Antiflood, 23 lock types, blacklists of whole words that can also catch disguised ones, repeated-message and newcomer rules, and an AI spam filter with a practice mode |
 | **Raids** | `/lockdown` on demand or automatically on a join surge, a message flood or a burst of spam, with an exact lift |
 | **Captcha** | Math, text in an image, or Cloudflare Turnstile in a Telegram Mini App |
 | **Several groups** | A Staff Group whose admins act in every linked group at once, federations, connections and a forward blocklist |

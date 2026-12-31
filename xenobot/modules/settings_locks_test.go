@@ -46,8 +46,8 @@ func TestSettingsLocksTableMatchesCommand(t *testing.T) {
 			t.Errorf("the table names %q, which /lock does not accept", kind)
 		}
 	}
-	if len(settingsLockRows) != 22 {
-		t.Errorf("table has %d rows, want 22", len(settingsLockRows))
+	if len(settingsLockRows) != 23 {
+		t.Errorf("table has %d rows, want 23", len(settingsLockRows))
 	}
 	if len(tableKinds) != len(commandKinds) {
 		t.Errorf("table lists %d kinds and the command %d: a kind is repeated", len(tableKinds), len(commandKinds))
@@ -80,7 +80,7 @@ func TestSettingsLocksTableMatchesCommand(t *testing.T) {
 		}
 	}
 
-	// 12 rows on page 1 then 10 on page 2, in the UI-SPEC's order, with "all" last.
+	// 12 rows on page 1 then 11 on page 2, in the UI-SPEC's order, with "all" last.
 	var page1, page2 []string
 	for i, row := range settingsLockRows {
 		switch row.Page {
@@ -96,7 +96,7 @@ func TestSettingsLocksTableMatchesCommand(t *testing.T) {
 	if want := []string{"sk", "gf", "ph", "vd", "vn", "vo", "au", "dc", "ct", "lc", "gm", "ur"}; !slices.Equal(page1, want) {
 		t.Errorf("page 1 = %v, want %v", page1, want)
 	}
-	if want := []string{"fw", "rt", "ac", "bt", "ms", "cm", "md", "ot", "pv", "al"}; !slices.Equal(page2, want) {
+	if want := []string{"fw", "rt", "ac", "bt", "ms", "cm", "md", "ot", "pv", "xe", "al"}; !slices.Equal(page2, want) {
 		t.Errorf("page 2 = %v, want %v", page2, want)
 	}
 	if len(page1) != settingsLockPageSize {
@@ -477,14 +477,14 @@ func TestSettingsLocksPager(t *testing.T) {
 				t.Errorf("%s has no page line: %q", name, text)
 			}
 		}
-		const page1, page2 = "[2 2 2 2 2 2 1 2]", "[2 2 2 2 2 1 2]"
+		const page1, page2 = "[2 2 2 2 2 2 1 2]", "[2 2 2 2 2 1 1 2]"
 
 		text, keyboard := turn("a", "op", "p", settingsPageLocks)
 		wantPage("open", text, keyboard, 1, page1)
 		text, keyboard = turn("a", settingsActLocksPage, "v", "2")
 		wantPage("v=2", text, keyboard, 2, page2)
-		if n := len(settingsLocksRowsOf(2)); n != 10 {
-			t.Errorf("page 2 holds %d locks, want 10", n)
+		if n := len(settingsLocksRowsOf(2)); n != 11 {
+			t.Errorf("page 2 holds %d locks, want 11", n)
 		}
 		text, keyboard = turn("a", settingsActLocksPage, "v", "1")
 		wantPage("v=1", text, keyboard, 1, page1)

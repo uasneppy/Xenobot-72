@@ -9,8 +9,8 @@ This page documents all available lock types in the Locks module. Locks allow ad
 
 ## Overview
 
-- **Total Lock Types**: 22
-- **Permission Locks**: 16 (specific content types)
+- **Total Lock Types**: 23
+- **Permission Locks**: 17 (specific content types)
 - **Restriction Locks**: 6 (broad categories)
 
 ## How Locks Work
@@ -55,6 +55,7 @@ Permission locks target specific types of content or actions. Use these for fine
 | `gif` | Blocks GIF/animation messages |
 | `location` | Blocks location/venue messages |
 | `photo` | Blocks photo messages |
+| `programs` | Blocks programs, installers and scripts sent as files (.exe, .apk, .msi, .bat and the like); archives stay |
 | `rtl` | Blocks messages with right-to-left text (Arabic, Hebrew and others), also in a caption, a poll or a checklist |
 | `sticker` | Blocks sticker messages |
 | `url` | Blocks messages with a link, also one behind a button, in a rich message or in a checklist |
@@ -74,6 +75,7 @@ These locks control specific types of media content:
 - **`gif`**: Blocks GIF/animation messages
 - **`sticker`**: Blocks sticker messages
 - **`videonote`**: Blocks video note messages (round videos)
+- **`programs`**: Blocks programs, installers and scripts sent as files (.exe, .apk, .msi, .bat and the like); archives stay
 
 ## Content Behavior Locks
 

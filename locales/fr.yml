@@ -1136,7 +1136,7 @@ locks_help_msg: "*Admin uniquement* :
 
   **Exemple :**
 
-  `/lock media` : cela verrouille tous les messages média dans le chat.\n\nPour modifier quoi que ce soit avec /lock, /unlock, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.\n\nLes liens vers des sites et chats de confiance peuvent passer : /settings → Exigences → Nouveaux venus → Liens de confiance."
+  `/lock media` : cela verrouille tous les messages média dans le chat.\n\nPour modifier quoi que ce soit avec /lock, /unlock, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.\n\nLe verrou programs supprime les applications, installateurs et scripts envoyés comme fichiers.\n\nLes liens vers des sites et chats de confiance peuvent passer : /settings → Exigences → Nouveaux venus → Liens de confiance."
 locks_locktypes_header: "Verrous :"
 locks_what_to_lock: Que voulez-vous verrouiller ? Vérifiez /locktypes pour les options disponibles.
 locks_invalid_lock_type: "<code>%s</code> n'est pas un type de verrou correct, vérifiez /locktypes."
@@ -3816,6 +3816,7 @@ settings_lock_contact: "Contact"
 settings_lock_location: "Position"
 settings_lock_game: "Jeu"
 settings_lock_url: "Liens"
+settings_lock_programs: "Programmes"
 settings_lock_forward: "Transferts"
 settings_lock_rtl: "Texte RTL"
 settings_lock_anonchannel: "Posts de canal"

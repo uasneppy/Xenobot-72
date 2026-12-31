@@ -490,6 +490,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_lock_location":    {18, 18},
 	"settings_lock_game":        {18, 18},
 	"settings_lock_url":         {18, 18},
+	"settings_lock_programs": {14, 18},
 	"settings_lock_forward":     {18, 18},
 	"settings_lock_rtl":         {18, 18},
 	"settings_lock_anonchannel": {18, 18},

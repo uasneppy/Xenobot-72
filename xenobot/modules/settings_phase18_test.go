@@ -221,8 +221,8 @@ func TestSettingsPhase18Codes(t *testing.T) {
 				t.Errorf("the Locks page has no control for %q", row.Code)
 			}
 		}
-		if len(pg.Controls) != len(settingsLockRows) || len(settingsLockRows) != 22 {
-			t.Errorf("Locks has %d controls for %d rows, want 22 of each", len(pg.Controls), len(settingsLockRows))
+		if len(pg.Controls) != len(settingsLockRows) || len(settingsLockRows) != 23 {
+			t.Errorf("Locks has %d controls for %d rows, want 23 of each", len(pg.Controls), len(settingsLockRows))
 		}
 	})
 

@@ -565,7 +565,7 @@ locks_help_msg: "*Apenas Admin*:
 
   **Exemplo:**
 
-  `/lock media`: isso bloqueia todas as mensagens de mídia no chat.\n\nPara alterar algo com /lock, /unlock, é preciso ser o dono do grupo ou um admin que possa restringir membros.\n\nLinks para sites e chats confiáveis ainda podem passar: /settings → Requisitos → Recém-chegados → Links confiáveis."
+  `/lock media`: isso bloqueia todas as mensagens de mídia no chat.\n\nPara alterar algo com /lock, /unlock, é preciso ser o dono do grupo ou um admin que possa restringir membros.\n\nA trava programs apaga aplicativos, instaladores e scripts enviados como arquivos.\n\nLinks para sites e chats confiáveis ainda podem passar: /settings → Requisitos → Recém-chegados → Links confiáveis."
 misc_help_msg:
   "× /info: Obtenha suas informações de usuário, que podem ser usadas como resposta ou passando
   um ID de Usuário ou Nome de Usuário.
@@ -3833,6 +3833,7 @@ settings_lock_contact: "Contato"
 settings_lock_location: "Localização"
 settings_lock_game: "Jogo"
 settings_lock_url: "Links"
+settings_lock_programs: "Programas"
 settings_lock_forward: "Encaminhadas"
 settings_lock_rtl: "Texto RTL"
 settings_lock_anonchannel: "Posts do canal"

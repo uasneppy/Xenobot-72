@@ -578,7 +578,7 @@ locks_help_msg: "*Solo administrador*:
 
   **Ejemplo:**
 
-  `/lock media`: esto bloquea todos los mensajes de medios en el chat.\n\nPara cambiar algo con /lock, /unlock, debes ser el propietario del grupo o un admin que pueda restringir miembros.\n\nLos enlaces a sitios y chats de confianza pueden pasar: /settings → Requisitos → Recién llegados → Enlaces fiables."
+  `/lock media`: esto bloquea todos los mensajes de medios en el chat.\n\nPara cambiar algo con /lock, /unlock, debes ser el propietario del grupo o un admin que pueda restringir miembros.\n\nEl bloqueo programs borra las aplicaciones, instaladores y scripts enviados como archivos.\n\nLos enlaces a sitios y chats de confianza pueden pasar: /settings → Requisitos → Recién llegados → Enlaces fiables."
 misc_help_msg:
   "× /info: Obtén tu información de usuario, que se puede usar como respuesta o pasando
   un ID de Usuario o Nombre de usuario.
@@ -3847,6 +3847,7 @@ settings_lock_contact: "Contacto"
 settings_lock_location: "Ubicación"
 settings_lock_game: "Juego"
 settings_lock_url: "Enlaces"
+settings_lock_programs: "Programas"
 settings_lock_forward: "Reenvíos"
 settings_lock_rtl: "Texto RTL"
 settings_lock_anonchannel: "Mensajes de canal"

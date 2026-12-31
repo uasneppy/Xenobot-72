@@ -584,7 +584,7 @@ locks_help_msg: "*Admin saja*:
 
   **Contoh:**
 
-  `/lock media`: ini mengunci semua pesan media di obrolan.\n\nUntuk mengubah sesuatu dengan /lock, /unlock, Anda harus pemilik grup atau admin yang boleh membatasi anggota.\n\nTautan ke situs dan chat tepercaya tetap bisa lolos: /settings → Persyaratan → Anggota baru → Tautan tepercaya."
+  `/lock media`: ini mengunci semua pesan media di obrolan.\n\nUntuk mengubah sesuatu dengan /lock, /unlock, Anda harus pemilik grup atau admin yang boleh membatasi anggota.\n\nKunci programs menghapus aplikasi, installer, dan skrip yang dikirim sebagai file.\n\nTautan ke situs dan chat tepercaya tetap bisa lolos: /settings → Persyaratan → Anggota baru → Tautan tepercaya."
 misc_help_msg: |
   "× /info: Dapatkan info pengguna Anda, yang dapat digunakan sebagai balasan atau dengan melewatkan
   ID Pengguna atau Nama Pengguna.
@@ -3874,6 +3874,7 @@ settings_lock_contact: "Kontak"
 settings_lock_location: "Lokasi"
 settings_lock_game: "Gim"
 settings_lock_url: "Tautan"
+settings_lock_programs: "Program"
 settings_lock_forward: "Teruskan"
 settings_lock_rtl: "Teks RTL"
 settings_lock_anonchannel: "Kiriman kanal"

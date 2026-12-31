@@ -298,10 +298,11 @@ type moderationRich struct {
 	link, media bool
 	links       []string
 	// written are the links found in the blocks' text; unread is a link with no target.
-	written []string
-	unread  bool
-	names   []string
-	users   []gotgbot.User
+	written   []string
+	unread    bool
+	names     []string
+	users     []gotgbot.User
+	documents []gotgbot.Document
 }
 
 // moderationRichOf walks a rich message in its wire form, where every block and every piece of text
@@ -353,6 +354,11 @@ func moderationRichOf(msg *gotgbot.Message) (found moderationRich) {
 				}
 			case "photo", "video", "animation", "audio", "voice_note", "document":
 				found.media = true
+				if file, ok := v["document"].(map[string]any); ok {
+					name, _ := file["file_name"].(string)
+					mimeType, _ := file["mime_type"].(string)
+					found.documents = append(found.documents, gotgbot.Document{FileName: name, MimeType: mimeType})
+				}
 			}
 			// In the order of the names, so one message always gives one list.
 			for _, name := range slices.Sorted(maps.Keys(v)) {

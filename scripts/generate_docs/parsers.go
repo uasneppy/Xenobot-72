@@ -457,6 +457,7 @@ func getLockDescription(lockName, category string) string {
 		"photo":       "Blocks photo messages",
 		"gif":         "Blocks GIF/animation messages",
 		"url":         "Blocks messages with a link, also one behind a button, in a rich message or in a checklist",
+		"programs":    "Blocks programs, installers and scripts sent as files (.exe, .apk, .msi, .bat and the like); archives stay",
 		"bots":        "Prevents non-admins from adding bots to the group",
 		"forward":     "Blocks forwarded messages and shared stories",
 		"game":        "Blocks game messages",
