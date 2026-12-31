@@ -83,13 +83,14 @@ For an automatic lockdown of a group with neither, the alert goes to the group i
 
 ## Member requirements
 
-Eight rules, each with its own punishment: off, warn, kick, ban or mute. Every rule starts off, and they are set only in `/settings`, because there is no command for them. Supergroups only.
+Nine rules, each with its own punishment: off, warn, kick, ban or mute. Every rule starts off, and they are set only in `/settings`, because there is no command for them. Supergroups only.
 
 - No last name. No username.
 - Russian letters (the letters `ы ъ э ё`), Arabic letters or Chinese characters in the first or last name. The name rules go by the first and last name, never the username.
 - No profile photo that I can see.
 - Not subscribed to the group's linked channel. This works only in a group linked to a channel, and only while I am an admin of that channel.
 - A spam-like name, judged by AI. I send only the first name, last name and username to the configured AI provider (Anthropic or Featherless AI), never messages. New members are checked, and those who were here before only after they change their name. The rule is off when `ENABLE_AISPAM` is false or no moderation provider is configured.
+- A name or username that copies an administrator's, look-alike letters and an added “admin” or “support” included. A short one-word name such as Alex does not count, and anonymous admins are not compared.
 
 Members are checked at their next message and, with Check on join, right after the captcha. Delete messages removes every message of a member who breaks a rule. A muted member gets an "I fixed it" button that frees only that member, and only from a mute the requirements placed. A check that cannot be answered punishes nobody. The log channel gets a post when a member is let back with "I fixed it" and when punishments are paused.
 

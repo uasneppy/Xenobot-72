@@ -295,7 +295,7 @@ func TestMemberReqUsernameRule(t *testing.T) {
 }
 
 func TestMemberReqRuleTable(t *testing.T) {
-	wantCodes := []string{"ln", "un", "ru", "ar", "zh", "ph", "ch", "ai"}
+	wantCodes := []string{"ln", "un", "ru", "ar", "zh", "ph", "ch", "ai", "ad"}
 	if len(memberReqRules) != len(wantCodes) {
 		t.Fatalf("%d rules, want %d", len(memberReqRules), len(wantCodes))
 	}
@@ -333,7 +333,7 @@ func TestMemberReqRuleTable(t *testing.T) {
 			t.Errorf("rule %q has Broken %v and Lookup %v, want exactly one of them", rule.Code, rule.Broken != nil, rule.Lookup != nil)
 		}
 		if wantLookup := i >= 5; (rule.Lookup != nil) != wantLookup {
-			t.Errorf("rule %q Lookup set = %v, want %v (only photo, channel and AI look up)", rule.Code, rule.Lookup != nil, wantLookup)
+			t.Errorf("rule %q Lookup set = %v, want %v (only photo, channel, AI and admin look up)", rule.Code, rule.Lookup != nil, wantLookup)
 		}
 
 		found, ok := memberReqRuleByCode(rule.Code)
@@ -346,10 +346,13 @@ func TestMemberReqRuleTable(t *testing.T) {
 		t.Errorf("the lookup rules have bits %d and %d, want 32 and 64", memberReqRules[5].Bit, memberReqRules[6].Bit)
 	}
 	if memberReqRules[7].Bit != 128 {
-		t.Errorf("the AI rule has bit %d, want 128 (the next free bit is 256)", memberReqRules[7].Bit)
+		t.Errorf("the AI rule has bit %d, want 128", memberReqRules[7].Bit)
 	}
-	if memberReqRules[0].HintKey == "" || memberReqRules[5].HintKey == "" || memberReqRules[7].HintKey == "" {
-		t.Error("the last-name, photo and AI rules must carry a hint key")
+	if memberReqRules[8].Bit != 256 || memberReqRules[8].RemedyKey == "" || !memberReqRules[8].NamesBound {
+		t.Errorf("the administrator name rule = %+v, want bit 256 (the next free bit is 512), a remedy and NamesBound", memberReqRules[8])
+	}
+	if memberReqRules[0].HintKey == "" || memberReqRules[5].HintKey == "" || memberReqRules[7].HintKey == "" || memberReqRules[8].HintKey == "" {
+		t.Error("the last-name, photo, AI and administrator name rules must carry a hint key")
 	}
 	for _, code := range []string{"xx", "", "LN", "last_name"} {
 		if _, ok := memberReqRuleByCode(code); ok {
@@ -475,20 +478,21 @@ func TestMemberReqLookupBroken(t *testing.T) {
 	})
 }
 
-// requirementsOf builds settings with one action per rule, in rule order: up to eight actions
-// (last name, username, Russian, Arabic, Chinese, photo, channel, AI); a missing trailing one is 0.
+// requirementsOf builds settings with one action per rule, in rule order: up to nine actions
+// (last name, username, Russian, Arabic, Chinese, photo, channel, AI, admin name); a missing trailing one is 0.
 func requirementsOf(actions ...int) *models.ChatRequirements {
-	var all [8]int
+	var all [9]int
 	copy(all[:], actions)
 	return &models.ChatRequirements{
-		LastNameAction: all[0],
-		UsernameAction: all[1],
-		RussianAction:  all[2],
-		ArabicAction:   all[3],
-		ChineseAction:  all[4],
-		PhotoAction:    all[5],
-		ChannelAction:  all[6],
-		AIAction:       all[7],
+		LastNameAction:  all[0],
+		UsernameAction:  all[1],
+		RussianAction:   all[2],
+		ArabicAction:    all[3],
+		ChineseAction:   all[4],
+		PhotoAction:     all[5],
+		ChannelAction:   all[6],
+		AIAction:        all[7],
+		AdminNameAction: all[8],
 	}
 }
 
@@ -665,11 +669,11 @@ func TestMemberReqPassValue(t *testing.T) {
 	base := requirementsOf(1, 2, 3, 4, 0, 1, 2, 3)
 	names := memberReqNames{First: "Олена", Last: "Пчілка", Username: "olena"}
 
-	got := memberReqPassValue(base, names)
+	got := memberReqPassValue(base, names, "")
 	if !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(got) {
 		t.Fatalf("pass value %q is not 16 lowercase hex characters", got)
 	}
-	if again := memberReqPassValue(requirementsOf(1, 2, 3, 4, 0, 1, 2, 3), names); again != got {
+	if again := memberReqPassValue(requirementsOf(1, 2, 3, 4, 0, 1, 2, 3), names, ""); again != got {
 		t.Errorf("same settings and names gave %q then %q", got, again)
 	}
 
@@ -677,7 +681,7 @@ func TestMemberReqPassValue(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		actions := []int{1, 2, 3, 4, 0, 1, 2, 3}
 		actions[i] = (actions[i] + 1) % 5
-		if memberReqPassValue(requirementsOf(actions...), names) == got {
+		if memberReqPassValue(requirementsOf(actions...), names, "") == got {
 			t.Errorf("changing the action of rule %d did not change the pass value", i)
 		}
 	}
@@ -691,26 +695,26 @@ func TestMemberReqPassValue(t *testing.T) {
 	}
 	seen := map[string]string{got: "base"}
 	for label, variant := range variants {
-		value := memberReqPassValue(base, variant)
+		value := memberReqPassValue(base, variant, "")
 		if other, dup := seen[value]; dup {
 			t.Errorf("%s gave the pass value of %s", label, other)
 		}
 		seen[value] = label
 	}
-	if memberReqPassValue(base, memberReqNames{First: "A"}) == memberReqPassValue(base, memberReqNames{First: "A", Username: " "}) {
+	if memberReqPassValue(base, memberReqNames{First: "A"}, "") == memberReqPassValue(base, memberReqNames{First: "A", Username: " "}, "") {
 		t.Error("an empty username and a username of one space gave the same value")
 	}
 
 	// A name cannot slide into its neighbour.
-	if memberReqPassValue(base, memberReqNames{First: "a", Last: "bc"}) == memberReqPassValue(base, memberReqNames{First: "ab", Last: "c"}) {
+	if memberReqPassValue(base, memberReqNames{First: "a", Last: "bc"}, "") == memberReqPassValue(base, memberReqNames{First: "ab", Last: "c"}, "") {
 		t.Error("moving a character from the last name to the first name kept the value")
 	}
-	if memberReqPassValue(base, memberReqNames{First: "a", Last: "", Username: "b"}) == memberReqPassValue(base, memberReqNames{First: "a", Last: "b", Username: ""}) {
+	if memberReqPassValue(base, memberReqNames{First: "a", Last: "", Username: "b"}, "") == memberReqPassValue(base, memberReqNames{First: "a", Last: "b", Username: ""}, "") {
 		t.Error("moving a name from the username to the last name kept the value")
 	}
 
 	// No settings reads as every rule off.
-	if memberReqPassValue(nil, names) != memberReqPassValue(requirementsOf(0, 0, 0, 0, 0, 0, 0), names) {
+	if memberReqPassValue(nil, names, "") != memberReqPassValue(requirementsOf(0, 0, 0, 0, 0, 0, 0), names, "") {
 		t.Error("nil settings must fingerprint like every rule off")
 	}
 }

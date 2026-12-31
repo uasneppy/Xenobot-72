@@ -85,13 +85,14 @@ func TestMemberReqScreensFitEveryLocale(t *testing.T) {
 			if strings.Contains(text, strconv.FormatInt(-memberReqScreenChannelID, 10)) {
 				t.Errorf("%s %s: the notice names the linked channel: %q", code, sc.name, text)
 			}
-			// The remedy tails end the warn, kick and mute notices, and no other (all eight rules
-			// are broken here): the AI remedy last, with the photo remedy directly before it (M20).
+			// The remedy tails end the warn, kick and mute notices, and no other (all nine rules
+			// are broken here): the photo, AI and administrator name remedies in rule order (M20).
 			photoRemedy, aiRemedy := memberReqText(tr, "mreq_remedy_photo"), memberReqText(tr, "mreq_remedy_ai")
+			adminRemedy := memberReqText(tr, "mreq_remedy_admin")
 			wantRemedy := sc.action == models.RequirementActionKick || sc.action == models.RequirementActionMute ||
 				(sc.action == models.RequirementActionWarn && sc.name == "warn")
-			if got := strings.HasSuffix(text, " "+photoRemedy+" "+aiRemedy); got != wantRemedy {
-				t.Errorf("%s %s: ends with the photo remedy then the AI remedy = %t, want %t", code, sc.name, got, wantRemedy)
+			if got := strings.HasSuffix(text, " "+photoRemedy+" "+aiRemedy+" "+adminRemedy); got != wantRemedy {
+				t.Errorf("%s %s: ends with the photo, AI and administrator name remedies = %t, want %t", code, sc.name, got, wantRemedy)
 			}
 			if got := strings.Contains(text, aiRemedy) || strings.Contains(text, photoRemedy); got != wantRemedy {
 				t.Errorf("%s %s: carries a remedy = %t, want %t", code, sc.name, got, wantRemedy)

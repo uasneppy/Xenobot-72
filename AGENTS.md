@@ -620,6 +620,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   approvals read that failed, an administrator and an unknown admin status are all exempt, so a read that fails keeps the
   message); then the offer of an entry with `SentAt` the message's own date and the stored delay. There is no captcha lookup
   in it, because group `-10` ends a pending member's update before this group runs (while the captcha is enabled).
+- The ninth requirement rule `admin` (code `ad`, bit 256, `admin_name_action`, `memberreq_adminname.go`, the pure test in
+  `xenobot/utils/imitation`) compares a member with the cached admin list, without bots, anonymous or deleted admins and the
+  member. A list not cached, empty or negative is unknown: the watcher makes no Telegram call, hands an uncached list to one
+  job (which loads it through `memberDeletionWarmAdminList`), and for a negative or empty one does nothing, the clean path
+  included. The pass value holds a hash of the administrators' names. Notices never say which admin was copied.
+  Page `m` now has a five-row rule grid, eight rows in all (the private budget).
 - The `MemberRequirements` module (priority 241, `memberreq.go`, `memberreq_watch.go`) registers one message watcher at
   group `-2` (`memberReqWatchGroup`), through `handlers.NewMessage` with a supergroup-only filter and no `SetAllow*`
   (new messages only: no edits, channel posts or bot senders), the only message handler of that group. The member
@@ -1453,7 +1459,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   not broken and not unknown. The AI row never bypasses the cache for a press: a bypass would turn the button into a re-roll of
   a model whose sampling cannot be fixed, and one lucky pass would overwrite a cached breach for every group for 24 hours. A rule
   still broken is the definite answer and beats an unknown lookup: one to four broken rules are `mreq_fixed_still_broken` naming
-  exactly them, and five or more (up to eight) are `mreq_fixed_still_broken_many` with the count of broken rules whose
+  exactly them, and five or more (up to nine) are `mreq_fixed_still_broken_many` with the count of broken rules whose
   punishment is not Off (`memberReqStillBrokenText`); with nothing broken, an unknown lookup is `mreq_fixed_check_failed` and changes nothing,
   like an unreadable setting. A channel lookup for the member that cannot be answered is classified by one paced
   `getChatMember(channel, bot)`: a definite non-administrator status or a 400 or 403 makes the channel rule inert (not broken,
@@ -1690,19 +1696,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   in table order (icon from `memberReqActionIcon` plus the option word), the Check on join and Delete messages lines, the
   cannot-work block (below) and the six hints (`settings_mreq_hint_lookup` follows the blank-name hint); a failed read is
   the cannot-open edit. The keyboard is the rule grid, the switch row, the row to the Newcomers page (not in a Staff
-  Group) and the navigation row, seven rows in a private and in a group menu (the rule grid's four rows of widths 2, 2,
-  2, 2, the switch row, the Newcomers row and the navigation row, `TestSettingsMreqRowBudget`) and no Open in private row. The rule grid
-  is one cell per rule of `memberReqRules` in rule order, eight cells (`ln un ru ar zh ph ch ai`), two per row (four full
-  rows, no odd last cell), each the rule's
+  Group) and the navigation row, eight rows in a private and in a group menu (the rule grid's five rows of widths 2, 2,
+  2, 2, 1, the switch row, the Newcomers row and the navigation row, `TestSettingsMreqRowBudget`) and no Open in private row. The rule grid
+  is one cell per rule of `memberReqRules` in rule order, nine cells (`ln un ru ar zh ph ch ai ad`), two per row (four full
+  rows and a last cell alone), each the rule's
   punishment icon (`memberReqActionIcon`) and short name (the `CellKey` of the table); a cell presses `a=mo&t=<code>`
-  (`ln un ru ar zh ph ch ai`; the new codes are two letters like the old ones, so no callback grows: settings buttons stay at
+  (`ln un ru ar zh ph ch ai ad`; the new codes are two letters like the old ones, so no callback grows: settings buttons stay at
   most 53 bytes), the page action `mo` (exactly `t`, a rule code, right `settingsRightAdmin`), which opens the rule
   screen (`renderSettingsMreqRuleScreen`, pure): the rule's name, what breaks it, the rule's own hint right after it when its
   table row has a `HintKey` (the blank last name hint on the last-name rule, `settings_mreq_hint_photo` on the photo rule,
   which recommends Warn or Mute and hides no punishment; no renderer branches on a rule's identity for it), the status slot
   (below), `Punishment: icon word`, the two hints and the choice rows `[Off | Warn]` and
   `[Kick | Ban | Mute]` with `✅ ` on the stored value, then Back to the page (`a=op&p=m`, the one Back that does not
-  open Main) and Close. The rule controls `ln un ru ar zh ph ch ai` accept `st` only (`Actions: []string{"st"}`, so a `tg` on one
+  open Main) and Close. The rule controls `ln un ru ar zh ph ch ai ad` accept `st` only (`Actions: []string{"st"}`, so a `tg` on one
   is an invalid request in step 1) with `v` exactly one digit 0..4 and right `settingsRightRestrict`. Off and Warn are
   written at once through `applyMemberReqAction(ctx, chatID, rule, action)` (in `memberreq_settings.go`: the rule and the
   value 0..4 are checked before any write, then the `memberReqWrites.Action` column-targeted write, a Go 0 written, the
@@ -4107,9 +4113,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `claimRecentJoinProcessing`, so it holds across replicas and with no Redis. The switch is written by
   `applyWelcomeOnce` (`greetingWrites.WelcomeOnce`), the one write path of the Welcome page's Greet once switch (control
   `o`, no command).
-- `chat_requirements` (migration 20261106120000) is the member requirements setting, one row per chat: eight `SMALLINT`
+- `chat_requirements` (migration 20261106120000) is the member requirements setting, one row per chat: nine `SMALLINT`
   action columns (`last_name_action`, `username_action`, `russian_action`, `arabic_action`, `chinese_action`, `photo_action`,
-  `channel_action`, `ai_action`, 0 off, 1 warn, 2 kick, 3 ban, 4 mute, each under its own named CHECK
+  `channel_action`, `ai_action`, `admin_name_action`, 0 off, 1 warn, 2 kick, 3 ban, 4 mute, each under its own named CHECK
   `chk_chat_requirements_<rule>` for 0..4, the last three `chk_chat_requirements_photo`, `chk_chat_requirements_channel` and
   `chk_chat_requirements_ai`) and the `check_on_join`
   and `delete_messages` switches. Migration 20261108120000 added `photo_action` and `channel_action` (the profile photo rule
@@ -4130,7 +4136,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   every supergroup message and a rule switched off must stop punishing on every replica at the next message, not after
   `CACHE_LOCAL_TTL` (D-20). It is never part of backup, export, import or reset.
 - `xenobot:memberreq:pass:<chat>:<user>` is the member requirements watcher's clean verdict (`memberreq_watch.go`): positive
-  only, a 16 hex fingerprint (`memberReqPassValue`, a SHA-256 of the rule actions (every rule of `memberreq.Rules`, eight since migration 20261109120000, which changed every member's fingerprint once more: one more harmless pass-cache miss) and the three names, so no name is in
+  only, a 16 hex fingerprint (`memberReqPassValue`, a SHA-256 of the rule actions (every rule of `memberreq.Rules`, nine since migration 20270102150000, which changed every member's fingerprint once more: one more harmless pass-cache miss) the three names and the hash of the administrators' names, so no name is in
   the key or the value and a rename or any settings change is a miss), `SET EX` 30 minutes (`memberReqPassTTL`), written only
   after a clean verdict and a successful clean predicate (`ClearHoldOnClean`) for a message not older than 2 minutes
   (`memberReqPassMaxAge`, so a backlog message cannot hide a later hold from the predicate). It saves the clean `DELETE`, not
@@ -5501,16 +5507,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   what a bot that is not a channel's administrator is answered, and whether `getChat` of a group reaches a plain-member bot
   with `linked_chat_id`); they are open live checks, and the
   code is safe under every outcome (an unknown never punishes, D-22 makes a status answer to a non-administrator bot inert).
-- Member requirements, the rule table (`memberreq_rules.go`): `memberReqRules` has eight rows in the order of
-  `memberreq.Rules` (`ln un ru ar zh ph ch ai`, bits 1 to 128; the next free bit is 256). The five name rows have a pure `Broken`
-  test and no `Lookup`; the photo, channel and AI rows have a `Lookup` function (`memberReqPhotoRule`, `memberReqChannelRule`,
-  `memberReqAIRule`) and no `Broken`, so the lookup rules are three and `memberReqLookupMode` gains `Names` (the live record's
-  names, read only by the AI row), and exactly one of the two is set on every row (`TestMemberReqRuleTable`). `memberReqBroken` judges the name
+- Member requirements, the rule table (`memberreq_rules.go`): `memberReqRules` has nine rows in the order of
+  `memberreq.Rules` (`ln un ru ar zh ph ch ai ad`, bits 1 to 256; the next free bit is 512). The five name rows have a pure `Broken`
+  test and no `Lookup`; the photo, channel, AI and admin rows have a `Lookup` function (`memberReqPhotoRule`, `memberReqChannelRule`,
+  `memberReqAIRule`, `memberReqAdminNameRule`) and no `Broken`, so the lookup rules are four and `memberReqLookupMode` gains `Names` (the live record's
+  names, read by the AI and admin rows), and exactly one of the two is set on every row (`TestMemberReqRuleTable`). `memberReqBroken` judges the name
   rules only: it skips a row with no `Broken`, so it never reports a lookup bit and a nil function is never called.
-  `memberReqLookupBroken` folds the lookup verdicts into the same mask in table order (photo, channel, then the AI rule): it skips a row
+  `memberReqLookupBroken` folds the lookup verdicts into the same mask in table order (photo, channel, AI, then admin): it skips a row
   with no `Lookup` and a row whose action is Off, a `memberReqBreach` sets the row's bit, a `memberReqUnknown` sets only the
   returned unknown flag, and `memberReqPass` and `memberReqInert` add nothing, so a lookup row can add a bit only through an
-  explicit breach; its one production caller is `memberReqFixedJudge` ("I fixed it", with `Fresh` and `Classify`), and the executor's `memberReqLiveViolation` (the executor bullet below) calls the same fold through `memberReqLookupMasks`, which also returns the unknown mask. `memberReqPassValue` fingerprints the eight rule actions. A row's `HintKey` is the hint its settings screen
+  explicit breach; its one production caller is `memberReqFixedJudge` ("I fixed it", with `Fresh` and `Classify`), and the executor's `memberReqLiveViolation` (the executor bullet below) calls the same fold through `memberReqLookupMasks`, which also returns the unknown mask. `memberReqPassValue` fingerprints the nine rule actions. A row's `HintKey` is the hint its settings screen
   shows after the description.
 - Member requirements, the AI spam-name rule (`memberreq_ai.go`): the eighth rule (`ai`, bit 128). It is judged only when
   `memberReqAIConfigured()` holds: `ENABLE_AISPAM` on and a moderation AI provider configured (Anthropic, or Featherless with `FEATHERLESS_MODEL`), never Redis and never the raid `ai_enabled`

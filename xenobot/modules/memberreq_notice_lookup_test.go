@@ -95,7 +95,7 @@ func TestMemberReqNoticePhotoRemedy(t *testing.T) {
 			}
 			last = at
 		}
-		if !strings.HasSuffix(text, remedy+" "+staffMarker("mreq_remedy_ai")) {
+		if !strings.HasSuffix(text, remedy+" "+staffMarker("mreq_remedy_ai")+" "+staffMarker("mreq_remedy_admin")) {
 			t.Errorf("mute notice for all rules %q does not end with the photo remedy directly before the AI remedy", text)
 		}
 	})

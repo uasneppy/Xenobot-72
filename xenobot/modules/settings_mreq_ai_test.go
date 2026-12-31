@@ -69,7 +69,7 @@ func TestSettingsMreqAIStatus(t *testing.T) {
 				} else {
 					env = newSettingsMreqHereEnv(t)
 				}
-				env.seed([8]int{7: c.stored}, false, false)
+				env.seed([9]int{7: c.stored}, false, false)
 				msgID := env.openMenuOf(private)
 				aiLine, basicText := settingsMreqAILine(), "🚫 "+staffMarker("settings_mreq_here_basic")
 
@@ -95,8 +95,8 @@ func TestSettingsMreqAIStatus(t *testing.T) {
 				if !wantAI && !wantBasic && strings.Contains(text, "🚫") {
 					t.Errorf("the page %q shows a cannot-work line with nothing to say", text)
 				}
-				if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 2, 1, 2}) {
-					t.Errorf("the page rows = %v, want the seven rows", got)
+				if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 1, 2, 1, 2}) {
+					t.Errorf("the page rows = %v, want the eight rows", got)
 				}
 				if got := mreqChatCalls(env.memberReqEnv, env.chat.Id) - chats; got != btoi(private) {
 					t.Errorf("the page made %d getChat requests, want %d (the pipeline's own)", got, btoi(private))
@@ -158,7 +158,7 @@ func TestSettingsMreqAIStatus(t *testing.T) {
 	t.Run("the status is the same with Redis down and with the switch off instead of the key", func(t *testing.T) {
 		withAINotConfigured(t, mreqAISwitchOff)
 		env := newSettingsMreqHereEnv(t)
-		env.seed([8]int{7: models.RequirementActionMute}, false, false)
+		env.seed([9]int{7: models.RequirementActionMute}, false, false)
 		mreqSwap(t, &memberReqRedisClient, func() *redis.Client { return nil })
 		msgID := env.openMenuOf(false)
 		text, _ := env.press(false, msgID, "a", "op", "p", settingsPageMreq)
@@ -218,7 +218,7 @@ func newSettingsMreqAIGateEnv(t *testing.T, private, basic bool) *settingsMreqAI
 	if basic {
 		env = settingsMreqBasicEnv(t, private)
 	}
-	env.seed([8]int{}, false, false)
+	env.seed([9]int{}, false, false)
 	return &settingsMreqAIGateEnv{settingsMreqHereEnv: env, writes: writes, ai: ai}
 }
 
@@ -261,7 +261,7 @@ func (e *settingsMreqAIGateEnv) wantRefused(t *testing.T, private bool, msgID in
 	if n := e.ai.count(); n != 0 {
 		t.Errorf("the refused press made %d provider requests", n)
 	}
-	if actions := settingsMreqStoredActions(t, e.chat.Id); actions != ([8]int{7: stored}) {
+	if actions := settingsMreqStoredActions(t, e.chat.Id); actions != ([9]int{7: stored}) {
 		t.Errorf("stored %v after a refused press, want the AI rule still on %d", actions, stored)
 	}
 }
@@ -280,7 +280,7 @@ func TestSettingsMreqAIGate(t *testing.T) {
 						withAINotConfigured(t, how)
 						env := newSettingsMreqAIGateEnv(t, private, false)
 						if stored != models.RequirementActionOff {
-							env.seed([8]int{7: stored}, false, false)
+							env.seed([9]int{7: stored}, false, false)
 						}
 						msgID := env.openMenuOf(private)
 						members, chats := len(env.fake.callsFor("getChatMember")), mreqChatCalls(env.memberReqEnv, env.chat.Id)
@@ -326,7 +326,7 @@ func TestSettingsMreqAIGate(t *testing.T) {
 		t.Run("Off writes at once and a press of the stored value makes no check", func(t *testing.T) {
 			withAINotConfigured(t, mreqAINoKey)
 			env := newSettingsMreqAIGateEnv(t, private, false)
-			env.seed([8]int{7: models.RequirementActionBan}, false, false)
+			env.seed([9]int{7: models.RequirementActionBan}, false, false)
 			msgID := env.openMenuOf(private)
 
 			got := env.strictPress(private, msgID, settingsMreqAIStrictKV(models.RequirementActionBan)...)
@@ -342,7 +342,7 @@ func TestSettingsMreqAIGate(t *testing.T) {
 			if got.Answers != 1 || got.Alert || got.Edits != 1 || *env.writes != 1 {
 				t.Errorf("Off: %+v, %d writes, want one empty answer, one edit and one write", got, *env.writes)
 			}
-			if actions := settingsMreqStoredActions(t, env.chat.Id); actions != [8]int{} {
+			if actions := settingsMreqStoredActions(t, env.chat.Id); actions != [9]int{} {
 				t.Errorf("after Off stored %v, want the stored Ban cleared", actions)
 			}
 			text, keyboard := env.lastEdit(env.chatOf(private), msgID)
@@ -403,7 +403,7 @@ func TestSettingsMreqAIGate(t *testing.T) {
 				settingsMreqWantCard(t, text, keyboard, i, models.RequirementActionMute)
 			}
 			got := env.strictPress(private, msgID, "a", "st", "p", settingsPageMreq, "t", "ph", "v", strconv.Itoa(models.RequirementActionWarn))
-			if got.Alert || settingsMreqStoredActions(t, env.chat.Id) != [8]int{5: models.RequirementActionWarn} {
+			if got.Alert || settingsMreqStoredActions(t, env.chat.Id) != [9]int{5: models.RequirementActionWarn} {
 				t.Errorf("Warn on the photo rule with the AI not configured: %+v, stored %v", got, settingsMreqStoredActions(t, env.chat.Id))
 			}
 		})
@@ -424,7 +424,7 @@ func TestSettingsMreqAIGate(t *testing.T) {
 		t.Run("a screen drawn Off-only still takes the single Off once the AI is configured, then shows three rows", func(t *testing.T) {
 			withAINotConfigured(t, mreqAINoKey)
 			env := newSettingsMreqAIGateEnv(t, private, false)
-			env.seed([8]int{7: models.RequirementActionMute}, false, false)
+			env.seed([9]int{7: models.RequirementActionMute}, false, false)
 			msgID := env.openMenuOf(private)
 			_, keyboard := env.press(private, msgID, "a", "mo", "t", "ai")
 			if rows := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(rows, []int{1, 2}) {
@@ -451,11 +451,11 @@ func TestSettingsMreqAIGate(t *testing.T) {
 				if got.Answers != 1 || got.Alert || *env.writes != 1 {
 					t.Fatalf("Warn: %+v, %d writes, want one empty answer and one write", got, *env.writes)
 				}
-				if actions := settingsMreqStoredActions(t, env.chat.Id); actions != [8]int{7: models.RequirementActionWarn} {
+				if actions := settingsMreqStoredActions(t, env.chat.Id); actions != [9]int{7: models.RequirementActionWarn} {
 					t.Errorf("after Warn stored %v", actions)
 				}
 				for _, action := range strict[1:] {
-					env.seed([8]int{}, false, false)
+					env.seed([9]int{}, false, false)
 					before := *env.writes
 					got = env.strictPress(private, msgID, settingsMreqAIStrictKV(action)...)
 					if got.Answers != 1 || got.Alert || got.Edits != 1 {
@@ -470,7 +470,7 @@ func TestSettingsMreqAIGate(t *testing.T) {
 					if got.Answers != 1 || got.Alert {
 						t.Errorf("Yes: %+v, want one empty answer", got)
 					}
-					if actions := settingsMreqStoredActions(t, env.chat.Id); actions != [8]int{7: action} {
+					if actions := settingsMreqStoredActions(t, env.chat.Id); actions != [9]int{7: action} {
 						t.Errorf("after Yes stored %v, want the AI rule on %s", actions, settingsMreqWordKeys[action])
 					}
 				}

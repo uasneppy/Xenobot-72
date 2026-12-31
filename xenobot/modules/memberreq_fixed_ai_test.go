@@ -396,7 +396,7 @@ func mreqFixedAISeveral(t *testing.T) {
 		mreqAIPlant(t, env, mreqAIKeyOf(t, mreqAINamesOfUser(member)), "0.97")
 		notice := env.mreqMuteByMessage(member)
 		hold := env.mreqHold(member.Id)
-		if hold == nil || hold.Rules != mreqAllRulesMask() {
+		if hold == nil || hold.Rules != mreqAllRulesMask()&^mreqBitOf(t, "ad") {
 			t.Fatalf("hold = %+v, want a hold with all eight bits", hold)
 		}
 		requestsBefore := ai.count()

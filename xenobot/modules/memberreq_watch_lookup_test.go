@@ -36,7 +36,7 @@ func mreqWatchLookupEnv(t *testing.T) (*memberReqEnv, *mreqLookupState) {
 func mreqStorePass(t *testing.T, env *memberReqEnv, member gotgbot.User, settings *models.ChatRequirements) {
 	t.Helper()
 	key := env.mreqPassKeyOf(member.Id)
-	if err := env.redis.Set(key, memberReqPassValue(settings, memberReqNamesOf(member))); err != nil {
+	if err := env.redis.Set(key, memberReqPassValue(settings, memberReqNamesOf(member), "")); err != nil {
 		t.Fatalf("store pass %s: %v", key, err)
 	}
 	env.redis.SetTTL(key, memberReqPassTTL)
@@ -147,7 +147,7 @@ func TestMemberReqWatcherLookupRules(t *testing.T) {
 		if env.mreqHold(member.Id) != nil {
 			t.Error("the old hold survived a clean message of a member with a cached photo")
 		}
-		want := memberReqPassValue(settings, memberReqNamesOf(member))
+		want := memberReqPassValue(settings, memberReqNamesOf(member), "")
 		if got, err := env.redis.Get(env.mreqPassKeyOf(member.Id)); err != nil || got != want {
 			t.Errorf("pass key = %q, %v, want %q", got, err, want)
 		}

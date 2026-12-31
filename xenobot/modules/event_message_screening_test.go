@@ -466,8 +466,8 @@ func TestMemberReqNoticeNoteFitsReserve(t *testing.T) {
 			sentence, _ := tr.GetString(remedy)
 			want += " " + sentence
 		}
-		if len(memberReqNoticeRemedies("mreq_notice_mute", all)) != 2 {
-			t.Fatalf("remedies of every rule = %v, want the photo and the AI remedy", memberReqNoticeRemedies("mreq_notice_mute", all))
+		if len(memberReqNoticeRemedies("mreq_notice_mute", all)) != 3 {
+			t.Fatalf("remedies of every rule = %v, want the photo, the AI and the administrator name remedy", memberReqNoticeRemedies("mreq_notice_mute", all))
 		}
 		if note != want || !strings.HasPrefix(note, "\n") || strings.Contains(note, "{rules}") {
 			t.Errorf("%s: note = %q, want %q", lang, note, want)
