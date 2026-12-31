@@ -747,6 +747,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_usage_price":           {50, 70},
 	"settings_chat_usage_f_conversations": {30, 36},
 	"settings_chat_usage_f_briefs":        {30, 36},
+	"settings_chat_usage_f_modlog":        {30, 36},
 	"settings_chat_usage_f_reactions":     {30, 36},
 	"settings_chat_usage_f_toys":          {30, 36},
 	"settings_chat_usage_f_chimes":        {30, 36},

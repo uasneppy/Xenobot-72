@@ -34,6 +34,7 @@ var settingsUsageFeatures = []struct {
 }{
 	{"settings_chat_usage_f_conversations", []string{aiusage.LaneConversation}},
 	{"settings_chat_usage_f_briefs", []string{aiusage.LaneBrief}},
+	{"settings_chat_usage_f_modlog", []string{aiusage.LaneModlog}},
 	{"settings_chat_usage_f_reactions", []string{aiusage.LaneReaction}},
 	{"settings_chat_usage_f_toys", []string{aiusage.LaneInspect, aiusage.LaneReferendum, aiusage.LaneTiebreak}},
 	{"settings_chat_usage_f_chimes", []string{aiusage.LaneChime}},

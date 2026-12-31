@@ -30,6 +30,9 @@ const (
 	// chatBriefJudge is /judge: a detailed brief, then a score and a reason for every person on the
 	// roster.
 	chatBriefJudge
+	// chatBriefModlog is /modlog: an answer to an admin's question from the moderation records
+	// (chat_modlog.go); it reads no message log.
+	chatBriefModlog
 )
 
 const (

@@ -852,6 +852,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `modForgetDeleted` knows a sender from the replied message or the message log (`chatForgetModerated` returns whom the log
   names), so after a purge the clean-up button may still count a message of anybody else; a message Telegram kept in the
   group stays in the list for that button and in what the AI keeps (`TestDeletingCommandsForget`, `TestDeletedByAnAdmin`).
+- `/modlog <question>` (`chat_modlog.go`, `chatprompt/modlog.go`): an admin asks `chat_mod_records` in plain words; it only reads.
+  Authority is `/judge`'s (live `requireLockdownAuthority(false)`, anonymous re-entry), `Disableable`, checks its own name; gate:
+  a configured server, the owner's Conversations switch (`chat_off_hint`), Redis, the AI audience. It runs as a `chatBriefModlog`
+  job on the brief queue and worker (no new drain, goroutine or handler group), with its own 20 s cooldown
+  `xenobot:chat:modlog:cd:{<chat>}:<user>`, budgets `modlog:b` (6 per admin, 20 per group, 200 in all), usage lane `modlog` and
+  the briefs' breaker, filters and word guard (whose retry can be a second call). The answer goes only to the asker's private
+  chat through `chatDeliverPrivate`, in the asker's language around it, the group gets `brief_modlog_note`; no records means no
+  provider call. Sent: the newest 200 rows of 30 days within 24,000 runes (practice and overturned marked) and totals counted in
+  Go over at most 5,000 rows. Never sent: IDs, usernames, evidence or message texts, an anonymous admin or a staff actor; reasons
+  and the question are scrubbed of handles, links and long numbers (`spamScrub`); names are labelled as in briefs
+  (`chatBriefLabels`). A change to what `/history` shows of a staff row is made here too.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

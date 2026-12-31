@@ -121,6 +121,8 @@ type chatBriefJob struct {
 	silentPM bool
 	// requester is the first name of who asked for a verdict, for the header outside the group.
 	requester string
+	// question is what /modlog was asked.
+	question string
 }
 
 // asChat is the job as the conversation helpers take it: the command message is the reply target,
@@ -462,6 +464,10 @@ func chatBriefSay(ctx context.Context, job chatBriefJob, key string) {
 // typing action, the stretch from the log, the request, the provider call, the answer's text and
 // its delivery.
 func chatBriefProcessJob(job chatBriefJob) {
+	if job.kind == chatBriefModlog {
+		chatModlogProcess(job)
+		return
+	}
 	root := chatContext()
 	ctx, cancel := context.WithTimeout(root, chatJobTimeout)
 	defer cancel()
@@ -569,8 +575,9 @@ func chatBriefExtractParts(answer chatAnswer) []string {
 }
 
 func chatBriefGuardParts(ctx, root context.Context, job chatBriefJob, request chatRequest, parts []string) ([]string, chatAnswer, chatGuardStatus) {
+	lane := chatBriefLane(job.kind)
 	return chatGuardEnforce(ctx, root, chatGuardSpec[[]string]{
-		Lane:     aiusage.LaneBrief,
+		Lane:     lane,
 		ChatID:   job.chatID,
 		Provider: job.provider,
 		Req:      request,
@@ -586,6 +593,27 @@ func chatBriefGuardParts(ctx, root context.Context, job chatBriefJob, request ch
 			return p, p, chatGuardParsed
 		},
 	})
+}
+
+// chatBriefLane is the usage lane of a kind.
+func chatBriefLane(kind chatBriefKind) string {
+	if kind == chatBriefModlog {
+		return aiusage.LaneModlog
+	}
+	return aiusage.LaneBrief
+}
+
+// chatBriefPrivateKeys are the group lines of a private delivery of a kind: the note that the
+// answer was sent and the line for a member who never started the bot.
+func chatBriefPrivateKeys(kind chatBriefKind) (note, blocked string) {
+	switch kind {
+	case chatBriefJudge:
+		return "judge_note_pm", "judge_pm_blocked"
+	case chatBriefModlog:
+		return "brief_modlog_note", "brief_modlog_blocked"
+	default:
+		return "brief_note_pm", "brief_pm_blocked"
+	}
 }
 
 // chatBriefFinish turns the provider's answer into messages and delivers them: a refusal answers
@@ -743,20 +771,14 @@ func chatDeliverPrivate(ctx context.Context, job chatBriefJob, client *redis.Cli
 	case err == nil:
 		chatBriefAnsweredCount.Add(1)
 		if !silent {
-			key := "brief_note_pm"
-			if job.kind == chatBriefJudge {
-				key = "judge_note_pm"
-			}
-			chatBriefSay(ctx, job, key)
+			note, _ := chatBriefPrivateKeys(job.kind)
+			chatBriefSay(ctx, job, note)
 		}
 	case settingsEditIsForbidden(err):
 		chatBriefFailedCount.Add(1)
 		if !silent {
-			key := "brief_pm_blocked"
-			if job.kind == chatBriefJudge {
-				key = "judge_pm_blocked"
-			}
-			chatBriefSay(ctx, job, key)
+			_, blocked := chatBriefPrivateKeys(job.kind)
+			chatBriefSay(ctx, job, blocked)
 		}
 	default:
 		chatBriefFailedCount.Add(1)

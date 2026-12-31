@@ -428,6 +428,7 @@ All of them need `ENABLE_CHAT=true` on the server, and all but `/reboot` answer 
 | `/unrollshort [N\|me\|duration] [pm]` | A short brief of a stretch of the conversation, from the replied-to message or over the last N messages (5 to 200), everything since your own last message (`me`) or a window such as `2h` (60 seconds to 7 days). `pm` sends it in private |
 | `/unrolllong [N\|me\|duration] [pm]` | A detailed brief of the same stretch |
 | `/judge [group\|pm\|staff]` | Admins: reply to the first message of a quarrel for an AI opinion with a score for each person. With no word it goes where the owner chose in `/settings` |
+| `/modlog <question>` | Admins: ask the moderation records of the last 30 days in plain words, such as "what happened since yesterday?" or "why was Ivan muted?". The answer comes to your private chat. Needs the owner's Conversations switch; it only reads |
 | `/referendum [topic]` | A native poll drafted from the topic, the replied-to message or the recent thread, open for 15 minutes. A tie gets a deadpan tie-breaker |
 | `/inspect` | Reply to a message, photo, sticker, GIF or video for a playful verdict |
 | `/reboot` | Any live creator or admin: I drop my own earlier replies in this topic, when I keep repeating myself |
