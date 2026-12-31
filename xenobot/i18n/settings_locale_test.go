@@ -1426,6 +1426,30 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pi_day_5":             {6, 10},
 	"settings_pi_day_6":             {6, 10},
 
+	// Holidays sub-page (HOL), reached from Rituals & Digest. A country cell takes the "✅ " mark within 20.
+	"settings_hd_title": {20, 30},
+	"settings_hd_intro": {176, 178},
+	"settings_hd_state_line": {30, 38},
+	"settings_hd_country_line": {22, 22},
+	"settings_hd_no_country": {12, 16},
+	"settings_hd_notice": {326, 368},
+	"settings_hd_hint": {124, 126},
+	"settings_hd_need_country": {28, 30},
+	"settings_hd_inactive_note": {68, 80},
+	"settings_btn_pi_holidays": {14, 16},
+	"settings_btn_hd_toggle": {22, 22},
+	"settings_hd_country_ua": {18, 18},
+	"settings_hd_country_pl": {18, 18},
+	"settings_hd_country_de": {18, 18},
+	"settings_hd_country_cz": {18, 18},
+	"settings_hd_country_gb": {18, 18},
+	"settings_hd_country_us": {18, 18},
+	"settings_hd_country_ca": {18, 18},
+	"settings_hd_country_fr": {18, 18},
+	"settings_hd_country_es": {18, 18},
+	"settings_hd_country_pt": {18, 18},
+	"settings_hd_country_br": {18, 18},
+
 	// Community & Birthdays sub-page (Phase 47, MIL-01..MIL-03). The birthday cell is a half-width cell: its
 	// template ceiling counts {state} as seven runes, and the rendered cell is held to 20 in TestSettingsLabelLengths.
 	"settings_cb_title":             {24, 36},
@@ -1581,6 +1605,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 var settingsAlertKeys = []string{
 	"settings_entries_add_unavailable",
 	"settings_not_your_menu",
+	"settings_hd_need_country",
 	"settings_sw_ai_unavailable",
 	"settings_as_no_provider",
 	"settings_as_abuse_needs",
@@ -1920,6 +1945,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pc_floor", "settings_btn_ps_media", "settings_btn_pe_drop", "settings_btn_pi_digest",
 		// Phase 47 full-width toggles on the Community & Birthdays sub-page.
 		"settings_btn_cb_milestones", "settings_btn_cb_welcomeback",
+		// The Holidays switch.
+		"settings_btn_hd_toggle",
 	}
 	// The full-width toggles that carry the state icon alone in place of {state} (Phase 21, plan 21-07: an event
 	// screen's Silent switch).
@@ -1939,6 +1966,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pa_media_list", "settings_btn_pa_rituals", "settings_btn_pe_add", "settings_btn_pi_unlink",
 		// Phase 47: the Room & catch-up row that opens Community & Birthdays.
 		"settings_btn_pc_community",
+		// The Rituals & Digest row that opens Holidays.
+		"settings_btn_pi_holidays",
 		// Phase 48: the Speaking up row that opens Avoided phrases, the list's Add and the entry's Delete.
 		"settings_btn_pv_open", "settings_btn_pv_add", "settings_btn_pv_delete",
 	}
@@ -2360,6 +2389,12 @@ func TestSettingsLabelLengths(t *testing.T) {
 			hourButton := strings.ReplaceAll(settingsLocaleString(t, lang, data, "settings_btn_cb_birthday_hour"), "{hour}", "12")
 			if runes := utf8.RuneCountInString(hourButton); runes > gridMax {
 				t.Errorf("%s: birthday hour button %q has %d characters, ceiling %d", lang, hourButton, runes, gridMax)
+			}
+			for _, code := range []string{"ua", "pl", "de", "cz", "gb", "us", "ca", "fr", "es", "pt", "br"} {
+				label := "✅ " + settingsLocaleString(t, lang, data, "settings_hd_country_"+code)
+				if runes := utf8.RuneCountInString(label); runes > gridMax {
+					t.Errorf("%s: holiday country cell %q has %d characters, ceiling %d", lang, label, runes, gridMax)
+				}
 			}
 			dayTemplate := settingsLocaleString(t, lang, data, "settings_btn_pi_digest_day")
 			seenDays := make([]string, 0, 7)

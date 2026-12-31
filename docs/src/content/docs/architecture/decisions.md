@@ -347,3 +347,17 @@ P61-01 to P61-15 are the design's calls. P61-16 onward were decided while it was
 - The anonymous admin account is never paused, because the creator may be behind it.
 - During a lockdown of a trigger or of somebody else the owner is only told, so that admins can clean up a raid.
 - Limits: people a paused admin adds during a lockdown are still let in, admin-only notes stay readable, "Ban N recent joiners", `/fban`, warn-limit bans and `/zombies` are not counted, and another admin who may promote can end a pause by demoting and promoting again.
+
+## Holiday greetings (2026-12-31)
+
+[Full design](https://github.com/uasneppy/Xenobot-72/blob/main/docs/superpowers/specs/2026-12-31-holiday-greetings-design.md).
+
+| Id | Decision | Why |
+| --- | --- | --- |
+| HOL-01 | Our own holiday table for 11 countries, festive days only | `rickar/cal` is outdated for Ukraine, and a model asked which day it is can invent one |
+| HOL-02 | Days of mourning and remembrance are not in the table | Congratulating on one must never happen |
+| HOL-03 | New Year at 00:00 in the group's timezone, other holidays at 09:00, never more than 30 minutes late | A greeting at midnight is expected only at New Year |
+| HOL-04 | Written up to 10 minutes early and kept in Redis, written again if somebody was forgotten meanwhile | It lands on the minute and `/forgetme` still holds |
+| HOL-05 | Sources are the message log, daily memory points fit for everyone and group lore, never private notes | Private notes are only for the member they are about |
+| HOL-06 | Up to 6 recently active members by first name, no tags, silent | Nobody is woken or pinged |
+| HOL-07 | Off by default; needs Conversations and a chosen country; not in a Staff Group, `/quiet` or a lockdown | Opt-in like the other rituals |

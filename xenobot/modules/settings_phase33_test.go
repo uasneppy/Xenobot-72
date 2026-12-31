@@ -42,6 +42,8 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceMediaMood, settingsPagePresence, []string{"k", "1", "v", "l"}},
 		{settingsActPresenceRituals, settingsPagePresence, nil},
 		{settingsActPresenceRitualUnlink, settingsPagePresence, nil},
+		// The Holidays sub-page (yo), reached from Rituals & Digest.
+		{settingsActPresenceHolidays, settingsPagePresence, nil},
 		// Phase 47: the Community & Birthdays sub-page (cb), reached from Room & catch-up.
 		{settingsActPresenceCommunity, settingsPagePresence, nil},
 		// Phase 48: the Avoided phrases screens under Speaking up and the typed add.

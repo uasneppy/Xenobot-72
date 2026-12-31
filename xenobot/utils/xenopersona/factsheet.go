@@ -120,7 +120,7 @@ var factSheetEntries = []FactSheetEntry{
 	{
 		Module:   "Presence",
 		Commands: []string{"/setarchive", "/unsetarchive", "/setritual", "/unsetritual", "/features", "/birthday", "/quiet"},
-		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Group slang", "Gestures", "Rituals & Digest", "Community & Birthdays"},
+		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Group slang", "Gestures", "Rituals & Digest", "Holidays", "Community & Birthdays"},
 	},
 	{
 		Module:   "Purges",

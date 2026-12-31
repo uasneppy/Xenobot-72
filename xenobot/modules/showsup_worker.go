@@ -115,7 +115,7 @@ func showsUpWorkerRunning() bool {
 }
 
 // showsUpTickOnce is one tick of the loop: the reminder cycle, the ritual cycle, then the birthday greeting cycle
-// (presence_community.go), which needs no provider. It starts by storing the AI usage counts (ai_usage.go).
+// (presence_community.go), which needs no provider, and the holiday greetings (showsup_holiday.go). It starts by storing the AI usage counts (ai_usage.go).
 func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
 	aiUsageFlush(ctx)
 	// One chat under a Telegram limit of its own must not hold up the rows of the others.
@@ -123,6 +123,7 @@ func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
 	runShowsUpRemindCycle(ctx, b)
 	runShowsUpRitualCycle(ctx, b)
 	runShowsUpBirthdayCycle(ctx, b)
+	runShowsUpHolidayCycle(ctx, b)
 	runDaysCycle(ctx)
 	runRecallSweepCycle(ctx)
 	runKnowledgeEmbedSweepCycle(ctx)

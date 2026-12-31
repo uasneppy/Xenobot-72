@@ -50,8 +50,8 @@ func TestSettingsRituals(t *testing.T) {
 				t.Errorf("pi screen lacks %s:\n%s", want, text)
 			}
 		}
-		if widths := settingsListRowWidths(kb); !slices.Equal(widths, []int{2, 2, 1, 2, 2}) {
-			t.Errorf("pi default row widths = %v, want [2 2 1 2 2]", widths)
+		if widths := settingsListRowWidths(kb); !slices.Equal(widths, []int{2, 2, 1, 2, 1, 2}) {
+			t.Errorf("pi default row widths = %v, want [2 2 1 2 1 2]", widths)
 		}
 		if got := settingsPresenceRows(t, env.chat.Id); got != 0 {
 			t.Errorf("opening pi created %d presence rows", got)
@@ -73,8 +73,8 @@ func TestSettingsRituals(t *testing.T) {
 		if !containsMarker(text, "settings_pi_topic_set") || !strings.Contains(text, "4567") {
 			t.Errorf("linked pi screen missing topic 4567:\n%s", text)
 		}
-		if widths := settingsListRowWidths(kb); !slices.Equal(widths, []int{2, 2, 1, 2, 1, 2}) {
-			t.Errorf("linked pi row widths = %v, want [2 2 1 2 1 2]", widths)
+		if widths := settingsListRowWidths(kb); !slices.Equal(widths, []int{2, 2, 1, 2, 1, 1, 2}) {
+			t.Errorf("linked pi row widths = %v, want [2 2 1 2 1 1 2]", widths)
 		}
 
 		// Step rh 7 -> 8 -> ... -> 12 -> 5
@@ -144,8 +144,8 @@ func TestSettingsRituals(t *testing.T) {
 		if got := settingsPresenceStored(t, env.chat.Id).RitualThreadID; got != 0 {
 			t.Errorf("after po unlink RitualThreadID = %d, want 0", got)
 		}
-		if widths := settingsListRowWidths(kb); !slices.Equal(widths, []int{2, 2, 1, 2, 2}) {
-			t.Errorf("unlinked pi row widths = %v, want [2 2 1 2 2]", widths)
+		if widths := settingsListRowWidths(kb); !slices.Equal(widths, []int{2, 2, 1, 2, 1, 2}) {
+			t.Errorf("unlinked pi row widths = %v, want [2 2 1 2 1 2]", widths)
 		}
 
 		// Idempotent press writes nothing; write error shows common_settings_save_failed.
@@ -381,7 +381,7 @@ func TestSettingsRitualsPageFitsEveryLocale(t *testing.T) {
 				stored: presence.Settings{
 					RitualMorningHour: 12, RitualNightHour: 23, DigestWeekday: 4, DigestHour: 21,
 				},
-				wantRows: 5,
+				wantRows: 6,
 			},
 			{
 				name: "linked all on",
@@ -391,7 +391,7 @@ func TestSettingsRitualsPageFitsEveryLocale(t *testing.T) {
 					WeeklyDigest: true, DigestWeekday: 4, DigestHour: 21,
 					RitualThreadID: 1234567,
 				},
-				wantRows: 6,
+				wantRows: 7,
 			},
 		} {
 			screen := renderSettingsPresenceRituals(v, tc.stored, false, false, warn)

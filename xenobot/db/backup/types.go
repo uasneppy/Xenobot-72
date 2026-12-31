@@ -342,6 +342,9 @@ type PresencePortableBackup struct {
 	// memory is ever exported.
 	PlansEnabled bool `json:"plans_enabled,omitempty"`
 	RitualMemory bool `json:"ritual_memory,omitempty"`
+	// The Holidays switch and the country, omitted when off and unset.
+	HolidaysEnabled bool   `json:"holidays_enabled,omitempty"`
+	HolidayCountry  string `json:"holiday_country,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]
