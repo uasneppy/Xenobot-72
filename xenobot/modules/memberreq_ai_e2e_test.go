@@ -78,7 +78,7 @@ func TestMemberReqAIEndToEnd(t *testing.T) {
 		env, ai, owner := mreqAIE2EEnv(t, true)
 		msgID := settingsMreqOpenPage(t, env.settingsEnv, owner)
 		mreqE2ESetRule(t, env, owner, msgID, "ai", models.RequirementActionMute)
-		if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{7: models.RequirementActionMute} {
+		if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{7: models.RequirementActionMute} {
 			t.Fatalf("stored punishments = %v, want only the AI rule on Mute", got)
 		}
 		if n := ai.count(); n != 0 {
@@ -272,7 +272,7 @@ func TestMemberReqAIEndToEnd(t *testing.T) {
 		refused("Warn", func() {
 			env.press(owner, msgID, env.groupFields(owner, settingsMreqAIStrictKV(models.RequirementActionWarn)...))
 		})
-		if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{7: models.RequirementActionMute} {
+		if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{7: models.RequirementActionMute} {
 			t.Errorf("stored after the refused Warn = %v, want the Mute from before", got)
 		}
 
@@ -282,7 +282,7 @@ func TestMemberReqAIEndToEnd(t *testing.T) {
 		if got := env.mreqOnlyAnswer(answersBefore); got.Alert {
 			t.Errorf("Off answered with an alert %+v, want it accepted", got)
 		}
-		if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{} {
+		if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{} {
 			t.Fatalf("stored after Off = %v, want every rule off", got)
 		}
 
@@ -297,7 +297,7 @@ func TestMemberReqAIEndToEnd(t *testing.T) {
 			}
 			env.pressRaw(env.chat, owner, msgID, data)
 		})
-		if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{} {
+		if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{} {
 			t.Errorf("stored after the refused Mute and Yes = %v, want every rule off", got)
 		}
 

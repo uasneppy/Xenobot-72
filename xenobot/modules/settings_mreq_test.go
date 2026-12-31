@@ -27,28 +27,28 @@ var (
 	settingsMreqRuleKeys = []string{
 		"settings_mreq_rule_lastname", "settings_mreq_rule_username", "settings_mreq_rule_russian",
 		"settings_mreq_rule_arabic", "settings_mreq_rule_chinese", "settings_mreq_rule_photo",
-		"settings_mreq_rule_channel", "settings_mreq_rule_ai",
+		"settings_mreq_rule_channel", "settings_mreq_rule_ai", "settings_mreq_rule_admin",
 	}
 )
 
 // settingsMreqActionsOf is the eight stored punishments of a row in rule order.
-func settingsMreqActionsOf(row models.ChatRequirements) [8]int {
-	return [8]int{
+func settingsMreqActionsOf(row models.ChatRequirements) [9]int {
+	return [9]int{
 		row.LastNameAction, row.UsernameAction, row.RussianAction, row.ArabicAction, row.ChineseAction,
-		row.PhotoAction, row.ChannelAction, row.AIAction,
+		row.PhotoAction, row.ChannelAction, row.AIAction, row.AdminNameAction,
 	}
 }
 
 // settingsMreqSeed replaces the requirements row of chatID with the given actions and switches
 // through a direct write, then drops the cached read on every layer.
-func settingsMreqSeed(t *testing.T, chatID int64, actions [8]int, join, del bool) {
+func settingsMreqSeed(t *testing.T, chatID int64, actions [9]int, join, del bool) {
 	t.Helper()
 	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatRequirements{}).Error; err != nil {
 		t.Fatalf("clear the requirements row of %d: %v", chatID, err)
 	}
 	row := &models.ChatRequirements{
 		ChatID: chatID, LastNameAction: actions[0], UsernameAction: actions[1], RussianAction: actions[2],
-		ArabicAction: actions[3], ChineseAction: actions[4], PhotoAction: actions[5], ChannelAction: actions[6], AIAction: actions[7],
+		ArabicAction: actions[3], ChineseAction: actions[4], PhotoAction: actions[5], ChannelAction: actions[6], AIAction: actions[7], AdminNameAction: actions[8],
 		CheckOnJoin: join, DeleteMessages: del,
 	}
 	if err := db.DB.Create(row).Error; err != nil {
@@ -88,7 +88,7 @@ func settingsMreqSwitchLine(key string, on bool) string {
 
 // settingsMreqPageMarkers is the body of the page in the UI contract's order for the given
 // actions and switches.
-func settingsMreqPageMarkers(actions [8]int, join, del bool) []string {
+func settingsMreqPageMarkers(actions [9]int, join, del bool) []string {
 	markers := []string{
 		staffMarker("settings_header") + " " + staffMarker("settings_page_mreq"),
 		staffMarker("settings_mreq_intro"),
@@ -119,7 +119,7 @@ func settingsMreqPageMarkers(actions [8]int, join, del bool) []string {
 
 // settingsMreqWantPage fails the test unless text holds every marker, in order, and holds the
 // all-off line exactly when allOff says so.
-func settingsMreqWantPage(t *testing.T, text string, actions [8]int, join, del bool) {
+func settingsMreqWantPage(t *testing.T, text string, actions [9]int, join, del bool) {
 	t.Helper()
 	at := 0
 	for _, marker := range settingsMreqPageMarkers(actions, join, del) {
@@ -143,10 +143,10 @@ func settingsMreqWantPage(t *testing.T, text string, actions [8]int, join, del b
 // icon. The grid itself is judged by settingsMreqWantGrid.
 func settingsMreqWantSwitchRow(t *testing.T, keyboard [][]gotgbot.InlineKeyboardButton, join, del bool) {
 	t.Helper()
-	if len(keyboard) != 7 {
+	if len(keyboard) != 8 {
 		t.Fatalf("the page has %d keyboard rows, want the four grid rows, the switch row, Newcomers and the navigation row: %+v", len(keyboard), keyboard)
 	}
-	switchRow := keyboard[4]
+	switchRow := keyboard[5]
 	if len(switchRow) != 2 {
 		t.Fatalf("the switch row has %d buttons, want 2", len(switchRow))
 	}
@@ -177,7 +177,7 @@ func settingsMreqWantSwitchRow(t *testing.T, keyboard [][]gotgbot.InlineKeyboard
 			t.Errorf("switch cell %d fields = %v, want tg on page m, control %s, v=%s", i, fields, want.code, wantV)
 		}
 	}
-	nav := keyboard[6]
+	nav := keyboard[7]
 	if len(nav) != 2 || !containsMarker(nav[0].Text, "settings_btn_back") || !containsMarker(nav[1].Text, "settings_btn_close") {
 		t.Errorf("navigation row = %+v, want Back and Close", nav)
 	}
@@ -186,11 +186,11 @@ func settingsMreqWantSwitchRow(t *testing.T, keyboard [][]gotgbot.InlineKeyboard
 // settingsMreqRuleCodes and settingsMreqCellKeys are the contract's rule codes and cell label keys in
 // rule order (written out here, not read from the code under test).
 var (
-	settingsMreqRuleCodes = []string{"ln", "un", "ru", "ar", "zh", "ph", "ch", "ai"}
+	settingsMreqRuleCodes = []string{"ln", "un", "ru", "ar", "zh", "ph", "ch", "ai", "ad"}
 	settingsMreqCellKeys  = []string{
 		"settings_btn_mreq_lastname", "settings_btn_mreq_username", "settings_btn_mreq_russian",
 		"settings_btn_mreq_arabic", "settings_btn_mreq_chinese", "settings_btn_mreq_photo",
-		"settings_btn_mreq_channel", "settings_btn_mreq_ai",
+		"settings_btn_mreq_channel", "settings_btn_mreq_ai", "settings_btn_mreq_admin",
 	}
 )
 
@@ -198,13 +198,13 @@ var (
 // of the contract: two cells per row filled left to right (eight rules, so four full rows and no
 // odd last cell), each cell the rule's stored punishment icon and its label key, pressing a=mo
 // with that rule's code.
-func settingsMreqWantGrid(t *testing.T, keyboard [][]gotgbot.InlineKeyboardButton, actions [8]int) {
+func settingsMreqWantGrid(t *testing.T, keyboard [][]gotgbot.InlineKeyboardButton, actions [9]int) {
 	t.Helper()
-	if len(keyboard) < 4 {
+	if len(keyboard) < 5 {
 		t.Fatalf("the keyboard has %d rows, want the rule grid first: %+v", len(keyboard), keyboard)
 	}
 	i := 0
-	for r, width := range []int{2, 2, 2, 2} {
+	for r, width := range []int{2, 2, 2, 2, 1} {
 		if len(keyboard[r]) != width {
 			t.Fatalf("grid row %d has %d cells, want %d: %+v", r, len(keyboard[r]), width, keyboard[r])
 		}
@@ -243,7 +243,7 @@ func TestSettingsMreqOpensFromMain(t *testing.T) {
 		env.pressRaw(env.chat, owner, msgID, button.CallbackData)
 
 		text, keyboard := env.lastEdit(env.chat.Id, msgID)
-		settingsMreqWantPage(t, text, [8]int{}, false, false)
+		settingsMreqWantPage(t, text, [9]int{}, false, false)
 		settingsMreqWantSwitchRow(t, keyboard, false, false)
 		for _, b := range settingsAllButtons(keyboard) {
 			if b.Url != "" {
@@ -277,7 +277,7 @@ func TestSettingsMreqOpensFromMain(t *testing.T) {
 		env.pressRaw(private, owner, msgID, button.CallbackData)
 
 		text, keyboard := env.lastEdit(owner.Id, msgID)
-		settingsMreqWantPage(t, text, [8]int{}, false, false)
+		settingsMreqWantPage(t, text, [9]int{}, false, false)
 		settingsMreqWantSwitchRow(t, keyboard, false, false)
 		if _, has := settingsMreqStored(t, env.chat.Id); has {
 			t.Error("opening the private page created a chat_requirements row")
@@ -321,10 +321,10 @@ func TestSettingsMreqLookupRulesStore(t *testing.T) {
 
 	press("a", "op", "p", settingsPageMreq)
 	text, keyboard := lastEdit()
-	settingsMreqWantPage(t, text, [8]int{}, false, false)
-	settingsMreqWantGrid(t, keyboard, [8]int{})
+	settingsMreqWantPage(t, text, [9]int{}, false, false)
+	settingsMreqWantGrid(t, keyboard, [9]int{})
 	settingsMreqWantSwitchRow(t, keyboard, false, false)
-	if cells := len(settingsAllButtons(keyboard[:4])); cells != 8 {
+	if cells := len(settingsAllButtons(keyboard[:5])); cells != 9 {
 		t.Fatalf("the page has %d rule cells, want 8", cells)
 	}
 
@@ -337,7 +337,7 @@ func TestSettingsMreqLookupRulesStore(t *testing.T) {
 
 	t.Run("Warn is stored at once and shown on the page and on Main", func(t *testing.T) {
 		press("a", "st", "p", settingsPageMreq, "t", "ph", "v", "1")
-		if got, want := settingsMreqStoredActions(t, env.chat.Id), [8]int{5: 1}; got != want {
+		if got, want := settingsMreqStoredActions(t, env.chat.Id), [9]int{5: 1}; got != want {
 			t.Fatalf("stored %v, want only the photo rule on Warn", got)
 		}
 		text, keyboard := lastEdit()
@@ -346,8 +346,8 @@ func TestSettingsMreqLookupRulesStore(t *testing.T) {
 
 		press("a", "op", "p", settingsPageMreq)
 		text, keyboard = lastEdit()
-		settingsMreqWantPage(t, text, [8]int{5: 1}, false, false)
-		settingsMreqWantGrid(t, keyboard, [8]int{5: 1})
+		settingsMreqWantPage(t, text, [9]int{5: 1}, false, false)
+		settingsMreqWantGrid(t, keyboard, [9]int{5: 1})
 		if line := mainLine(); !strings.Contains(line, staffMarker("settings_state_mreq_on")+" 1") {
 			t.Errorf("Main line = %q, want 1 on", line)
 		}
@@ -357,24 +357,24 @@ func TestSettingsMreqLookupRulesStore(t *testing.T) {
 		press("a", "st", "p", settingsPageMreq, "t", "ph", "v", "4")
 		text, keyboard := lastEdit()
 		yes, _, _ := settingsMreqWantCard(t, text, keyboard, 5, models.RequirementActionMute)
-		if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{5: 1} {
+		if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{5: 1} {
 			t.Fatalf("drawing the card wrote %v", got)
 		}
 		env.pressRaw(private, owner, msgID, yes.CallbackData)
-		if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{5: models.RequirementActionMute} {
+		if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{5: models.RequirementActionMute} {
 			t.Fatalf("after Yes stored %v, want only the photo rule on Mute", got)
 		}
 	})
 
 	t.Run("the channel rule opens, and Off is stored at once with no card", func(t *testing.T) {
-		settingsMreqSeed(t, env.chat.Id, [8]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionKick}, false, false)
+		settingsMreqSeed(t, env.chat.Id, [9]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionKick}, false, false)
 		press("a", "mo", "t", "ch")
 		text, keyboard := lastEdit()
 		settingsMreqWantRuleScreen(t, text, 6, models.RequirementActionKick)
 		settingsMreqWantRuleKeyboard(t, keyboard, 6, models.RequirementActionKick)
 
 		press("a", "st", "p", settingsPageMreq, "t", "ch", "v", "0")
-		if got, want := settingsMreqStoredActions(t, env.chat.Id), [8]int{5: models.RequirementActionMute}; got != want {
+		if got, want := settingsMreqStoredActions(t, env.chat.Id), [9]int{5: models.RequirementActionMute}; got != want {
 			t.Fatalf("stored %v, want the channel rule Off and the photo rule still on Mute", got)
 		}
 		text, _ = lastEdit()
@@ -405,7 +405,7 @@ func TestSettingsMreqMainState(t *testing.T) {
 	}
 
 	t.Run("every rule off reads Off whatever the switches say", func(t *testing.T) {
-		settingsMreqSeed(t, env.chat.Id, [8]int{}, true, true)
+		settingsMreqSeed(t, env.chat.Id, [9]int{}, true, true)
 		if line := redrawMain(); !strings.Contains(line, staffMarker("settings_state_off_plain")) {
 			t.Errorf("line = %q, want the Off word", line)
 		}
@@ -413,7 +413,7 @@ func TestSettingsMreqMainState(t *testing.T) {
 
 	for n := 1; n <= 8; n++ {
 		t.Run(fmt.Sprintf("%d rules on", n), func(t *testing.T) {
-			var actions [8]int
+			var actions [9]int
 			for i := 0; i < n; i++ {
 				actions[i] = []int{1, 2, 3, 4, 1, 4, 2, 4}[i]
 			}
@@ -427,7 +427,7 @@ func TestSettingsMreqMainState(t *testing.T) {
 
 	t.Run("an AI value stored while the AI is not configured counts as on and Main asks nobody", func(t *testing.T) {
 		withAINotConfigured(t, mreqAINoKey)
-		settingsMreqSeed(t, env.chat.Id, [8]int{7: models.RequirementActionMute}, false, false)
+		settingsMreqSeed(t, env.chat.Id, [9]int{7: models.RequirementActionMute}, false, false)
 		chats, members := len(env.fake.callsFor("getChat")), len(env.fake.callsFor("getChatMember"))
 		want := fmt.Sprintf("%s %d", staffMarker("settings_state_mreq_on"), 1)
 		if line := redrawMain(); !strings.Contains(line, want) {
@@ -443,7 +443,7 @@ func TestSettingsMreqMainState(t *testing.T) {
 
 	t.Run("an unreadable setting is the unknown mark and the cannot-open edit", func(t *testing.T) {
 		settingsMreqSeams(t)
-		settingsMreqSeed(t, env.chat.Id, [8]int{1}, false, false)
+		settingsMreqSeed(t, env.chat.Id, [9]int{1}, false, false)
 		memberReqSettingsLookup = func(context.Context, int64) (*models.ChatRequirements, error) {
 			return nil, errors.New("settings are unreadable")
 		}
@@ -516,7 +516,7 @@ func TestSettingsMreqSwitches(t *testing.T) {
 			t.Fatalf("%s: stored = %+v (row %v), want join %v and delete %v", c.name, stored, has, c.join, c.del)
 		}
 		text, keyboard := env.lastEdit(env.chat.Id, msgID)
-		settingsMreqWantPage(t, text, [8]int{}, c.join, c.del)
+		settingsMreqWantPage(t, text, [9]int{}, c.join, c.del)
 		settingsMreqWantSwitchRow(t, keyboard, c.join, c.del)
 		if strings.Contains(text, "⚠️") {
 			t.Errorf("%s: the redraw carries a notice: %q", c.name, text)
@@ -552,14 +552,14 @@ func TestSettingsMreqSwitches(t *testing.T) {
 		settingsMreqSeams(t)
 		memberReqWrites.CheckOnJoin = func(context.Context, int64, bool) error { return errors.New("write failed") }
 		memberReqWrites.DeleteMessages = func(context.Context, int64, bool) error { return errors.New("write failed") }
-		settingsMreqSeed(t, env.chat.Id, [8]int{1, 0, 0, 3, 0}, false, true)
+		settingsMreqSeed(t, env.chat.Id, [9]int{1, 0, 0, 3, 0}, false, true)
 		for _, c := range []struct{ control, value string }{{"j", "1"}, {"d", "0"}} {
 			press("tg", c.control, c.value)
 			text, keyboard := env.lastEdit(env.chat.Id, msgID)
 			if want := settingsNoticeWarnMarker("common_settings_save_failed"); !strings.Contains(text, want) {
 				t.Errorf("control %s: the redraw %q lacks the notice %q", c.control, text, want)
 			}
-			settingsMreqWantPage(t, text, [8]int{1, 0, 0, 3, 0}, false, true)
+			settingsMreqWantPage(t, text, [9]int{1, 0, 0, 3, 0}, false, true)
 			settingsMreqWantSwitchRow(t, keyboard, false, true)
 			if stored, _ := settingsMreqStored(t, env.chat.Id); stored.CheckOnJoin || !stored.DeleteMessages {
 				t.Errorf("control %s: stored = %+v after a failed write, want it unchanged", c.control, stored)
@@ -576,7 +576,7 @@ func settingsNoticeWarnMarker(key string) string {
 func TestSettingsDriftMreq(t *testing.T) {
 	env := newSettingsEnv(t)
 	owner := env.newOwner(env.chat)
-	seeded := [8]int{1, 2, 3, 4, 0, 1, 4, 2}
+	seeded := [9]int{1, 2, 3, 4, 0, 1, 4, 2}
 
 	t.Run("the page and Main read through the cached loader", func(t *testing.T) {
 		settingsMreqSeed(t, env.chat.Id, seeded, false, true)
@@ -602,7 +602,7 @@ func TestSettingsDriftMreq(t *testing.T) {
 		}
 		env.press(owner, msgID, env.groupFields(owner, "a", "op", "p", settingsPageMreq))
 		text, _ = env.lastEdit(env.chat.Id, msgID)
-		settingsMreqWantPage(t, text, [8]int{0, 0, 0, 2, 0}, true, false)
+		settingsMreqWantPage(t, text, [9]int{0, 0, 0, 2, 0}, true, false)
 		env.press(owner, msgID, env.groupFields(owner, "a", "bk"))
 		if len(asked) < 2 {
 			t.Errorf("the seam was asked %d times by the page and Main, want at least 2", len(asked))
@@ -647,7 +647,7 @@ func TestSettingsDriftMreq(t *testing.T) {
 		linked := newSettingsEnv(t)
 		settingsMreqLinkChannel(t, linked)
 		linkedOwner := linked.newOwner(linked.chat)
-		base := [8]int{1, 2, 3, 4, 0, 0, 0}
+		base := [9]int{1, 2, 3, 4, 0, 0, 0}
 		settingsMreqSeed(t, linked.chat.Id, base, true, false)
 		msgID := settingsMreqOpenPage(t, linked, linkedOwner)
 		if _, err := memberreq.GetSettings(context.Background(), linked.chat.Id); err != nil {
@@ -678,7 +678,7 @@ func TestSettingsDriftMreq(t *testing.T) {
 		withAIConfigured(t)
 		ai := newSettingsEnv(t)
 		aiOwner := ai.newOwner(ai.chat)
-		base := [8]int{1, 2, 3, 4, 0, 0, 0, 0}
+		base := [9]int{1, 2, 3, 4, 0, 0, 0, 0}
 		settingsMreqSeed(t, ai.chat.Id, base, true, false)
 		msgID := settingsMreqOpenPage(t, ai, aiOwner)
 		if _, err := memberreq.GetSettings(context.Background(), ai.chat.Id); err != nil {
@@ -718,7 +718,7 @@ func TestSettingsAuthorityMreq(t *testing.T) {
 		})
 		msgID := settingsMreqOpenPage(t, env, helper)
 		text, keyboard := env.lastEdit(env.chat.Id, msgID)
-		settingsMreqWantPage(t, text, [8]int{}, false, false)
+		settingsMreqWantPage(t, text, [9]int{}, false, false)
 		settingsMreqWantSwitchRow(t, keyboard, false, false)
 
 		for _, control := range []string{"j", "d"} {
@@ -925,8 +925,8 @@ func TestSettingsMreqPageFitsEveryLocale(t *testing.T) {
 					view := settingsEditView(tr, private)
 					view.GroupTitle, view.OpenerName = title, title
 					screens := settingsMreqScreens(tr, view)
-					if want := 2*3*len(settingsMreqStatuses) + 8*3*len(settingsMreqStatuses) + 24; len(screens) != want {
-						t.Fatalf("%s %s: %d screens were rendered, want %d (every page state and rule screen under every status, 24 cards)", code, titleName, len(screens), want)
+					if want := 2*3*len(settingsMreqStatuses) + 9*3*len(settingsMreqStatuses) + 27; len(screens) != want {
+						t.Fatalf("%s %s: %d screens were rendered, want %d (every page state and rule screen under every status, 27 cards)", code, titleName, len(screens), want)
 					}
 					for name, screen := range screens {
 						label := fmt.Sprintf("%s %s private=%v %s", code, titleName, private, name)
@@ -996,7 +996,7 @@ func TestSettingsMreqCallbackBytes(t *testing.T) {
 		if screen.Omitted != 0 {
 			t.Errorf("%s: the page omitted %d buttons for overflow", label, screen.Omitted)
 		}
-		if len(screen.Keyboard.InlineKeyboard) != 7 {
+		if len(screen.Keyboard.InlineKeyboard) != 8 {
 			t.Errorf("%s: the page has %d rows, want the grid, the switch row, Newcomers and the navigation row", label, len(screen.Keyboard.InlineKeyboard))
 		}
 		for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
@@ -1006,7 +1006,7 @@ func TestSettingsMreqCallbackBytes(t *testing.T) {
 				}
 			}
 		}
-		for _, button := range screen.Keyboard.InlineKeyboard[4] {
+		for _, button := range screen.Keyboard.InlineKeyboard[5] {
 			if n := len(button.CallbackData); n != wantSwitch {
 				t.Errorf("%s: the switch button %q has %d bytes, want %d", label, button.Text, n, wantSwitch)
 			}
@@ -1034,7 +1034,7 @@ func TestSettingsMreqCallbackBytes(t *testing.T) {
 				}
 			}
 		}
-		checkBytes("rule cell", screen, settingsAllButtons(screen.Keyboard.InlineKeyboard[:4]), wantCell)
+		checkBytes("rule cell", screen, settingsAllButtons(screen.Keyboard.InlineKeyboard[:5]), wantCell)
 		// The status screens add body lines and, for the channel rule, drop a choice row: no
 		// button grows, and the single [Off] of the Off-only screen is a choice button like the rest.
 		channelRule, _ := memberReqRuleByCode("ch")
@@ -1049,7 +1049,7 @@ func TestSettingsMreqCallbackBytes(t *testing.T) {
 				checkBytes("Back under "+st.Name, rs, rs.Keyboard.InlineKeyboard[choiceRows][:1], wantMain)
 			}
 			checkBytes("page cell under "+st.Name, renderSettingsMreqPageStatus(view, &models.ChatRequirements{}, "", st.Status),
-				settingsAllButtons(renderSettingsMreqPageStatus(view, &models.ChatRequirements{}, "", st.Status).Keyboard.InlineKeyboard[:4]), wantCell)
+				settingsAllButtons(renderSettingsMreqPageStatus(view, &models.ChatRequirements{}, "", st.Status).Keyboard.InlineKeyboard[:5]), wantCell)
 		}
 		offOnly := renderSettingsMreqRuleScreenStatus(view, channelRule, &models.ChatRequirements{}, "", settingsMreqStatus{Channel: settingsMreqChannelNoLink})
 		if len(offOnly.Keyboard.InlineKeyboard) != 2 || len(offOnly.Keyboard.InlineKeyboard[0]) != 1 {
@@ -1075,13 +1075,13 @@ func TestSettingsMreqCallbackBytes(t *testing.T) {
 var settingsMreqDescKeys = []string{
 	"settings_mreq_desc_lastname", "settings_mreq_desc_username", "settings_mreq_desc_russian",
 	"settings_mreq_desc_arabic", "settings_mreq_desc_chinese", "settings_mreq_desc_photo",
-	"settings_mreq_desc_channel", "settings_mreq_desc_ai",
+	"settings_mreq_desc_channel", "settings_mreq_desc_ai", "settings_mreq_desc_admin",
 }
 
 // settingsMreqHintKeys is the hint a rule's screen carries right after its description, by rule
 // order: the blank last name hint, the photo rule's Warn or Mute recommendation (D-04) and the AI
 // rule's hint.
-var settingsMreqHintKeys = []string{"settings_mreq_hint_blank", "", "", "", "", "settings_mreq_hint_photo", "", "settings_mreq_hint_ai"}
+var settingsMreqHintKeys = []string{"settings_mreq_hint_blank", "", "", "", "", "settings_mreq_hint_photo", "", "settings_mreq_hint_ai", ""}
 
 // settingsMreqWantRuleScreen fails the test unless text is the rule screen of rule i with the given
 // stored punishment: the rule's name, what breaks it, the blank hint on the last-name rule only,
@@ -1223,7 +1223,7 @@ func TestSettingsMreqPhotoScreen(t *testing.T) {
 	}
 
 	// The check mark follows the stored value, and the last-name rule keeps its own hint.
-	settingsMreqSeed(t, env.chat.Id, [8]int{0, 0, 0, 0, 0, models.RequirementActionMute}, false, false)
+	settingsMreqSeed(t, env.chat.Id, [9]int{0, 0, 0, 0, 0, models.RequirementActionMute}, false, false)
 	env.press(owner, msgID, settingsMreqRuleFields(env, owner, "mo", "ph"))
 	text, keyboard = env.lastEdit(env.chat.Id, msgID)
 	settingsMreqWantRuleScreen(t, text, 5, models.RequirementActionMute)
@@ -1245,7 +1245,7 @@ func TestSettingsMreqRuleScreen(t *testing.T) {
 
 	t.Run("the page carries the rule grid above the switch row", func(t *testing.T) {
 		_, keyboard := env.lastEdit(env.chat.Id, msgID)
-		settingsMreqWantGrid(t, keyboard, [8]int{})
+		settingsMreqWantGrid(t, keyboard, [9]int{})
 		settingsMreqWantSwitchRow(t, keyboard, false, false)
 	})
 
@@ -1264,7 +1264,7 @@ func TestSettingsMreqRuleScreen(t *testing.T) {
 	t.Run("Warn and Off write at once and redraw the rule screen and the page", func(t *testing.T) {
 		env.press(owner, msgID, settingsMreqRuleFields(env, owner, "st", "ar", "p", settingsPageMreq, "v", "1"))
 		stored, has := settingsMreqStored(t, env.chat.Id)
-		if !has || settingsMreqActionsOf(stored) != [8]int{0, 0, 0, 1, 0} {
+		if !has || settingsMreqActionsOf(stored) != [9]int{0, 0, 0, 1, 0} {
 			t.Fatalf("stored = %+v (row %v), want only the Arabic rule on Warn", stored, has)
 		}
 		text, keyboard := env.lastEdit(env.chat.Id, msgID)
@@ -1276,8 +1276,8 @@ func TestSettingsMreqRuleScreen(t *testing.T) {
 
 		env.press(owner, msgID, env.groupFields(owner, "a", "op", "p", settingsPageMreq))
 		pageText, pageKeyboard := env.lastEdit(env.chat.Id, msgID)
-		settingsMreqWantPage(t, pageText, [8]int{0, 0, 0, 1, 0}, false, false)
-		settingsMreqWantGrid(t, pageKeyboard, [8]int{0, 0, 0, 1, 0})
+		settingsMreqWantPage(t, pageText, [9]int{0, 0, 0, 1, 0}, false, false)
+		settingsMreqWantGrid(t, pageKeyboard, [9]int{0, 0, 0, 1, 0})
 
 		env.press(owner, msgID, settingsMreqRuleFields(env, owner, "st", "ar", "p", settingsPageMreq, "v", "0"))
 		stored, _ = settingsMreqStored(t, env.chat.Id)
@@ -1331,7 +1331,7 @@ func TestSettingsControlActionAllowList(t *testing.T) {
 	env := newSettingsEnv(t)
 	owner := env.newOwner(env.chat)
 	msgID := settingsMreqOpenPage(t, env, owner)
-	storedActions := func() [8]int {
+	storedActions := func() [9]int {
 		stored, _ := settingsMreqStored(t, env.chat.Id)
 		return settingsMreqActionsOf(stored)
 	}
@@ -1362,13 +1362,13 @@ func TestSettingsControlActionAllowList(t *testing.T) {
 
 	t.Run("st on a rule control is accepted and a bad value is not", func(t *testing.T) {
 		env.press(owner, msgID, settingsMreqSwitchFields(env, owner, "st", "ln", "1"))
-		if got := storedActions(); got != [8]int{1, 0, 0, 0, 0} {
+		if got := storedActions(); got != [9]int{1, 0, 0, 0, 0} {
 			t.Fatalf("st ln v=1 stored %v, want the last-name rule on Warn", got)
 		}
 		for _, bad := range []string{"5", "04", "x", "", "-1", "10"} {
 			refused("st ln v="+bad, settingsMreqSwitchFields(env, owner, "st", "ln", bad))
 		}
-		if got := storedActions(); got != [8]int{1, 0, 0, 0, 0} {
+		if got := storedActions(); got != [9]int{1, 0, 0, 0, 0} {
 			t.Errorf("a refused value changed the rules to %v", got)
 		}
 	})
@@ -1377,7 +1377,7 @@ func TestSettingsControlActionAllowList(t *testing.T) {
 		for _, code := range settingsMreqRuleCodes {
 			refused("tg "+code, settingsMreqSwitchFields(env, owner, "tg", code, "1"))
 		}
-		if got := storedActions(); got != [8]int{1, 0, 0, 0, 0} {
+		if got := storedActions(); got != [9]int{1, 0, 0, 0, 0} {
 			t.Errorf("a refused tg changed the rules to %v", got)
 		}
 	})
@@ -1387,7 +1387,7 @@ func TestSettingsControlActionAllowList(t *testing.T) {
 		for _, code := range []string{"ph", "ch"} {
 			env.press(owner, msgID, settingsMreqSwitchFields(env, owner, "st", code, "1"))
 		}
-		if got := storedActions(); got != [8]int{1, 0, 0, 0, 0, 1, 1} {
+		if got := storedActions(); got != [9]int{1, 0, 0, 0, 0, 1, 1} {
 			t.Fatalf("st ph and ch v=1 stored %v, want both new rules on Warn", got)
 		}
 		for _, code := range []string{"ph", "ch"} {
@@ -1395,7 +1395,7 @@ func TestSettingsControlActionAllowList(t *testing.T) {
 				refused("st "+code+" v="+bad, settingsMreqSwitchFields(env, owner, "st", code, bad))
 			}
 		}
-		if got := storedActions(); got != [8]int{1, 0, 0, 0, 0, 1, 1} {
+		if got := storedActions(); got != [9]int{1, 0, 0, 0, 0, 1, 1} {
 			t.Errorf("a refused value changed the rules to %v", got)
 		}
 	})
@@ -1403,13 +1403,13 @@ func TestSettingsControlActionAllowList(t *testing.T) {
 	t.Run("st on the AI rule is accepted and a bad value is not", func(t *testing.T) {
 		withAIConfigured(t)
 		env.press(owner, msgID, settingsMreqSwitchFields(env, owner, "st", "ai", "1"))
-		if got := storedActions(); got != [8]int{1, 0, 0, 0, 0, 1, 1, 1} {
+		if got := storedActions(); got != [9]int{1, 0, 0, 0, 0, 1, 1, 1} {
 			t.Fatalf("st ai v=1 stored %v, want the AI rule on Warn as well", got)
 		}
 		for _, bad := range []string{"5", "04", "x", "", "-1"} {
 			refused("st ai v="+bad, settingsMreqSwitchFields(env, owner, "st", "ai", bad))
 		}
-		if got := storedActions(); got != [8]int{1, 0, 0, 0, 0, 1, 1, 1} {
+		if got := storedActions(); got != [9]int{1, 0, 0, 0, 0, 1, 1, 1} {
 			t.Errorf("a refused value changed the rules to %v", got)
 		}
 	})
@@ -1555,10 +1555,10 @@ func TestSettingsMreqRowBudget(t *testing.T) {
 
 		for _, st := range settingsMreqStatuses {
 			page := renderSettingsMreqPageStatus(view, everyPunishment, "", st.Status)
-			if rows := len(page.Keyboard.InlineKeyboard); rows != 7 {
-				t.Errorf("%s %s: the page has %d rows, want 7 (the four grid rows, the switches, Newcomers, the navigation)", label, st.Name, rows)
+			if rows := len(page.Keyboard.InlineKeyboard); rows != 8 {
+				t.Errorf("%s %s: the page has %d rows, want 8 (the five grid rows, the switches, Newcomers, the navigation)", label, st.Name, rows)
 			}
-			for r, widths := range []int{2, 2, 2, 2, 2, 1, 2} {
+			for r, widths := range []int{2, 2, 2, 2, 1, 2, 1, 2} {
 				if got := len(page.Keyboard.InlineKeyboard[r]); got != widths {
 					t.Errorf("%s %s: page row %d has %d buttons, want %d", label, st.Name, r, got, widths)
 				}

@@ -307,7 +307,7 @@ func TestMemberReqPassCache(t *testing.T) {
 			t.Fatalf("pass key %s not written: %v", key, err)
 		}
 		settings, _ := memberreq.GetSettingsFresh(context.Background(), env.chat.Id)
-		if want := memberReqPassValue(settings, memberReqNamesOf(member)); got != want || len(got) != 16 {
+		if want := memberReqPassValue(settings, memberReqNamesOf(member), ""); got != want || len(got) != 16 {
 			t.Errorf("pass value = %q, want the 16-hex fingerprint %q", got, want)
 		}
 		if ttl := env.redis.TTL(key); ttl < 29*time.Minute || ttl > 30*time.Minute {
@@ -342,7 +342,7 @@ func TestMemberReqPassCache(t *testing.T) {
 			t.Error("a renamed member's message did not run the clean predicate")
 		}
 		settings, _ := memberreq.GetSettingsFresh(context.Background(), env.chat.Id)
-		if got, _ := env.redis.Get(env.mreqPassKeyOf(member.Id)); got != memberReqPassValue(settings, memberReqNamesOf(renamed)) {
+		if got, _ := env.redis.Get(env.mreqPassKeyOf(member.Id)); got != memberReqPassValue(settings, memberReqNamesOf(renamed), "") {
 			t.Errorf("pass value after the rename = %q, want the renamed member's fingerprint", got)
 		}
 	})

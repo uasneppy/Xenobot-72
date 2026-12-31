@@ -121,8 +121,8 @@ func TestMemberReqNoticeAIRemedy(t *testing.T) {
 			}
 			last, seen = at, seen+1
 		}
-		if seen != 8 {
-			t.Errorf("phrases found = %d, want 8", seen)
+		if seen != 9 {
+			t.Errorf("phrases found = %d, want 9", seen)
 		}
 		if strings.Index(text, staffMarker("mreq_rule_ai")) < strings.Index(text, staffMarker("mreq_rule_channel")) {
 			t.Errorf("the AI phrase comes before the channel phrase in %q", text)
@@ -144,8 +144,8 @@ func TestMemberReqNoticeAIRemedy(t *testing.T) {
 				if got := memberReqVisibleLength(text); got == 0 || got > memberReqNoticeCap {
 					t.Errorf("%s %s notice has %d visible code points, want 1 to %d", code, n.name, got, memberReqNoticeCap)
 				}
-				if got := strings.HasSuffix(text, " "+memberReqText(real, "mreq_remedy_photo")+" "+memberReqText(real, "mreq_remedy_ai")); got != n.tails {
-					t.Errorf("%s %s notice: ends with both remedies = %t, want %t", code, n.name, got, n.tails)
+				if got := strings.HasSuffix(text, " "+memberReqText(real, "mreq_remedy_photo")+" "+memberReqText(real, "mreq_remedy_ai")+" "+memberReqText(real, "mreq_remedy_admin")); got != n.tails {
+					t.Errorf("%s %s notice: ends with every remedy = %t, want %t", code, n.name, got, n.tails)
 				}
 				if strings.Count(text, name) != 1 {
 					t.Errorf("%s %s notice names the member %d times, want the one mention", code, n.name, strings.Count(text, name))

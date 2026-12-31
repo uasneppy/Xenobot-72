@@ -33,6 +33,7 @@ var memberReqLocaleLimits = map[string]memberReqLimit{
 	"mreq_rule_photo":              {26, 32},
 	"mreq_rule_channel":            {30, 38},
 	"mreq_rule_ai":                 {22, 30},
+	"mreq_rule_admin":              {24, 30},
 	"mreq_name_unknown":            {16, 24},
 	"mreq_notice_warn":             {110, 154},
 	"mreq_notice_warn_limit_kick":  {120, 168},
@@ -48,6 +49,7 @@ var memberReqLocaleLimits = map[string]memberReqLimit{
 	"mreq_fixed_done_lockdown":     {110, 160},
 	"mreq_remedy_photo":            {62, 84},
 	"mreq_remedy_ai":               {72, 100},
+	"mreq_remedy_admin":            {60, 70},
 	"mreq_fixed_still_broken":      {60, 70},
 	"mreq_fixed_still_broken_many": {80, 112},
 	"mreq_fixed_not_yours":         {80, 112},
@@ -58,10 +60,10 @@ var memberReqLocaleLimits = map[string]memberReqLimit{
 	"mreq_notice_paused":           {190, 266},
 }
 
-// memberReqRulePhrases are the eight rule phrases that fill {rules}, in rule order.
+// memberReqRulePhrases are the nine rule phrases that fill {rules}, in rule order.
 var memberReqRulePhrases = []string{
 	"mreq_rule_lastname", "mreq_rule_username", "mreq_rule_russian", "mreq_rule_arabic", "mreq_rule_chinese",
-	"mreq_rule_photo", "mreq_rule_channel", "mreq_rule_ai",
+	"mreq_rule_photo", "mreq_rule_channel", "mreq_rule_ai", "mreq_rule_admin",
 }
 
 // memberReqRemedyNoticeKeys are the notices that carry the remedy sentences (the photo one,
@@ -114,7 +116,7 @@ func memberReqKeys(data map[string]any) map[string]struct{} {
 }
 
 // memberReqRender splices the worst case values into a template the way the bot does after
-// translation: a 66 code point name, two digit numbers and the eight rule phrases of the
+// translation: a 66 code point name, two digit numbers and the nine rule phrases of the
 // language joined by ", ". Each tail is appended after one space, in the order given, before
 // the splice, as memberReqNoticeText does for the remedy sentences (photo, then AI).
 func memberReqRender(t *testing.T, lang string, data map[string]any, key string, tails []string) string {
@@ -241,13 +243,13 @@ func TestMemberReqLocaleKeys(t *testing.T) {
 
 // memberReqRenderedFailures runs the binding rendered-length checks of one language: the
 // still-broken alert with the four longest phrases, the count answer at n 99, the warn
-// reason with all eight phrases, and every notice with a 66 code point name and all eight
+// reason with all nine phrases, and every notice with a 66 code point name and all eight
 // phrases, the three remedy notices also with the photo remedy, the AI remedy and both, each
 // after one space and in rule order.
 func memberReqRenderedFailures(t *testing.T, lang string, data map[string]any) []string {
 	t.Helper()
 	required := append([]string{
-		"mreq_fixed_still_broken", "mreq_fixed_still_broken_many", "mreq_remedy_photo", "mreq_remedy_ai", "mreq_warn_reason",
+		"mreq_fixed_still_broken", "mreq_fixed_still_broken_many", "mreq_remedy_photo", "mreq_remedy_ai", "mreq_remedy_admin", "mreq_warn_reason",
 	}, memberReqNoticeKeys...)
 	required = append(required, memberReqRulePhrases...)
 	for _, key := range required {
@@ -273,10 +275,11 @@ func memberReqRenderedFailures(t *testing.T, lang string, data map[string]any) [
 	}
 	reason := memberReqRender(t, lang, data, "mreq_warn_reason", nil)
 	if runes := utf8.RuneCountInString(reason); runes > memberReqWarnReasonMax {
-		failures = append(failures, fmt.Sprintf("%s: mreq_warn_reason rendered with all eight phrases has %d characters, ceiling %d", lang, runes, memberReqWarnReasonMax))
+		failures = append(failures, fmt.Sprintf("%s: mreq_warn_reason rendered with all nine phrases has %d characters, ceiling %d", lang, runes, memberReqWarnReasonMax))
 	}
 	photo := settingsLocaleString(t, lang, data, "mreq_remedy_photo")
 	ai := settingsLocaleString(t, lang, data, "mreq_remedy_ai")
+	admin := settingsLocaleString(t, lang, data, "mreq_remedy_admin")
 	for _, key := range memberReqNoticeKeys {
 		if runes := utf8.RuneCountInString(memberReqRender(t, lang, data, key, nil)); runes > memberReqNoticeMax {
 			failures = append(failures, fmt.Sprintf("%s: %s rendered with the worst case has %d characters, ceiling %d", lang, key, runes, memberReqNoticeMax))
@@ -285,7 +288,7 @@ func memberReqRenderedFailures(t *testing.T, lang string, data map[string]any) [
 	tails := []struct {
 		name  string
 		tails []string
-	}{{"the photo remedy", []string{photo}}, {"the AI remedy", []string{ai}}, {"the photo and AI remedies", []string{photo, ai}}}
+	}{{"the photo remedy", []string{photo}}, {"the AI remedy", []string{ai}}, {"the photo and AI remedies", []string{photo, ai}}, {"all three remedies", []string{photo, ai, admin}}}
 	for _, key := range memberReqRemedyNoticeKeys {
 		for _, tail := range tails {
 			if runes := utf8.RuneCountInString(memberReqRender(t, lang, data, key, tail.tails)); runes > memberReqNoticeMax {

@@ -620,6 +620,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   approvals read that failed, an administrator and an unknown admin status are all exempt, so a read that fails keeps the
   message); then the offer of an entry with `SentAt` the message's own date and the stored delay. There is no captcha lookup
   in it, because group `-10` ends a pending member's update before this group runs (while the captcha is enabled).
+- The ninth requirement rule `admin` (code `ad`, bit 256, `admin_name_action`, `memberreq_adminname.go`, the pure test in
+  `xenobot/utils/imitation`) compares a member with the cached admin list, without bots, anonymous or deleted admins and the
+  member. A list not cached, empty or negative is unknown: the watcher makes no Telegram call, hands an uncached list to one
+  job (which loads it through `memberDeletionWarmAdminList`), and for a negative or empty one does nothing, the clean path
+  included. The pass value holds a hash of the administrators' names. Notices never say which admin was copied.
+  Page `m` now has a five-row rule grid, eight rows in all (the private budget).
 - The `MemberRequirements` module (priority 241, `memberreq.go`, `memberreq_watch.go`) registers one message watcher at
   group `-2` (`memberReqWatchGroup`), through `handlers.NewMessage` with a supergroup-only filter and no `SetAllow*`
   (new messages only: no edits, channel posts or bot senders), the only message handler of that group. The member

@@ -37,14 +37,14 @@ func newSettingsMreqHereEnv(t *testing.T) *settingsMreqHereEnv {
 }
 
 // seed stores the requirement settings of the group.
-func (e *settingsMreqHereEnv) seed(actions [8]int, join, del bool) {
+func (e *settingsMreqHereEnv) seed(actions [9]int, join, del bool) {
 	e.t.Helper()
 	settingsMreqSeed(e.t, e.chat.Id, actions, join, del)
 }
 
 // channelRuleOn is the stored actions with only the channel rule on, as Warn.
-func settingsMreqChannelOn() [8]int {
-	return [8]int{0, 0, 0, 0, 0, 0, models.RequirementActionWarn}
+func settingsMreqChannelOn() [9]int {
+	return [9]int{0, 0, 0, 0, 0, 0, models.RequirementActionWarn}
 }
 
 // press presses a button of the page or of a screen of the menu, in the group menu or the
@@ -136,7 +136,7 @@ func TestSettingsMreqChannelStatus(t *testing.T) {
 				t.Errorf("the page %q lacks the block %q", text, block)
 			}
 			settingsMreqWantPage(t, text, settingsMreqChannelOn(), true, false)
-			if rows := len(keyboard); rows != 7 {
+			if rows := len(keyboard); rows != 8 {
 				t.Errorf("the page has %d rows, want 7", rows)
 			}
 			if strings.Contains(text, strconv.FormatInt(channel, 10)) {
@@ -177,7 +177,7 @@ func TestSettingsMreqChannelStatus(t *testing.T) {
 		t.Run(menu.name+": a channel rule that is Off makes no status read and shows no line", func(t *testing.T) {
 			env := newSettingsMreqHereEnv(t)
 			channel := mreqChannel(t, env.state, env.chat.Id, gotgbot.ChatMemberStatusMember)
-			env.seed([8]int{models.RequirementActionWarn, 0, 0, 0, 0, models.RequirementActionMute, 0}, true, true)
+			env.seed([9]int{models.RequirementActionWarn, 0, 0, 0, 0, models.RequirementActionMute, 0}, true, true)
 			msgID := env.openMenuOf(private)
 			// The private press's own getChat of the group is the pipeline's, not the page's.
 			base := env.lookupCalls(channel)
@@ -422,10 +422,10 @@ func TestSettingsMreqOpenCost(t *testing.T) {
 	}
 	cases := []draw{
 		{name: "a page with the channel rule Off", prepare: func(e *settingsMreqHereEnv, _ int64) {
-			e.seed([8]int{models.RequirementActionWarn, 0, 0, 0, 0, models.RequirementActionMute, 0}, false, false)
+			e.seed([9]int{models.RequirementActionWarn, 0, 0, 0, 0, models.RequirementActionMute, 0}, false, false)
 		}, fields: []string{"a", "op", "p", settingsPageMreq}},
 		{name: "the photo screen with the channel rule on", prepare: func(e *settingsMreqHereEnv, _ int64) {
-			e.seed([8]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionWarn}, false, false)
+			e.seed([9]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionWarn}, false, false)
 		}, fields: []string{"a", "mo", "t", "ph"}},
 		{name: "a page with a cached none", prepare: func(e *settingsMreqHereEnv, _ int64) {
 			e.seed(settingsMreqChannelOn(), false, false)
@@ -495,7 +495,7 @@ func TestSettingsMreqOpenCost(t *testing.T) {
 						withAINotConfigured(t, mreqAINoKey)
 					}
 					env := settingsMreqBasicEnvOrPlain(t, private, basic)
-					env.seed([8]int{7: models.RequirementActionBan}, false, false)
+					env.seed([9]int{7: models.RequirementActionBan}, false, false)
 					msgID := env.openMenuOf(private)
 					cost := func(kv ...string) [3]int {
 						chats, members, commands := mreqChatCalls(env.memberReqEnv, env.chat.Id), len(env.fake.callsFor("getChatMember")), env.redis.CommandCount()
@@ -533,7 +533,7 @@ func TestSettingsMreqOpenCost(t *testing.T) {
 				withAINotConfigured(t, mreqAINoKey)
 			}
 			env, channel := settingsMreqCostEnv(t)
-			env.seed([8]int{6: models.RequirementActionWarn, 7: models.RequirementActionMute}, false, false)
+			env.seed([9]int{6: models.RequirementActionWarn, 7: models.RequirementActionMute}, false, false)
 			msgID := env.openMenuOf(false)
 			chats, members := mreqChatCalls(env.memberReqEnv, env.chat.Id), mreqMemberCalls(env.memberReqEnv, channel, staffTestBotID)
 			env.press(false, msgID, "a", "op", "p", settingsPageMreq)
@@ -547,7 +547,7 @@ func TestSettingsMreqOpenCost(t *testing.T) {
 	t.Run("the AI status is the same with Redis down", func(t *testing.T) {
 		withAINotConfigured(t, mreqAINoKey)
 		env := newSettingsMreqHereEnv(t)
-		env.seed([8]int{7: models.RequirementActionWarn}, false, false)
+		env.seed([9]int{7: models.RequirementActionWarn}, false, false)
 		msgID := env.openMenuOf(false)
 		withRedis, _ := env.press(false, msgID, "a", "mo", "t", "ai")
 		mreqSwap(t, &memberReqRedisClient, func() *redis.Client { return nil })
@@ -589,7 +589,7 @@ func TestSettingsMreqOpenCost(t *testing.T) {
 		if took := time.Since(began); took > 3*time.Second {
 			t.Errorf("the draw took %s, want about the 300 ms bound", took)
 		}
-		if !strings.Contains(text, settingsMreqHereLine("❔ ", "settings_mreq_here_unknown")) || len(keyboard) != 7 {
+		if !strings.Contains(text, settingsMreqHereLine("❔ ", "settings_mreq_here_unknown")) || len(keyboard) != 8 {
 			t.Errorf("the page %q (%d rows) does not draw the unknown line on the full page", text, len(keyboard))
 		}
 		if mreqMemberCalls(env.memberReqEnv, channel, staffTestBotID) != 0 {
@@ -640,7 +640,7 @@ func TestSettingsMreqBasicGroup(t *testing.T) {
 		menu := map[bool]string{false: "group menu", true: "private menu"}[private]
 		t.Run(menu+": the page shows the single basic line only while a rule is on", func(t *testing.T) {
 			env := settingsMreqBasicEnv(t, private)
-			env.seed([8]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionWarn}, true, false)
+			env.seed([9]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionWarn}, true, false)
 			msgID := env.openMenuOf(private)
 			chats := mreqChatCalls(env.memberReqEnv, env.chat.Id)
 			text, keyboard := env.press(private, msgID, "a", "op", "p", settingsPageMreq)
@@ -655,8 +655,8 @@ func TestSettingsMreqBasicGroup(t *testing.T) {
 			if strings.Contains(text, staffMarker("settings_mreq_here_nolink")) {
 				t.Errorf("a basic group shows the channel line: %q", text)
 			}
-			if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 2, 1, 2}) {
-				t.Errorf("rows = %v, want the seven rows", got)
+			if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 1, 2, 1, 2}) {
+				t.Errorf("rows = %v, want the eight rows", got)
 			}
 			wantChats := 0
 			if private {
@@ -666,7 +666,7 @@ func TestSettingsMreqBasicGroup(t *testing.T) {
 				t.Errorf("getChat requests = %d, want %d (the pipeline's own only)", got, wantChats)
 			}
 
-			env.seed([8]int{}, false, false)
+			env.seed([9]int{}, false, false)
 			text, _ = env.press(private, msgID, "a", "op", "p", settingsPageMreq)
 			if !strings.Contains(text, staffMarker("settings_mreq_all_off")) || strings.Contains(text, "🚫") {
 				t.Errorf("with every rule Off the page %q must show the all-off line and no basic line", text)
@@ -678,7 +678,7 @@ func TestSettingsMreqBasicGroup(t *testing.T) {
 			// configured, which turns it into the Off-only form, is TestSettingsMreqAIStatus's.
 			withAIConfigured(t)
 			env := settingsMreqBasicEnv(t, private)
-			env.seed([8]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionBan}, false, false)
+			env.seed([9]int{0, 0, 0, 0, 0, models.RequirementActionMute, models.RequirementActionBan}, false, false)
 			msgID := env.openMenuOf(private)
 			asked := len(env.fake.callsFor("getChatMember"))
 			for i, code := range settingsMreqRuleCodes {
@@ -948,11 +948,11 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 		t.Run("Warn with no linked channel is refused and the Off-only screen is redrawn", func(t *testing.T) {
 			env := newSettingsMreqHereEnv(t)
 			env.state.link(env.chat.Id, 0)
-			env.seed([8]int{}, false, false)
+			env.seed([9]int{}, false, false)
 			msgID := env.openMenuOf(private)
 			got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(models.RequirementActionWarn)...)
 			settingsMreqWantRefusedNoLink(t, env, private, msgID, got, 0)
-			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 				t.Errorf("a refused press wrote %v", stored)
 			}
 		})
@@ -960,13 +960,13 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 		t.Run("Warn with a linked channel writes", func(t *testing.T) {
 			env := newSettingsMreqHereEnv(t)
 			mreqChannel(t, env.state, env.chat.Id, gotgbot.ChatMemberStatusAdministrator)
-			env.seed([8]int{}, false, false)
+			env.seed([9]int{}, false, false)
 			msgID := env.openMenuOf(private)
 			got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(models.RequirementActionWarn)...)
 			if got.Answers != 1 || got.Edits != 1 {
 				t.Fatalf("answers = %d, edits = %d, want one each", got.Answers, got.Edits)
 			}
-			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{6: models.RequirementActionWarn} {
+			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{6: models.RequirementActionWarn} {
 				t.Errorf("stored %v, want only the channel rule on Warn", stored)
 			}
 			chatID := env.chat.Id
@@ -985,11 +985,11 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 			blockKey := memberReqLookupPacerOptions.BlockKey
 			mreqSetKey(t, env.memberReqEnv, blockKey, 30*time.Second)
 			t.Cleanup(func() { env.redis.Del(blockKey) })
-			env.seed([8]int{}, false, false)
+			env.seed([9]int{}, false, false)
 			msgID := env.openMenuOf(private)
 			got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(models.RequirementActionWarn)...)
 			settingsMreqWantRefusedUnknown(t, got)
-			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 				t.Errorf("an unreadable link wrote %v", stored)
 			}
 		})
@@ -998,11 +998,11 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 			for _, action := range []int{models.RequirementActionKick, models.RequirementActionBan, models.RequirementActionMute} {
 				env := newSettingsMreqHereEnv(t)
 				env.state.link(env.chat.Id, 0)
-				env.seed([8]int{}, false, false)
+				env.seed([9]int{}, false, false)
 				msgID := env.openMenuOf(private)
 				got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(action)...)
 				settingsMreqWantRefusedNoLink(t, env, private, msgID, got, 0)
-				if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+				if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 					t.Errorf("a refused %s wrote %v", settingsMreqWordKeys[action], stored)
 				}
 			}
@@ -1013,7 +1013,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 				for _, action := range []int{models.RequirementActionKick, models.RequirementActionBan, models.RequirementActionMute} {
 					env := newSettingsMreqHereEnv(t)
 					mreqChannel(t, env.state, env.chat.Id, botStatus)
-					env.seed([8]int{}, false, false)
+					env.seed([9]int{}, false, false)
 					msgID := env.openMenuOf(private)
 					got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(action)...)
 					if got.Answers != 1 || got.Edits != 1 || got.Alert {
@@ -1021,14 +1021,14 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 					}
 					text, keyboard := env.lastEdit(settingsMreqMenuChat(env, private), msgID)
 					yes, _, _ := settingsMreqWantCard(t, text, keyboard, 6, action)
-					if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+					if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 						t.Fatalf("drawing the card wrote %v", stored)
 					}
 					got = env.strictPressData(private, msgID, yes.CallbackData)
 					if got.Answers != 1 || got.Alert || got.Edits != 1 {
 						t.Errorf("Yes: %+v, want one empty answer and one edit", got)
 					}
-					if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{6: action} {
+					if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{6: action} {
 						t.Errorf("after Yes stored %v, want the channel rule on %s", stored, settingsMreqWordKeys[action])
 					}
 				}
@@ -1046,7 +1046,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 			} {
 				env := newSettingsMreqHereEnv(t)
 				mreqChannel(t, env.state, env.chat.Id, gotgbot.ChatMemberStatusAdministrator)
-				env.seed([8]int{}, false, false)
+				env.seed([9]int{}, false, false)
 				msgID := env.openMenuOf(private)
 				env.press0(private, msgID, settingsMreqChannelStrictKV(models.RequirementActionBan)...)
 				text, keyboard := env.lastEdit(settingsMreqMenuChat(env, private), msgID)
@@ -1059,7 +1059,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 				} else {
 					settingsMreqWantRefusedUnknown(t, got)
 				}
-				if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+				if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 					t.Errorf("%s: a refused Yes wrote %v", name, stored)
 				}
 			}
@@ -1089,12 +1089,12 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 				for _, action := range []int{models.RequirementActionKick, models.RequirementActionBan, models.RequirementActionMute} {
 					env := newSettingsMreqHereEnv(t)
 					mreqChannel(t, env.state, env.chat.Id, gotgbot.ChatMemberStatusAdministrator)
-					env.seed([8]int{}, false, false)
+					env.seed([9]int{}, false, false)
 					msgID := env.openMenuOf(private)
 					arrange(env)
 					got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(action)...)
 					settingsMreqWantRefusedUnknown(t, got)
-					if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+					if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 						t.Errorf("%s, %s: wrote %v", name, settingsMreqWordKeys[action], stored)
 					}
 				}
@@ -1112,14 +1112,14 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 			} {
 				env := newSettingsMreqHereEnv(t)
 				mreqChannel(t, env.state, env.chat.Id, gotgbot.ChatMemberStatusAdministrator)
-				env.seed([8]int{6: models.RequirementActionBan}, false, false)
+				env.seed([9]int{6: models.RequirementActionBan}, false, false)
 				msgID := env.openMenuOf(private)
 				arrange(env)
 				got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(models.RequirementActionOff)...)
 				if got.Answers != 1 || got.Alert || got.Answer != "" || got.Edits != 1 {
 					t.Errorf("%s: Off answered %+v, want one empty answer and one edit", name, got)
 				}
-				if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+				if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 					t.Errorf("%s: Off left %v stored, want every rule off", name, stored)
 				}
 			}
@@ -1128,13 +1128,13 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 		t.Run("a press of the stored value makes no link check", func(t *testing.T) {
 			env := newSettingsMreqHereEnv(t)
 			env.state.link(env.chat.Id, 0)
-			env.seed([8]int{6: models.RequirementActionBan}, false, false)
+			env.seed([9]int{6: models.RequirementActionBan}, false, false)
 			msgID := env.openMenuOf(private)
 			got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(models.RequirementActionBan)...)
 			if got.Answers != 1 || got.Alert || got.Answer != "" || got.Edits != 1 {
 				t.Errorf("a press of the stored Ban answered %+v, want one empty answer and one edit (no refusal alert)", got)
 			}
-			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{6: models.RequirementActionBan} {
+			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{6: models.RequirementActionBan} {
 				t.Errorf("stored %v, want the Ban untouched", stored)
 			}
 		})
@@ -1142,7 +1142,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 		t.Run("an expired Yes redraws with the expiry note and makes no link check", func(t *testing.T) {
 			env := newSettingsMreqHereEnv(t)
 			mreqChannel(t, env.state, env.chat.Id, gotgbot.ChatMemberStatusAdministrator)
-			env.seed([8]int{}, false, false)
+			env.seed([9]int{}, false, false)
 			msgID := env.openMenuOf(private)
 			saved := settingsCardLifetime
 			settingsCardLifetime = -2 * time.Minute
@@ -1162,7 +1162,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 			if want := settingsNoticeWarnMarker("settings_card_expired"); !strings.Contains(text, want) {
 				t.Errorf("the expired Yes redraw %q lacks the notice %q", text, want)
 			}
-			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 				t.Errorf("an expired Yes wrote %v", stored)
 			}
 		})
@@ -1171,7 +1171,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 	t.Run("a presser demoted before the Yes is refused before the link check", func(t *testing.T) {
 		env := newSettingsMreqHereEnv(t)
 		mreqChannel(t, env.state, env.chat.Id, gotgbot.ChatMemberStatusAdministrator)
-		env.seed([8]int{}, false, false)
+		env.seed([9]int{}, false, false)
 		helper := env.newOutsider()
 		env.fake.setMember(env.chat.Id, helper.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
 		msgID := env.openMenu(helper)
@@ -1195,7 +1195,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 		if got := len(env.edits(env.chat.Id, msgID)); got != edits {
 			t.Error("a refused Yes edited the card")
 		}
-		if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+		if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 			t.Errorf("a refused Yes wrote %v", stored)
 		}
 	})
@@ -1203,7 +1203,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 	t.Run("a basic group is refused as having no linked channel with no lookup", func(t *testing.T) {
 		for _, private := range []bool{false, true} {
 			env := settingsMreqBasicEnv(t, private)
-			env.seed([8]int{}, false, false)
+			env.seed([9]int{}, false, false)
 			msgID := env.openMenuOf(private)
 			chats := mreqChatCalls(env.memberReqEnv, env.chat.Id)
 			got := env.strictPress(private, msgID, settingsMreqChannelStrictKV(models.RequirementActionWarn)...)
@@ -1221,7 +1221,7 @@ func TestSettingsMreqChannelRefusal(t *testing.T) {
 			if !strings.Contains(text, settingsMreqBasicLineMarker()) || settingsMreqRowWidths(keyboard)[0] != 1 {
 				t.Errorf("private=%v: the redraw %q is not the Off-only basic screen", private, text)
 			}
-			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 				t.Errorf("private=%v: wrote %v", private, stored)
 			}
 		}
@@ -1295,7 +1295,7 @@ func TestSettingsMreqForgedFields(t *testing.T) {
 			if got := len(env.edits(env.chat.Id, msgID)); got != edits {
 				t.Errorf("%s edited the message", name)
 			}
-			if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{} {
+			if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{} {
 				t.Errorf("%s wrote %v", name, got)
 			}
 		}
@@ -1304,7 +1304,7 @@ func TestSettingsMreqForgedFields(t *testing.T) {
 	t.Run("well-formed channel presses forged for a group with no linked channel write nothing", func(t *testing.T) {
 		env := newSettingsMreqHereEnv(t)
 		env.state.link(env.chat.Id, 0)
-		env.seed([8]int{}, false, false)
+		env.seed([9]int{}, false, false)
 		msgID := env.openMenuOf(false)
 		e := settingsMreqExpiryMinute()
 		for name, kv := range map[string][]string{
@@ -1315,7 +1315,7 @@ func TestSettingsMreqForgedFields(t *testing.T) {
 		} {
 			got := env.strictPress(false, msgID, kv...)
 			settingsMreqWantRefusedNoLink(t, env, false, msgID, got, 0)
-			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [8]int{} {
+			if stored := settingsMreqStoredActions(t, env.chat.Id); stored != [9]int{} {
 				t.Errorf("%s wrote %v", name, stored)
 			}
 		}

@@ -83,7 +83,7 @@ func TestMemberReqLookupEndToEnd(t *testing.T) {
 		member := mreqLookupMember(t, env, state, mreqPhotoAnswer{})
 		msgID := settingsMreqOpenPage(t, env.settingsEnv, owner)
 		mreqE2ESetRule(t, env, owner, msgID, "ph", models.RequirementActionMute)
-		if got := settingsMreqStoredActions(t, env.chat.Id); got != [8]int{5: models.RequirementActionMute} {
+		if got := settingsMreqStoredActions(t, env.chat.Id); got != [9]int{5: models.RequirementActionMute} {
 			t.Fatalf("stored punishments = %v, want only the photo rule on Mute", got)
 		}
 

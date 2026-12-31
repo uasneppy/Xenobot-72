@@ -317,7 +317,7 @@ func TestMemberReqAIFeatherlessWatcherCacheKey(t *testing.T) {
 	}
 
 	settings := &models.ChatRequirements{ChatID: env.chat.Id, AIAction: models.RequirementActionWarn}
-	passVal := memberReqPassValue(settings, names)
+	passVal := memberReqPassValue(settings, names, "")
 	if err := redisClient.Set(ctx, memberReqPassKey(env.chat.Id, 9001), passVal, time.Hour).Err(); err != nil {
 		t.Fatalf("seed pass key: %v", err)
 	}
