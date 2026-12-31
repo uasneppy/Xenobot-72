@@ -288,3 +288,20 @@ func TestSpamRepliedTo(t *testing.T) {
 		t.Errorf("a line without replied_to = %+v", m)
 	}
 }
+
+// A line's examples reach the request as the bot sends them, and only keep and delete are labels.
+func TestSpamExamples(t *testing.T) {
+	examples, err := parseExamples(strings.NewReader(
+		`{"text":"hello","label":"good","language":"en","examples":[{"text":"buy now","label":"delete"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := stateOf(examples[0]).Chat.Examples
+	if len(got) != 1 || got[0].Text != "buy now" || got[0].Label != "delete" {
+		t.Errorf("examples = %+v", got)
+	}
+	if _, err := parseExamples(strings.NewReader(
+		`{"text":"hello","label":"good","language":"en","examples":[{"text":"buy now","label":"spam"}]}`)); err == nil {
+		t.Error("an example labelled neither keep nor delete was read")
+	}
+}

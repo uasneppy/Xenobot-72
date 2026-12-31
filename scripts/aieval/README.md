@@ -164,7 +164,8 @@ members' messages):
 `label` is `spam` or `good`. `language` is the language of the message; `uk`, `ru` and `en` get their own
 tables and everything else is counted as `other`. Optional: `links` (targets the text does not show, behind
 a word or a button), `quote` (what it quotes from another chat), `forward` and `replied_to` (the text
-of the message it replies to).
+of the message it replies to). `examples` takes earlier admin decisions, each
+`{"text":"…","label":"keep|delete"}`.
 
 `/exportspam` in the bot's private chat (developer team) sends the texts that admins marked in groups with
 **Help improve the spam filter** on, in this format. `convert` joins such files and plain text files into one:

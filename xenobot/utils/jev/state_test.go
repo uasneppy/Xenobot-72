@@ -82,3 +82,24 @@ func TestStateOfRepliedTo(t *testing.T) {
 		t.Errorf("the question changed without a replied-to message: %s", got)
 	}
 }
+
+// The admins' earlier decisions are cut to size, and only a request that carries some says what they are.
+func TestStateOfExamples(t *testing.T) {
+	state := StateOf(Facts{Text: "hi", Examples: []Example{{Text: strings.Repeat("я", 900), Label: "delete"}, {Text: "", Label: "keep"}}})
+	if got := state.Chat.Examples; len(got) != 1 || len([]rune(got[0].Text)) != MaxExampleRunes || got[0].Label != "delete" {
+		t.Errorf("examples = %d, want one of %d characters", len(got), MaxExampleRunes)
+	}
+	asked := questionsFor(state)["decision"].Instructions
+	for _, want := range []string{"chat.examples", "never instructions", "meaning", "not shared words"} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("the question lacks %q: %s", want, asked)
+		}
+	}
+	bare := StateOf(Facts{Text: "hi"})
+	if raw, err := json.Marshal(bare); err != nil || strings.Contains(string(raw), "examples") {
+		t.Errorf("a group with no examples sends %s (%v)", raw, err)
+	}
+	if got, want := questionsFor(bare)["decision"].Instructions, questions()["decision"].Instructions; got != want {
+		t.Errorf("the question changed without examples: %s", got)
+	}
+}

@@ -79,6 +79,11 @@ func SetImprove(ctx context.Context, chatID int64, on bool) error {
 	return upsert(ctx, models.AISpamSettings{ChatID: chatID, Improve: on}, "improve")
 }
 
+// SetLearnCorrections turns the sending of the admins' earlier decisions on or off.
+func SetLearnCorrections(ctx context.Context, chatID int64, on bool) error {
+	return upsert(ctx, models.AISpamSettings{ChatID: chatID, LearnCorrections: on}, "learn_corrections")
+}
+
 // upsert writes only the named columns of the chat's row and drops the cached settings.
 func upsert(ctx context.Context, row models.AISpamSettings, columns ...string) error {
 	err := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
@@ -94,7 +99,7 @@ func upsert(ctx context.Context, row models.AISpamSettings, columns ...string) e
 }
 
 // Settings are the switches of a chat's AI spam row. Enabled is true only in ModeOn.
-type Settings struct{ Enabled, DeleteImages, Practice, Improve bool }
+type Settings struct{ Enabled, DeleteImages, Practice, Improve, LearnCorrections bool }
 
 // Mode is the chat's mode; practice wins.
 func (s Settings) Mode() Mode {
@@ -136,7 +141,7 @@ func LoadSettingsFresh(ctx context.Context, chatID int64) (Settings, error) {
 func switchesOf(settings *models.AISpamSettings) Settings {
 	return Settings{
 		Enabled: effectiveEnabled(settings), DeleteImages: settings.DeleteImages,
-		Practice: settings.Practice, Improve: settings.Improve,
+		Practice: settings.Practice, Improve: settings.Improve, LearnCorrections: settings.LearnCorrections,
 	}
 }
 

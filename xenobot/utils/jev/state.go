@@ -13,6 +13,8 @@ const (
 	MaxRulesRunes       = 1500
 	// MaxRepliedRunes is how much of the message replied to is sent.
 	MaxRepliedRunes = 500
+	// MaxExampleRunes is how much of one example is sent.
+	MaxExampleRunes = 300
 
 	// LanguageEnglish is the language answer that takes the lower bar.
 	LanguageEnglish = "english"
@@ -43,6 +45,8 @@ type Facts struct {
 	Text string
 	// RepliedTo is the text or caption of the message this one replies to in the same chat, "" for none.
 	RepliedTo string
+	// Examples are the group admins' earlier decisions.
+	Examples []Example
 	// QuotedExternal is what the message quotes from another chat.
 	QuotedExternal string
 	// LinkDomains are the domains (LinkDomains) of every link of the message, one behind a word or a button
@@ -61,6 +65,7 @@ func StateOf(f Facts) State {
 			Description: Truncate(f.Description, MaxDescriptionRunes),
 			Rules:       Truncate(plainText(f.Rules), MaxRulesRunes),
 			Language:    f.Language,
+			Examples:    cutExamples(f.Examples),
 		},
 		Sender: SenderState{
 			FirstSeenDaysAgo: f.FirstSeenDaysAgo,
@@ -80,6 +85,17 @@ func StateOf(f Facts) State {
 		},
 		RecentFromSender: f.RecentFromSender,
 	}
+}
+
+// cutExamples cuts each example to size and leaves out an empty one.
+func cutExamples(examples []Example) []Example {
+	var out []Example
+	for _, example := range examples {
+		if example.Text = Truncate(example.Text, MaxExampleRunes); example.Text != "" {
+			out = append(out, example)
+		}
+	}
+	return out
 }
 
 var (

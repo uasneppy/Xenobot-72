@@ -78,8 +78,8 @@ func TestSettingsAISpamOpens(t *testing.T) {
 				t.Errorf("page %q lacks %s", text, key)
 			}
 		}
-		if len(page) != 6 || len(page[0]) != 3 || len(page[1]) != 1 || len(page[4]) != 1 {
-			t.Errorf("keyboard = %+v, want the mode row, three toggle rows, the review list and the navigation row", page)
+		if len(page) != 7 || len(page[0]) != 3 || len(page[1]) != 1 || len(page[5]) != 1 {
+			t.Errorf("keyboard = %+v, want the mode row, four toggle rows, the review list and the navigation row", page)
 		}
 		if settingsAS := settingsMainEntries(env.bot, i18n.MustNewTranslator("en"), &env.chat, true, true); slicesHasKey(settingsAS, settingsPageAISpam) {
 			t.Error("the AI spam page is on Main")
@@ -142,6 +142,28 @@ func TestSettingsAISpamToggles(t *testing.T) {
 		}
 	})
 
+	t.Run("learn from corrections: off until pressed, stored, drawn", func(t *testing.T) {
+		env := newSettingsASEnv(t)
+		owner := env.newOwner(env.chat)
+		if s, _ := settingsASStored(t, env.chat.Id); s.LearnCorrections {
+			t.Fatal("on by default")
+		}
+		settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASLearnKey, "v", "1")
+		if s, _ := settingsASStored(t, env.chat.Id); !s.LearnCorrections || s.Enabled || s.DeleteImages {
+			t.Errorf("stored = %+v, want only the learning switch", s)
+		}
+		text, _ := env.lastEdit(owner.Id, settingsASMsgID)
+		for _, key := range []string{"settings_as_line_learn", "settings_as_learn_text"} {
+			if !strings.Contains(text, staffMarker(key)) {
+				t.Errorf("the page lacks %s: %q", key, text)
+			}
+		}
+		settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASLearnKey, "v", "0")
+		if s, _ := settingsASStored(t, env.chat.Id); s.LearnCorrections {
+			t.Error("Off did not write")
+		}
+	})
+
 	t.Run("no image provider: On is refused, Off works", func(t *testing.T) {
 		env := newSettingsASEnv(t)
 		owner := env.newOwner(env.chat)
@@ -196,6 +218,17 @@ func TestSettingsAuthorityAISpam(t *testing.T) {
 		}
 	})
 
+	t.Run("learning needs what the pictures switch needs", func(t *testing.T) {
+		env := newSettingsASEnv(t)
+		member := gotgbot.User{Id: uniqueLinkOwnerID() + 46, FirstName: "Plain"}
+		env.fake.setMember(env.chat.Id, member.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+		press(env, member, settingsASLearnKey)
+		wantAlert(t, env, "settings_not_admin")
+		if s, _ := settingsASStored(t, env.chat.Id); s.LearnCorrections {
+			t.Error("a plain member wrote")
+		}
+	})
+
 	t.Run("the mode needs what /aispam needs", func(t *testing.T) {
 		env := newSettingsASEnv(t)
 		env.fake.setMember(env.chat.Id, env.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
@@ -236,7 +269,7 @@ func TestSettingsAISpamStaffGroup(t *testing.T) {
 			mreqSwap(t, &settingsASStaffLookup, lookup)
 			settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
 			text, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
-			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 5 {
+			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 6 {
 				t.Errorf("page = %q %+v, want no notice line or toggle", text, keyboard)
 			}
 			settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASNoticeKey, "v", "1")
@@ -296,7 +329,7 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 			for i := range 32 {
 				// The three modes, and the worst case of everything else: the figures and every warning.
 				state := settingsASState{
-					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0, OperatorLog: true,
+					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0, Learn: i&1 != 0, OperatorLog: true,
 					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&4 != 0, NoNotice: i&16 != 0,
 					Right: "🚫 " + settingsText(tr, "settings_del_no_right"),
 					Week:  modrecords.AISpamCounts{Found: 99999, Right: 99999, Wrong: 99999, Open: 99999},

@@ -28,8 +28,10 @@ const (
 	settingsPageAISpam = "sp"
 	// settingsASPicturesKey and settingsASNoticeKey are the t values of the two toggles.
 	settingsASPicturesKey = "d"
-	settingsASNoticeKey   = "n"
-	settingsASImproveKey  = "h"
+	// settingsASLearnKey is the t value of Learn from corrections.
+	settingsASLearnKey   = "l"
+	settingsASNoticeKey  = "n"
+	settingsASImproveKey = "h"
 	// settingsASModeKey is the t value of the mode; its v values are the aispam.Mode numbers.
 	settingsASModeKey = "m"
 )
@@ -41,6 +43,7 @@ const (
 type settingsASState struct {
 	Mode                      aispam.Mode
 	Pictures, Notice, Improve bool
+	Learn                     bool
 	ImageAvailable, Available bool
 	NoNotice, NoLog           bool
 	OperatorLog               bool
@@ -85,6 +88,12 @@ func init() {
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
+			settingsASLearnKey: {
+				Right:    settingsRightRestrict,
+				Set:      settingsASControl(settingsASApplyLearn),
+				Actions:  []string{settingsActToggle},
+				Validate: settingsEditSwitchValue,
+			},
 			settingsASNoticeKey: {
 				Right:    settingsRightChangeInfo,
 				Set:      settingsASNoticePress,
@@ -121,6 +130,7 @@ func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, er
 		Mode:           switches.Mode(),
 		Pictures:       switches.DeleteImages,
 		Improve:        switches.Improve,
+		Learn:          switches.LearnCorrections,
 		Available:      aispamConfigured(),
 		ImageAvailable: raidAIImageConfigured(),
 		NoNotice:       settingsASStaffGroup(chatID),
@@ -186,6 +196,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	}
 	body = append(body,
 		line("settings_as_line_improve", s.Improve),
+		line("settings_as_line_learn", s.Learn),
 		settingsText(v.Tr, "settings_as_line_week", week),
 		"", settingsText(v.Tr, "settings_as_hint"), "", settingsText(v.Tr, "settings_as_replied"))
 	switch {
@@ -194,7 +205,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	case s.Mode != aispam.ModePractice: // practice has its own line about the missing log channel, below
 		body = append(body, "", settingsText(v.Tr, "settings_as_doubt_no_log"))
 	}
-	body = append(body, "", settingsText(v.Tr, "settings_as_improve_text"))
+	body = append(body, "", settingsText(v.Tr, "settings_as_improve_text"), "", settingsText(v.Tr, "settings_as_learn_text"))
 	if s.OperatorLog {
 		body = append(body, "", settingsText(v.Tr, "settings_as_operator_log"))
 	}
@@ -236,6 +247,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
 	}
 	toggle(settingsASImproveKey, "settings_btn_as_improve", s.Improve)
+	toggle(settingsASLearnKey, "settings_btn_as_learn", s.Learn)
 	if button, ok := k.button(settingsText(v.Tr, "settings_btn_as_review"), map[string]string{"a": settingsActASReview, "v": "1"}); ok {
 		k.row(button)
 	}
@@ -290,6 +302,16 @@ func settingsASApplyImprove(ctx context.Context, p *settingsPress, before settin
 		return settingsToggleResult[settingsASState]{Key: result.Key}
 	}
 	before.Improve = result.Enabled
+	return settingsToggleResult[settingsASState]{State: before, Stored: true}
+}
+
+// settingsASApplyLearn stores Learn from corrections.
+func settingsASApplyLearn(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+	result := applyAISpamLearn(ctx, p.group.Id, on)
+	if result.Outcome != aispamApplied {
+		return settingsToggleResult[settingsASState]{Key: result.Key}
+	}
+	before.Learn = result.Enabled
 	return settingsToggleResult[settingsASState]{State: before, Stored: true}
 }
 

@@ -5280,6 +5280,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   question sentence only then. It is context, never judged: the hash, fingerprint, evidence and marks stay the message's own.
   None for a reply to this bot, nor once `chatTakenBack` says so (also with no Redis or an unreadable marker). The raid-only
   text check sends none. A `scripts/aieval` spam line takes `replied_to`.
+- Learn from corrections (`aispam_examples.go`, `ai_spam_settings.learn_corrections`, AI spam page, off by default, right as
+  Delete spam pictures): `/aispam`'s request carries `chat.examples`, up to 3 newest "keep" (overturned verdicts) and 3 "delete"
+  (confirmed verdicts, and `/spam` records) texts from this group's unexpired `chat_mod_evidence` (`modevidence.Examples`, read
+  fresh), each `spamScrub`bed and cut at 300, with one question sentence only then. Left out: picture verdicts, a cut or not
+  wholly shown good text, the judged text, fingerprint and message, members and messages forgotten (`/forgetme`, `/aiforget`),
+  records older than `chatForgetMarkerTTL`. Off, no Redis or any failed read sends none. Never the raid-only check. It keeps no
+  text longer: evidence lives 7 days (90 labelled, with Help improve, which is also the only way a `/spam` text is stored).
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
   `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
   messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app
