@@ -99,7 +99,7 @@ func upsert(ctx context.Context, row models.AISpamSettings, columns ...string) e
 }
 
 // Settings are the switches of a chat's AI spam row. Enabled is true only in ModeOn.
-type Settings struct{ Enabled, DeleteImages, Practice, Improve, LearnCorrections bool }
+type Settings struct{ Enabled, DeleteImages, VoiceChecks, Practice, Improve, LearnCorrections bool }
 
 // Mode is the chat's mode; practice wins.
 func (s Settings) Mode() Mode {
@@ -140,7 +140,7 @@ func LoadSettingsFresh(ctx context.Context, chatID int64) (Settings, error) {
 
 func switchesOf(settings *models.AISpamSettings) Settings {
 	return Settings{
-		Enabled: effectiveEnabled(settings), DeleteImages: settings.DeleteImages,
+		Enabled: effectiveEnabled(settings), DeleteImages: settings.DeleteImages, VoiceChecks: settings.VoiceChecks,
 		Practice: settings.Practice, Improve: settings.Improve, LearnCorrections: settings.LearnCorrections,
 	}
 }
@@ -149,6 +149,12 @@ func switchesOf(settings *models.AISpamSettings) Settings {
 // own switch as it is.
 func SetDeleteImages(ctx context.Context, chatID int64, on bool) error {
 	return upsert(ctx, models.AISpamSettings{ChatID: chatID, DeleteImages: on}, "delete_images")
+}
+
+// SetVoiceChecks turns the checking of new members' voice messages on or off, leaving the filter's own
+// switch as it is.
+func SetVoiceChecks(ctx context.Context, chatID int64, on bool) error {
+	return upsert(ctx, models.AISpamSettings{ChatID: chatID, VoiceChecks: on}, "voice_checks")
 }
 
 func getAISpamSettingsCachedContext(ctx context.Context, chatID int64) (*models.AISpamSettings, error) {

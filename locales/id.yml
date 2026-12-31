@@ -1846,7 +1846,9 @@ aispam_help_msg: |
 
   <b>Gambar spam:</b>
 
-  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, gambar yang dikirim sebagai file, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia AI gambar, lalu spam dihapus. Semua gambar dalam album diperiksa sampai ada yang ternyata spam. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
+  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, gambar yang dikirim sebagai file, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia AI gambar, lalu spam dihapus. Semua gambar dalam album diperiksa sampai ada yang ternyata spam. Perlu penyedia itu.
+
+  <b>Periksa pesan suara</b> (di situ): Google menyalin suara anggota baru, lalu filter menilainya.
 
 
   <b>Perintah admin:</b>
@@ -1879,6 +1881,7 @@ aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigu
 aispam_status_globally_disabled: "⚠️ Tidak tersedia: operator bot telah menonaktifkan filter spam AI secara global, jadi tidak ada pesan yang diperiksa."
 aispam_only_risky_notice: "<b>AI hanya bila berisiko</b> aktif: anggota baru diperiksa, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain."
 aispam_pictures_notice: "Gambar baru atau yang diedit dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), juga dikirim ke penyedia AI gambar, tanpa nama atau keterangan."
+aispam_voice_notice: "Pesan suara, berkas audio, dan video bulat dari anggota yang bergabung dalam 24 jam terakhir atau masih baru juga dikirim ke Google untuk ditranskripsi; kata-katanya dinilai seperti teks."
 aispam_doubt_notice: "Bila saya ragu pada pesan anggota baru, atau pesan dengan tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain, saya membiarkannya di grup dan bertanya di kanal log: <b>Spam</b> atau <b>Wajar</b>, paling banyak 10 sehari. Teks pesan ini juga disimpan 7 hari."
 aispam_data_notice: |
   <b>Yang dikirim untuk setiap pesan yang diperiksa:</b>
@@ -3803,6 +3806,7 @@ settings_sw_ai_unavailable: "Filter spam AI tidak tersedia di bot ini, jadi hany
 settings_page_aispam: "Spam AI"
 settings_btn_sw_aipage: "Spam AI: {state}"
 settings_as_line_pictures: "Hapus gambar spam: {state}"
+settings_as_line_voice: "Periksa pesan suara: {state}"
 settings_as_practice_needs_log: "Latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
 settings_as_practice_no_log: "Latihan tidak memeriksa apa pun: hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
 settings_as_doubt_no_log: "Hubungkan kanal log dan aktifkan kategori tindakan otomatisnya, lalu saya akan bertanya di sana tentang pesan yang meragukan."
@@ -3814,6 +3818,7 @@ settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
 settings_as_line_learn: "Belajar dari koreksi: {state}"
 settings_as_line_mode: "Mode: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"
+settings_btn_as_voice: "{state} Periksa pesan suara"
 settings_btn_as_improve: "{state} Tingkatkan filter"
 settings_btn_as_learn: "{state} Belajar koreksi"
 settings_btn_as_review: "🔎 Lihat keputusan"
@@ -3825,7 +3830,9 @@ settings_btn_as_mode_practice: "Latihan"
 settings_btn_as_mode_off: "Mati"
 settings_as_hint: "Menghapus gambar spam memerlukan filter aktif atau latihan. Foto, file gambar, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia gambar; jika aktif, spam dihapus."
 settings_as_replied: "Untuk balasan, teks pesan yang dibalas ikut dikirim (maksimal 500 karakter)."
+settings_as_voice_text: "<b>Pesan suara</b>: milik anggota baru dikirim ke Google untuk ditranskripsi, lalu ke penyedia AI filter. Lebih dari 60 detik atau 5 MiB tidak diperiksa."
 settings_as_no_provider: "Belum ada penyedia gambar yang disiapkan untuk saya, jadi gambar spam tidak bisa dihapus."
+settings_as_no_voice_key: "Kunci Gemini belum diatur, jadi pesan suara tidak bisa diperiksa."
 settings_as_group_note: "Halaman ini hanya berfungsi di chat pribadi saya."
 settings_page_newcomers: "Anggota baru"
 settings_btn_mreq_newcomers: "🌱 Anggota baru"
@@ -3938,6 +3945,7 @@ settings_chat_usage_f_recall: "Ingatan jangka panjang dan pengetahuan"
 settings_chat_usage_f_spam: "Spam AI"
 settings_chat_usage_f_raid: "Lockdown: spam AI"
 settings_chat_usage_f_pictures: "Cek gambar"
+settings_chat_usage_f_voice: "Pemeriksaan suara"
 settings_chat_usage_f_names: "Persyaratan: nama spam (AI)"
 settings_btn_chat_admins_only: "Hanya admin"
 settings_btn_chat_owner_only: "Hanya pemilik"
@@ -4874,6 +4882,7 @@ log_w_staff: "Lewat Grup Staf"
 log_w_self: "Atas perintahnya sendiri"
 log_w_undoes: "Membatalkan {action}"
 log_w_newc_links: "tautan"
+log_w_spoken: "transkrip pesan suara, audio, atau video bulat"
 log_w_newc_forwards: "terusan"
 log_w_newc_media: "media"
 log_w_newc_mentions: "sebutan"

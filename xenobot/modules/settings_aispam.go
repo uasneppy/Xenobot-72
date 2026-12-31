@@ -28,6 +28,8 @@ const (
 	settingsPageAISpam = "sp"
 	// settingsASPicturesKey and settingsASNoticeKey are the t values of the two toggles.
 	settingsASPicturesKey = "d"
+	// settingsASVoiceKey is the t value of Check voice messages.
+	settingsASVoiceKey = "s"
 	// settingsASLearnKey is the t value of Learn from corrections.
 	settingsASLearnKey   = "l"
 	settingsASNoticeKey  = "n"
@@ -44,6 +46,7 @@ type settingsASState struct {
 	Mode                      aispam.Mode
 	Pictures, Notice, Improve bool
 	Learn                     bool
+	Voice, VoiceAvailable     bool
 	ImageAvailable, Available bool
 	NoNotice, NoLog           bool
 	OperatorLog               bool
@@ -85,6 +88,12 @@ func init() {
 			settingsASPicturesKey: {
 				Right:    settingsRightRestrict,
 				Set:      settingsASControl(settingsASApplyPictures),
+				Actions:  []string{settingsActToggle},
+				Validate: settingsEditSwitchValue,
+			},
+			settingsASVoiceKey: {
+				Right:    settingsRightRestrict,
+				Set:      settingsASControl(settingsASApplyVoice),
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
@@ -131,6 +140,8 @@ func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, er
 		Pictures:       switches.DeleteImages,
 		Improve:        switches.Improve,
 		Learn:          switches.LearnCorrections,
+		Voice:          switches.VoiceChecks,
+		VoiceAvailable: aispamVoiceConfigured(),
 		Available:      aispamConfigured(),
 		ImageAvailable: raidAIImageConfigured(),
 		NoNotice:       settingsASStaffGroup(chatID),
@@ -184,6 +195,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	body := []string{
 		settingsText(v.Tr, "settings_as_line_mode", i18n.TranslationParams{"state": settingsText(v.Tr, settingsSwAIModes[s.Mode].word)}),
 		line("settings_as_line_pictures", s.Pictures),
+		line("settings_as_line_voice", s.Voice),
 	}
 	if !s.NoNotice {
 		body = append(body, line("settings_msg_line_notice", s.Notice))
@@ -205,7 +217,8 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	case s.Mode != aispam.ModePractice: // practice has its own line about the missing log channel, below
 		body = append(body, "", settingsText(v.Tr, "settings_as_doubt_no_log"))
 	}
-	body = append(body, "", settingsText(v.Tr, "settings_as_improve_text"), "", settingsText(v.Tr, "settings_as_learn_text"))
+	body = append(body, "", settingsText(v.Tr, "settings_as_voice_text"),
+		"", settingsText(v.Tr, "settings_as_improve_text"), "", settingsText(v.Tr, "settings_as_learn_text"))
 	if s.OperatorLog {
 		body = append(body, "", settingsText(v.Tr, "settings_as_operator_log"))
 	}
@@ -220,6 +233,9 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	}
 	if !s.ImageAvailable {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_no_provider"))
+	}
+	if !s.VoiceAvailable {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_no_voice_key"))
 	}
 
 	k := newSettingsKeyboard(v)
@@ -243,6 +259,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		k.row(settingsToggleButton(k, settingsPageAISpam, control, label, on)...)
 	}
 	toggle(settingsASPicturesKey, "settings_btn_as_pictures", s.Pictures)
+	toggle(settingsASVoiceKey, "settings_btn_as_voice", s.Voice)
 	if !s.NoNotice {
 		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
 	}
@@ -352,6 +369,21 @@ func settingsASApplyPictures(ctx context.Context, p *settingsPress, before setti
 		before.Pictures = result.Enabled
 		return settingsToggleResult[settingsASState]{State: before, Stored: true}
 	case aispamNoImageProvider:
+		p.answer(settingsText(p.tr, result.Key), true)
+		return settingsToggleResult[settingsASState]{State: before, Stored: true}
+	}
+	return settingsToggleResult[settingsASState]{Key: result.Key}
+}
+
+// settingsASApplyVoice stores Check voice messages. Turning it on with no Gemini key is the press's one
+// answer, the alert, and writes nothing.
+func settingsASApplyVoice(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+	result := applyAISpamVoice(ctx, p.group.Id, on)
+	switch result.Outcome {
+	case aispamApplied:
+		before.Voice = result.Enabled
+		return settingsToggleResult[settingsASState]{State: before, Stored: true}
+	case aispamNoVoiceKey:
 		p.answer(settingsText(p.tr, result.Key), true)
 		return settingsToggleResult[settingsASState]{State: before, Stored: true}
 	}

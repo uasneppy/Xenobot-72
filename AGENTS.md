@@ -450,6 +450,24 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   alone (`noRaid`, same members, judged at the edit, nothing older than `deletionDropAge`; an edited text is ignored). An
   edited album item skips the album gate, and the picture last judged per message (`xenobot:mod:pic:{<chat>}:<msg>`, 48 h)
   is not sent again (`TestAISpamPicturesEdited`).
+- Voice checks (`aispam_voice.go`, `ai_spam_settings.voice_checks`, migration `20270102170000`, off by default, AI spam page
+  control `s`, right as Delete spam pictures, audited, in no backup): with the filter On or in Practice and `GEMINI_API_KEY`, voice
+  messages, audio files (also as documents) and round videos of the picture switch's members (same window, newcomers and
+  exemptions; supergroups only; the join list is kept for either switch, `aispamMediaSwitchOn`) are written down by Google
+  (`gemini.Client.Transcribe`, the only request that may carry video, `video/mp4` at `MEDIA_RESOLUTION_LOW`; model
+  `CHAT_GEMINI_MODEL`; strict `{"transcript"}` JSON cut to 1,000 runes) and judged by the text filter as the message's text with
+  the caption: bars, marks, corrections, practice, doubts, record, notice. At most 60 s declared and measured (+1 s) and 5 MiB,
+  measured with `chatAudioSeconds`. The work runs in the AI spam pool, one goroutine per clip counted in `aispamInFlight` under
+  `aispamContext` (no new drain), at most `aispamVoiceSlots` (2) at once, download and call under 20 s; more clips are not
+  checked. Not sent: a clip a lock, blocked word or newcomer rule removes (`aispamRuleWillRemove`, `newcomerWillRemove`), or
+  one marked taken before the call. A clip not written down leaves the message alone and a caption is judged as a text; so is an
+  edit that keeps the clip. Before deleting for a spoken word the switch and the member are read again. Budgets
+  `xenobot:aispam:voice:b:*` 5 per member, 30 per group, 200 in all an hour (`aiBudgetReserve`), usage lane `voice`, its own
+  breaker (`aispamVoiceBreakers`; never pauses text checks). The transcript is member text: cached 1 h under
+  `xenobot:aispam:tr:<sha256 of file_unique_id>`, kept as the record's evidence marked `[transcript]` with the clip ID as
+  `MediaID` (so no Repost, no Help improve label, no Learn-from-corrections example, no export; a shown-whole one keeps its
+  mark fingerprint). It is never logged, never in the sender history, message log, recall, daily memory or the operator's dump.
+  A new reader of evidence or of `aispamTask.text` must not copy a transcript elsewhere (`aispamTask.typedText`).
 - The forward blocklist watcher (`staff_forwardblock_watch.go`, quick task 261113-tjj) is registered by `LoadStaff` at group
   `-9` (`staffForwardBlockGroup`, the only free group below 12) through `handlers.NewMessage(forwardBlockFilter, ...)` with no
   setter (new messages only: no edits, channel posts or bot senders), and is the only handler of that group, so never add a

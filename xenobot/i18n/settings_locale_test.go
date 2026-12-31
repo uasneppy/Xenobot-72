@@ -374,6 +374,10 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_sw_aipage":         {30, 35},
 	"settings_as_line_pictures":      {40, 50},
 	"settings_btn_as_pictures":       {35, 40},
+	"settings_as_line_voice":         {40, 50},
+	"settings_btn_as_voice":          {35, 40},
+	"settings_as_voice_text":         {220, 260},
+	"settings_as_no_voice_key":       {110, 130},
 	"settings_sw_ai_practice":        {95, 120},
 	"settings_as_line_mode":          {15, 20},
 	"settings_btn_as_mode_off":       {5, 11},
@@ -766,6 +770,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_usage_f_spam":          {30, 36},
 	"settings_chat_usage_f_raid":          {30, 36},
 	"settings_chat_usage_f_pictures":      {30, 36},
+	"settings_chat_usage_f_voice":         {30, 36},
 	"settings_chat_usage_f_names":         {30, 36},
 	"settings_btn_chat_admins_only":       {20, 24},
 	"settings_btn_chat_owner_only":        {20, 24},
@@ -1531,6 +1536,7 @@ var settingsAlertKeys = []string{
 	"settings_not_your_menu",
 	"settings_sw_ai_unavailable",
 	"settings_as_no_provider",
+	"settings_as_no_voice_key",
 	"settings_nc_ai_unavailable",
 	"settings_as_practice_needs_log",
 	"settings_not_admin",
@@ -1849,7 +1855,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 	// The full-width toggles of the Switches, Anonymous admins, Manual defaults, and Presence pages:
 	// each is rendered with the check or cross icon and the language's longer On or Off word.
 	phase18Toggles := []string{
-		"settings_btn_sw_reports", "settings_btn_sw_approve", "settings_btn_sw_aipage", "settings_btn_as_pictures", "settings_btn_as_learn",
+		"settings_btn_sw_reports", "settings_btn_sw_approve", "settings_btn_sw_aipage", "settings_btn_as_pictures", "settings_btn_as_voice", "settings_btn_as_learn",
 		"settings_btn_anon_toggle", "settings_btn_moddef_reason",
 		"settings_btn_pr_consensus", "settings_btn_pr_retract",
 		"settings_btn_pr_cat", "settings_btn_ph_enabled",

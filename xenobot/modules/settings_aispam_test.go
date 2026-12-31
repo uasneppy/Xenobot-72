@@ -78,8 +78,8 @@ func TestSettingsAISpamOpens(t *testing.T) {
 				t.Errorf("page %q lacks %s", text, key)
 			}
 		}
-		if len(page) != 7 || len(page[0]) != 3 || len(page[1]) != 1 || len(page[5]) != 1 {
-			t.Errorf("keyboard = %+v, want the mode row, four toggle rows, the review list and the navigation row", page)
+		if len(page) != 8 || len(page[0]) != 3 || len(page[1]) != 1 || len(page[6]) != 1 {
+			t.Errorf("keyboard = %+v, want the mode row, five toggle rows, the review list and the navigation row", page)
 		}
 		if settingsAS := settingsMainEntries(env.bot, i18n.MustNewTranslator("en"), &env.chat, true, true); slicesHasKey(settingsAS, settingsPageAISpam) {
 			t.Error("the AI spam page is on Main")
@@ -269,7 +269,7 @@ func TestSettingsAISpamStaffGroup(t *testing.T) {
 			mreqSwap(t, &settingsASStaffLookup, lookup)
 			settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
 			text, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
-			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 6 {
+			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 7 {
 				t.Errorf("page = %q %+v, want no notice line or toggle", text, keyboard)
 			}
 			settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASNoticeKey, "v", "1")

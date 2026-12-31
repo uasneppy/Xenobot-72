@@ -165,6 +165,31 @@ without names or the caption, and a picture it rates as spam at 0.90 or higher (
 the group's own image bar, when higher) is deleted. Every picture of
 an album is checked until one is spam; the whole album is then deleted. `/aispam` says that pictures are sent while this is on.
 
+## Voice Messages
+
+**Check voice messages**, on the AI spam page of `/settings` in the bot's private
+chat, is off by default. It works only while the filter is on or in practice and the
+bot owner has set `GEMINI_API_KEY`. It covers the same members as **Delete spam
+pictures**, with the same exceptions: voice messages, audio files (also sent as
+files) and round video messages of members who joined in the last 24 hours, or who
+are still new by a setting on the Newcomers page.
+
+Such a clip goes to Google to be written down (a round video at the lowest media
+resolution), and the words, with the caption, then go to the AI spam filter's
+provider and are judged like a text: the same confidence bars, marked texts,
+corrections, practice, questions and log posts. The post and the decision's page
+show the words marked `[transcript]`. A message removed for what was said cannot be
+reposted, and its transcript is not used by **Help improve** or **Learn from
+corrections**.
+
+A clip over 60 seconds or 5 MiB, or whose length cannot be read, is not checked. So
+are clips over the limits of 5 an hour per member, 30 per group and 200 for all
+groups, while two other clips are being checked, or while Google keeps failing.
+A caption is then judged alone, as before. A transcript is kept for an hour so the
+same file is written down once, and as long as a decision's text otherwise; it never
+enters the message log, recall or the daily memory, and it is not copied to the bot
+owner's private log.
+
 ## The AI Spam Notice
 
 By default a deletion posts nothing in the group. The group owner can turn on

@@ -1818,6 +1818,9 @@ aispam_help_msg: |
   O filtro fica desativado em todos os chats até um administrador ativá-lo, e exige que o operador do bot tenha configurado uma chave de API.
 
 
+  <b>Mensagens de voz</b>
+  <b>Verificar voz</b> nessa página: voz, áudio e vídeos redondos de membros novos (até 60 s e 5 MiB) vão ao Google para transcrição e depois ao filtro.
+
   <b>Conferir o filtro:</b>
 
   O aviso de uma decisão no canal de logs, e <b>Ver as decisões</b> na página de spam com IA em /settings, têm botões para admins que podem restringir membros. Depois de <b>Não é spam</b> aparece também <b>Confiar neste membro</b>, que tira dele todos os filtros, como /approve. Quando tenho dúvida sobre a mensagem de um recém-chegado ou uma arriscada, deixo-a e pergunto no canal de logs, até 10 vezes por dia: <b>Spam</b> ou <b>Tudo bem</b>.
@@ -1836,6 +1839,7 @@ aispam_status_key_missing: "⚠️ Indisponível: o operador do bot não configu
 aispam_status_globally_disabled: "⚠️ Indisponível: o operador do bot desativou o filtro de spam com IA globalmente, então nenhuma mensagem está sendo avaliada."
 aispam_only_risky_notice: "<b>IA só em risco</b> está ligada: os recém-chegados são verificados e, dos demais, só mensagens com link, encaminhamento, story, citação de outro chat, contato ou letras que imitam outras."
 aispam_pictures_notice: "Imagens novas ou editadas de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma opção da página Recém-chegados (até 30 dias), também são enviadas ao provedor de IA de imagens, sem nomes nem legenda."
+aispam_voice_notice: "Mensagens de voz, áudios e vídeos redondos de quem entrou nas últimas 24 horas ou ainda é novato também vão ao Google para transcrição; as palavras são julgadas como um texto."
 aispam_doubt_notice: "Quando tenho dúvida sobre a mensagem de um membro novo, ou uma com link, encaminhamento, story, citação de outro chat, contato ou letras que imitam outras, deixo-a no grupo e pergunto no canal de logs: <b>Spam</b> ou <b>Tudo bem</b>, até 10 por dia. O texto dessas mensagens também é guardado por 7 dias."
 aispam_data_notice: |
   <b>O que é enviado a cada mensagem avaliada:</b>
@@ -3762,6 +3766,7 @@ settings_sw_ai_unavailable: "O filtro de spam com IA não está disponível nest
 settings_page_aispam: "Spam IA"
 settings_btn_sw_aipage: "Spam com IA: {state}"
 settings_as_line_pictures: "Apagar imagens de spam: {state}"
+settings_as_line_voice: "Verificar mensagens de voz: {state}"
 settings_as_practice_needs_log: "O treino precisa de um canal de logs com a categoria de ações automáticas ativada."
 settings_as_practice_no_log: "O treino não está verificando nada: vincule um canal de logs e ative a categoria de ações automáticas."
 settings_as_doubt_no_log: "Vincule um canal de logs e ative a categoria de ações automáticas, e perguntarei lá sobre as mensagens duvidosas."
@@ -3773,6 +3778,7 @@ settings_as_line_improve: "Ajudar a melhorar o filtro: {state}"
 settings_as_line_learn: "Aprender com correções: {state}"
 settings_as_line_mode: "Modo: {state}"
 settings_btn_as_pictures: "{state} Apagar imagens spam"
+settings_btn_as_voice: "{state} Verificar voz"
 settings_btn_as_improve: "{state} Melhorar filtro"
 settings_btn_as_learn: "{state} Aprender"
 settings_btn_as_review: "🔎 Ver as decisões"
@@ -3784,7 +3790,9 @@ settings_btn_as_mode_practice: "Treino"
 settings_btn_as_mode_off: "Não"
 settings_as_hint: "Para apagar imagens de spam, o filtro precisa estar ativo ou em treino. Fotos, arquivos de imagem, figurinhas, GIFs e vídeos (um quadro), novos ou editados, de membros das últimas 24 horas, ou ainda novos por uma opção da página Recém-chegados (até 30 dias), vão ao provedor de imagens; se ativo, o spam é apagado."
 settings_as_replied: "Numa resposta, vai também o texto da mensagem respondida (até 500 caracteres)."
+settings_as_voice_text: "<b>Mensagens de voz</b>: as de membros novos vão ao Google para transcrição e depois ao provedor de IA do filtro. Acima de 60 segundos ou 5 MiB não são verificadas."
 settings_as_no_provider: "Nenhum provedor de imagens está configurado para mim, então não posso apagar imagens de spam."
+settings_as_no_voice_key: "Não tenho uma chave do Gemini, por isso não dá para verificar mensagens de voz."
 settings_as_group_note: "Esta página só funciona no meu chat privado."
 settings_page_newcomers: "Recém-chegados"
 settings_btn_mreq_newcomers: "🌱 Recém-chegados"
@@ -3897,6 +3905,7 @@ settings_chat_usage_f_recall: "Memória de longo prazo e conhecimento"
 settings_chat_usage_f_spam: "Spam IA"
 settings_chat_usage_f_raid: "Bloqueio: spam por IA"
 settings_chat_usage_f_pictures: "Checagem de imagens"
+settings_chat_usage_f_voice: "Verificação de voz"
 settings_chat_usage_f_names: "Requisitos: nome spam (IA)"
 settings_btn_chat_admins_only: "Só admins"
 settings_btn_chat_owner_only: "Só o dono"
@@ -4833,6 +4842,7 @@ log_w_staff: "Pelo grupo de equipe"
 log_w_self: "Por comando próprio"
 log_w_undoes: "Desfaz {action}"
 log_w_newc_links: "links"
+log_w_spoken: "transcrição de uma mensagem de voz, um áudio ou um vídeo redondo"
 log_w_newc_forwards: "encaminhadas"
 log_w_newc_media: "mídia"
 log_w_newc_mentions: "menções"

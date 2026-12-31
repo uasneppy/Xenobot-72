@@ -177,7 +177,7 @@ func raidJoinSettings(chat *gotgbot.Chat) (*models.ChatRaidDetection, bool) {
 		return nil, false
 	}
 	if settings == nil || (!settings.JoinEnabled && !settings.FloodEnabled && !settings.AIEnabled &&
-		!aispamPicturesOn(context.Background(), chat.Id)) {
+		!aispamMediaSwitchOn(context.Background(), chat.Id)) {
 		return nil, false
 	}
 	return settings, true
@@ -225,7 +225,7 @@ func raidRecordAndFire(b *gotgbot.Bot, chat *gotgbot.Chat, settings *models.Chat
 	joinWindow := advRaidJoinWindow(th)
 	recentWindow := advRaidRecentWindow(th)
 	// The picture check covers 24 hours whatever the group's window, so the list keeps that long.
-	if recentWindow < raidRecentWindow && aispamPicturesOn(context.Background(), chat.Id) {
+	if recentWindow < raidRecentWindow && aispamMediaSwitchOn(context.Background(), chat.Id) {
 		recentWindow = raidRecentWindow
 	}
 	count, err := recordRaidJoinsWith(chat.Id, userIDs, joinWindow, recentWindow)
